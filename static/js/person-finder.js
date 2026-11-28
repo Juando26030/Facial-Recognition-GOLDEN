@@ -80,7 +80,9 @@
       results = list.slice(0, MAX_ROWS);
       if (!results.length) {
         box.innerHTML = q && q.kind !== 'vacio' ? noMatchHtml(q) : '';
-        box.hidden = !box.innerHTML; return;
+        box.hidden = !box.innerHTML;
+        if (q && q.kind !== 'vacio' && cfg.onMiss) { try { cfg.onMiss(input.value); } catch (e) { /* el aviso ya está */ } }          // 28-nov-2026: la página puede actualizar su base y repetir la búsqueda
+        return;
       }
       box.innerHTML = (list.length > MAX_ROWS ? `<p class="gw-hint">${list.length} coincidencias: se muestran las primeras ${MAX_ROWS}. Escribe más para afinar.</p>` : `<p class="gw-hint">${list.length} ${list.length === 1 ? 'coincidencia' : 'coincidencias'}</p>`)
         + results.map((r, i) => `<button type="button" data-pf="${i}">${esc(fullName(r.persona))} · ${esc(r.persona.id)}${r.persona.code ? ' · Código: ' + esc(r.persona.code) : ''}${r.persona.entity ? ' · ' + esc(r.persona.entity) : ''} <span class="gw-hint">${esc(r.motivo)}</span></button>`).join('');

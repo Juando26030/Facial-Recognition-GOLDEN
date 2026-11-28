@@ -258,12 +258,31 @@
   $('areaSelect').addEventListener('change', () => { saveSel(); paintHero(); loadPresence(); });
   LOCK.onChange((scope) => { if (scope === 'areas') paintLock(); });
 
+  /* 28-nov-2026: la lista de personas se cargaba una sola vez; alguien registrado después no salía en las sugerencias hasta recargar. Se vuelve a pedir (el servidor responde 304 si nada cambió) al volver a la pestaña, cada minuto y cuando una búsqueda escrita no encuentra a nadie. */
+  let lastRefresh = Date.now(), refreshing = null;
+  function refreshUsers(force) {
+    if (!window.ENABLED || (typeof navigator !== 'undefined' && navigator.onLine === false)) return Promise.resolve(false);
+    if (refreshing) return refreshing;
+    const gap = Date.now() - lastRefresh;
+    if ((!force && gap < 15000) || (force === true && gap < 3000)) return Promise.resolve(false);
+    refreshing = (async () => {
+      try { const fresh = await getJson(`/api/users?event_id=${window.EVENT_ID}`); lastRefresh = Date.now(); if (Array.isArray(fresh)) { const changed = fresh.length !== users.length; users = fresh; return changed; } }
+      catch (e) { /* sin red: se sigue con la lista que hay */ }
+      return false;
+    })().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshUsers(false); });
+  window.addEventListener('focus', () => refreshUsers(false));
+  setInterval(() => { if (!document.hidden) refreshUsers(false); }, 60000);
+
   // Buscador único (static/js/person-finder.js): cédula, nombre o empresa con coincidencias en vivo; QR propio, vCard (de Golden o ajena), dinámico y lector de mano. Elegir de la lista o Enter con un solo resultado exacto registra.
   const finder = PersonFinder.attach({
     input: $('scanInput'), box: $('suggest'), users: () => users, purpose: 'area',
     onPick: (u, via) => register(u.id, false, undefined, via === 'qr' ? 'qr' : 'cedula'),
     onRaw: (cedula, via) => register(cedula, false, undefined, via === 'qr' ? 'qr' : 'cedula'),
     onMessage: (text) => show('warn', 'Búsqueda', esc(text)),
+    onMiss: (raw) => { refreshUsers(true).then((changed) => { const inp = $('scanInput'); if (changed && inp && inp.value === raw) inp.dispatchEvent(new Event('input')); }); },
     onTyping: (t) => { if (!String(t || '').trim()) return; const b = $('personBanner'); if (b && !b.hidden) { b.hidden = true; b.innerHTML = ''; } const v = $('banner'); if (v) v.hidden = true; },          // 26-nov-2026: al escribir otra búsqueda se quitan la tarjeta y el aviso anteriores (igual que Inventario)
   });
 

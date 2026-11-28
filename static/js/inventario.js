@@ -47,6 +47,32 @@
     $('scanInput').focus();
   }
 
+  /* 28-nov-2026: la lista de personas se cargaba UNA vez al abrir la pantalla, así que alguien registrado después (otro puesto, el autorregistro, otra pestaña) no aparecía hasta recargar. Ahora se vuelve a pedir
+     (barato: el servidor responde 304 si nada cambió) al volver a la pestaña, al enfocar el buscador, cada minuto y, sobre todo, cuando una búsqueda NO encuentra a la persona. */
+  let lastRefresh = Date.now(), refreshing = null;
+  function refreshUsers(force) {
+    if (!window.ENABLED || (typeof navigator !== 'undefined' && navigator.onLine === false)) return Promise.resolve(false);
+    if (refreshing) return refreshing;
+    const gap = Date.now() - lastRefresh;
+    if ((!force && gap < 15000) || (force === true && gap < 3000)) return Promise.resolve(false);          // force === 'hard' (una lectura que no se halla) siempre consulta; el resto se espacia
+    refreshing = (async () => {
+      try {
+        let fresh;
+        try { fresh = await getJson(`/api/users?event_id=${window.EVENT_ID}`); }          // directo (no vuelve a guardar la copia cifrada completa en cada vuelta)
+        catch (e) { fresh = OFF ? await OFF.users() : null; }
+        lastRefresh = Date.now();
+        if (Array.isArray(fresh)) { const changed = fresh.length !== users.length; users = fresh; return changed; }
+      } catch (e) { /* sin red o error: se sigue con la lista que ya hay */ }
+      return false;
+    })().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  const knows = (id) => { const low = String(id || '').trim().toLowerCase(); return users.some(x => x.id === id || (x.code && String(x.code).toLowerCase() === low)); };
+  async function ensureFresh(id) { if (id && !knows(id)) await refreshUsers('hard'); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshUsers(false); });
+  window.addEventListener('focus', () => refreshUsers(false));
+  setInterval(() => { if (!document.hidden) refreshUsers(false); }, 60000);
+
   async function loadItems() {
     const box = $('itemsList');
     $('itemsLoading').hidden = false;
@@ -271,7 +297,8 @@
   const finder = PersonFinder.attach({
     input: $('scanInput'), box: $('suggest'), users: () => users, purpose: 'inventory',
     onPick: (u) => { setPerson(Object.assign({}, u, { __auto: true })); if (AUTOSCAN && !ASSIGNED) deliver(); },          // entrega automática: leer (o elegir) a la persona entrega lo marcado
-    onRaw: (ced) => { clearPerson(); finder.showNoMatch(ced); },          // 26-nov-2026: lo leído no está en la base → el mismo aviso rojo «Sin coincidencias»
+    onRaw: async (ced) => { clearPerson(); await ensureFresh(ced); if (knows(ced)) byId(ced, true); else finder.showNoMatch(ced); },          // 28-nov-2026: antes de decir «no está», se vuelve a pedir la base
+    onMiss: (raw) => { refreshUsers(true).then((changed) => { const inp = $('scanInput'); if (changed && inp && inp.value === raw) inp.dispatchEvent(new Event('input')); }); },          // escribiendo y sin coincidencias: se actualiza la base y se repite la búsqueda sola          // 26-nov-2026: lo leído no está en la base → el mismo aviso rojo «Sin coincidencias»
     onTyping: (t) => { if (String(t || '').trim() && person) clearPerson(); },          // 26-nov-2026: al escribir otra búsqueda se quita la tarjeta anterior (no queda «elegida»)
   });
   function clearPerson() {
@@ -288,11 +315,11 @@
     title: 'Escanear cédula o QR — Control de Inventario',
     formats: ['qr_code', 'pdf417'],
     modes: ['old', 'new', 'qr'],                       // cédula vieja (código de barras) · cédula nueva (3 líneas) · QR
-    onCedula: (d) => { const found = byId(d.cedula, true); if ((found || notFound) && scanner) scanner.close(); },
+    onCedula: async (d) => { await ensureFresh(d.cedula); const found = byId(d.cedula, true); if ((found || notFound) && scanner) scanner.close(); },
     onCode: (text, format) => { notFound = false; QrCode.resolveDynamic(text, window.EVENT_ID, 'inventory').then((raw) => {
         const r = QrCode.classify(raw, format, window.GoldenDirectory && GoldenDirectory.parseOldCedulaBarcode);
         if (!r) { showToast('No se reconoció el código: acerca la cámara al QR o al reverso de la cédula', 'error'); return false; }
-        return byId(r.cedula, true); })
+        return ensureFresh(r.cedula).then(() => byId(r.cedula, true)); })
       .then((found) => { if ((found || notFound) && scanner) scanner.close(); })
       .catch((err) => { if (typeof showToast === 'function') showToast(err.message || 'No se pudo validar el código', 'error'); }); },
   }); });
