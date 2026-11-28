@@ -9,6 +9,9 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 28-nov-2026 · Hotfix: en grupos de «elegir una» ya no es obligatorio elegir (Nada elegido entrega nada del grupo)
+- `app/routers/areas_inventory.py`: se quitó el bloqueo «Elige una opción de…»; el máximo de 1 por persona sigue.
+
 ## 28-nov-2026 · Hotfix: «Bloquear a digitadores» por campo (migración 0171)
 - Parámetros › Campos: nueva columna «Bloquear a digitadores» (también para la cédula). **De fábrica nada queda bloqueado**; antes la cédula solo la editaba el admin.
 - Aplica solo al digitador: coordinador, comercial, admin y super_admin editan todo. Se revisa en pantalla (campo visible pero deshabilitado) y en el servidor (`PATCH /users`, `PUT /users/{id}/cedula` y lo guardado sin red). Solo cuenta si el valor cambia.

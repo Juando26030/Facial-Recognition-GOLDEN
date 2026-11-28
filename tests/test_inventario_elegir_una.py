@@ -48,7 +48,7 @@ def test_screen_uses_radio_buttons_for_choose_one_and_checks_the_delivery_was_re
     assert "type=\"radio\"" in js and "g.max_per_person === 1" in js and "fieldset[data-group]" in js
     assert "batch_id" in js and "lastBatches" in js
     srv = (ROOT / "app/routers/areas_inventory.py").read_text(encoding="utf-8")
-    assert "missing_required_choice(db, event.id, user.id, wanted, delivered)" in srv and '"batch_id": batch' in srv
+    assert "missing_required_choice(db, event.id, user.id, wanted, delivered)" not in srv and '"batch_id": batch' in srv          # 28-nov-2026: elegir una ya no es obligatorio («Nada elegido»)
 
 
 def test_varias_unidades_segun_limite_propio_y_del_grupo():

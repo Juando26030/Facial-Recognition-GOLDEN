@@ -681,9 +681,7 @@ def deliver(event_id: int, data: dict, db: Session = Depends(get_db), staff: Sta
         if qty > available:
             raise HTTPException(status_code=400, detail=f"No alcanza «{item.name}»: quedan {available} y se pidieron {qty}")
 
-    missing = missing_required_choice(db, event.id, user.id, wanted, delivered)
-    if missing:
-        raise HTTPException(status_code=400, detail=missing)
+    # 28-nov-2026 (Juan David): elegir una opción de un grupo «Máx. por persona = 1» YA NO es obligatorio: «Nada elegido» = no entregar nada de ese grupo (antes se frenaba con «Elige una opción…», missing_required_choice, hoy sin uso). El máximo de 1 por persona sí se sigue haciendo cumplir.
     warning = ""
     no_repeat = [items[i].name for i in wanted if items[i].allow_repeat_delivery is False and i not in already]
     if no_repeat and node_precheck.enabled(event):          # 0161: evento compartido en un servidor local: ¿otro puesto ya se lo entregó?
