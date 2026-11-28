@@ -9,6 +9,9 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 28-nov-2026 · Hotfix: Inventario y Zonas ya no exigen recargar para ver a alguien recién registrado
+- La lista de personas se cargaba una sola vez al abrir. Ahora se vuelve a pedir al volver a la pestaña, cada minuto y cuando una búsqueda no encuentra (escrita, Enter, lector o cámara). `static/js/inventario.js`, `areas.js`, `person-finder.js` (gancho `onMiss`).
+
 ## 28-nov-2026 · Hotfix: en grupos de «elegir una» ya no es obligatorio elegir (Nada elegido entrega nada del grupo)
 - `app/routers/areas_inventory.py`: se quitó el bloqueo «Elige una opción de…»; el máximo de 1 por persona sigue.
 
