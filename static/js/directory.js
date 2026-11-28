@@ -151,7 +151,11 @@
   const primePrint = () => { if (window.BadgePrint && BadgePrint.primeWindow) { try { BadgePrint.primeWindow(); } catch (e) { /* sin ventana preparada */ } } };       // dentro del gesto del usuario (ver badge-render.js)
   const cancelPrimedPrint = () => { if (window.BadgePrint && BadgePrint.cancelPrimed) BadgePrint.cancelPrimed(); };
   /* Veredicto grande (static/js/registro-veredicto.js, Fase 1.7): solo muestra el resultado con ícono y palabras; los avisos de siempre (toasts) y el flujo no cambian. Sin la banda, no hace nada. */
-  const verdict = (kind, title, text) => { try { if (typeof window !== 'undefined' && window.GWVerdict) window.GWVerdict.show(kind, title, text); } catch (e) { /* sin banda: nada */ } };
+  const verdict = (kind, title, text) => {
+    // 28-nov-2026: un resultado bueno (Encontrado, Acreditado, Ya estaba…) nunca convive con el aviso rojo «Sin coincidencias» de la caja (se veían los dos a la vez).
+    try { if (kind !== 'err' && typeof document !== 'undefined') { const nm = document.getElementById('gwNoMatch'); if (nm) { nm.hidden = true; nm.innerHTML = ''; } } } catch (e) { /* sin aviso rojo: nada */ }
+    try { if (typeof window !== 'undefined' && window.GWVerdict) window.GWVerdict.show(kind, title, text); } catch (e) { /* sin banda: nada */ }
+  };
   /* Registro completo sin conexión (docs/28): con la copia completa y la bandeja de salida, Editar/Eliminar funcionan igual que con red; cada cambio se guarda en el dispositivo
      (gwFetch, outbox.js) y se repite contra el servidor al volver la conexión. */
   const GCnow = () => window.GoldenContingency && window.GoldenContingency.instance;
@@ -1245,6 +1249,7 @@
       return tr;
     }
 
+    let listPartial = false;          // 28-nov-2026: mientras bajan las páginas de la lista (tras guardar, reload) lo que se ve es PARCIAL: «sin coincidencias» sería falso (parpadeaba el aviso rojo)
     function setHint(text) { if (hintEl) hintEl.textContent = text; }
     /* 26-nov-2026 (Juan David): «Sin coincidencias» grande y en rojo, el MISMO aviso de Inventario y Zonas (SearchCore.noMatchHtml), al escribir y al leer/escanear. */
     const noMatchEl = unified ? document.getElementById('gwNoMatch') : null;
@@ -1284,6 +1289,7 @@
         const res = SC.search(base, q, sopts);
         lastFiltered = res.map((r) => { reasons.set(r.persona, r.motivo); return r.persona; });
         if (res.length) { noMatchSticky = false; hideNoMatch(); setHint(`${res.length} ${res.length === 1 ? 'coincidencia' : 'coincidencias'}`); }
+        else if (listPartial) { hideNoMatch(); setHint('Buscando en la lista completa…'); }
         else if (!showNoMatch(cedulaInput.value)) setHint('Sin coincidencias. Revisa la cédula o prueba con el nombre.');
       }
       updateCounterLabel();
@@ -1434,14 +1440,16 @@
           const page = await res.json();
           page.forEach(u => byId.set(u.id, u));
           if (!page.length) break;
-          if (offset + PAGE < total) { allUsers = [...byId.values()]; applyFilters(); }   // se ve lo que ya llegó mientras bajan las demás
+          if (offset + PAGE < total) { listPartial = true; allUsers = [...byId.values()]; applyFilters(); }   // se ve lo que ya llegó mientras bajan las demás
         }
+        listPartial = false;
         allUsers = [...byId.values()];
         cursor = nextCursor;
         pollSignal(true);
         { const GCt = GCref(); if (GCt && GCt.noteServerTotal) GCt.noteServerTotal(allUsers.length); }          // total del servidor: lo usa el contador «LISTA LOCAL: N de N»
         saveFullCopy();
       } catch (err) {
+        listPartial = false;
         T('directory:fetch-failed', { error: String((err && err.name) || err) });
         pollSignal(false);
         if (await loadFromLocalCopy()) { T('directory:local-list-shown'); return; }           // sin red: la lista local en vez de «Error conectando al servidor»
@@ -1753,6 +1761,8 @@
           // filtrada y VISIBLE pero SIN acreditar (blanco/"No registrado"); un botón puntual en
           // esa misma fila confirma con un clic, sin modal aparte.
           await syncAfterScan();
+          if (data.data && !allUsers.some((u) => u.id === data.data.id)) allUsers.push(Object.assign({ status: 'No registrado' }, data.data));          // el servidor la halló (p. ej. se vinculó de otro evento del superevento) pero la lista cargada aún no la trae: se agrega para que su fila salga y no quede el aviso rojo
+          noMatchSticky = false; hideNoMatch();
           if (cedulaInput) { cedulaInput.value = data.data.id; applyFilters(); }
           const row = document.querySelector(`#directoryTableBody tr[data-user-id="${CSS.escape(data.data.id)}"]`);
           const actionTd = row ? row.querySelector('.action-cell') : null;

@@ -14,3 +14,11 @@ def test_inventario_refreshes_people_when_not_found():
 def test_zonas_and_finder_hooks():
     assert "function refreshUsers" in (ROOT / "static/js/areas.js").read_text(encoding="utf-8")
     assert "cfg.onMiss" in (ROOT / "static/js/person-finder.js").read_text(encoding="utf-8")
+
+
+def test_registro_aviso_rojo_no_convive_con_resultado_ni_parpadea():
+    """28-nov-2026: «Sin coincidencias» + «Encontrado(a)» a la vez, y parpadeo rojo al guardar (la lista se recarga por páginas)."""
+    js = (ROOT / "static/js/directory.js").read_text(encoding="utf-8")
+    assert "kind !== 'err'" in js and "getElementById('gwNoMatch')" in js          # un resultado bueno oculta el aviso rojo
+    assert "listPartial" in js and "Buscando en la lista completa" in js          # lista parcial: no se afirma «sin coincidencias»
+    assert "allUsers.push(Object.assign({ status: 'No registrado' }, data.data))" in js          # hallada por el servidor: su fila entra a la lista

@@ -9,6 +9,10 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 28-nov-2026 · Hotfix: avisos del Registro que se contradecían o parpadeaban
+- «Sin coincidencias» (rojo) y «Encontrado(a): confirma» salían a la vez: un resultado bueno ahora oculta el aviso rojo, y si el servidor halla a la persona (p. ej. vinculada de otro evento del superevento) su fila entra a la lista.
+- Al guardar con el lápiz, la lista se recarga por páginas de 1000 y el aviso rojo parpadeaba con la lista a medias: mientras la lista es parcial se muestra «Buscando en la lista completa…» y solo al terminar se afirma «sin coincidencias». `static/js/directory.js`.
+
 ## 28-nov-2026 · Hotfix: Inventario y Zonas ya no exigen recargar para ver a alguien recién registrado
 - La lista de personas se cargaba una sola vez al abrir. Ahora se vuelve a pedir al volver a la pestaña, cada minuto y cuando una búsqueda no encuentra (escrita, Enter, lector o cámara). `static/js/inventario.js`, `areas.js`, `person-finder.js` (gancho `onMiss`).
 
