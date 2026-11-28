@@ -130,6 +130,9 @@
   const STATUS_ROLES = ['coordinador', 'admin', 'super_admin'];
   const canEdit = EDIT_ROLES.includes(window.STAFF_ROLE);
   const isAdmin = ADMIN_ROLES.includes(window.STAFF_ROLE);
+  // 28-nov-2026: «Bloquear a digitadores» (Parámetros › Campos). Solo le aplica al digitador; coordinador, comercial y admin editan todo. El servidor lo vuelve a revisar (app/field_locks.py).
+  const FREE_ROLES = ['coordinador', 'comercial', 'admin', 'super_admin'];
+  const lockedForMe = (cfg) => !!cfg && !!cfg.edit_locked && !FREE_ROLES.includes(window.STAFF_ROLE);
   const canManageStatus = STATUS_ROLES.includes(window.STAFF_ROLE);
 
   /* Acreditar SIN red (modo contingencia, static/js/contingency.js). `target`: {cedula} (lo escrito/escaneado, o la fila cargada con red) o {h} (fila de la lista local, que no tiene la
@@ -348,6 +351,7 @@
     // kiosk_registro.html), para que Editar y Registrar nuevo se comporten igual.
     const fieldConfigs = window.FIELD_CONFIGS || [];
     const extras = user.extra_fields || {};
+    const canEditCedula = !lockedForMe(fieldConfigs.find((c) => c.key === 'id'));          // de fábrica libre para todos; solo se bloquea con la casilla del campo Cédula (y solo al digitador)
 
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
     function fieldRow(label, name, value, type, required) {
@@ -360,8 +364,8 @@
     function cedulaRow(label) {
       return `<div class="gw-field gw-registro__editfield">
           <label class="gw-label" for="editModalCedulaField">${esc(label)}<span class="gw-req" aria-hidden="true"> *</span></label>
-          <input type="text" id="editModalCedulaField" value="${esc(user.id)}" ${isAdmin ? '' : 'disabled'} class="gw-input">
-          ${isAdmin ? '<p class="gw-hint">Corrige un error de digitación (ej. se acreditó por nombre porque la cédula quedó mal). Afecta a esta persona en TODOS los eventos de este cliente, no solo este.</p>' : ''}
+          <input type="text" id="editModalCedulaField" value="${esc(user.id)}" ${canEditCedula ? '' : 'disabled'} class="gw-input">
+          ${canEditCedula ? '<p class="gw-hint">Corrige un error de digitación (ej. se acreditó por nombre porque la cédula quedó mal). Afecta a esta persona en TODOS los eventos de este cliente, no solo este.</p>' : '<p class="gw-hint">Bloqueada: solo un coordinador puede cambiarla.</p>'}
         </div>`;
     }
     function configuredValueOf(key, cfg) {
@@ -523,6 +527,14 @@
         });
       }
     }
+    // Campos bloqueados a los digitadores: se ven pero no se tocan, con su aviso. (La cédula se resuelve en cedulaRow.)
+    fieldConfigs.filter((cfg) => cfg.key !== 'id' && lockedForMe(cfg)).forEach((cfg) => {
+      const names = cfg.field_type === 'categories' ? ['categories'] : (cfg.field_type === 'digital_contact' ? ['digital_contact', 'send_digital_now'] : [cfg.key]);
+      let first = null;
+      names.forEach((n) => box.querySelectorAll(`#editModalForm [name="${n}"]`).forEach((el) => { el.disabled = true; first = first || el; }));
+      const wrap = first && first.closest('.gw-registro__editfield');
+      if (wrap && !wrap.querySelector('.gw-lockhint')) { const p = document.createElement('p'); p.className = 'gw-hint gw-lockhint'; p.textContent = 'Bloqueado: solo un coordinador puede cambiarlo.'; wrap.appendChild(p); }
+    });
     document.body.appendChild(overlay);
     const pfCtl = pfDef ? window.PersonForm.mount(box.querySelector('#editModalForm'), pfDef) : null;          // grupos, columnas, obligatorios y «Texto al escribir» del formulario de persona
     window.FieldRender.watchEmail(box, () => user.id);
@@ -591,7 +603,7 @@
       const cedulaInput = box.querySelector('#editModalCedulaField');
       const newId = cedulaInput ? cedulaInput.value.trim() : user.id;
 
-      if (isAdmin && newId && newId !== user.id) {
+      if (canEditCedula && newId && newId !== user.id) {
         const ok = await showConfirm(`¿Cambiar la cédula de "${window.escapeHtml(user.id)}" a "${window.escapeHtml(newId)}"?<br><br>Esto afecta a esta persona en TODOS los eventos de este cliente, no solo en este.`, { variant: 'warning', confirmLabel: 'Sí, corregir y guardar' });
         if (!ok) return;
         saveBtn.disabled = true;
@@ -701,6 +713,13 @@
       if (fieldConfigs.some((cfg) => cfg.field_type === 'categories')) {
         payload.categories = Array.from(form.querySelectorAll('input[name="categories"]:checked')).map((i) => i.value);
       }
+      fieldConfigs.filter(lockedForMe).forEach((cfg) => {          // lo bloqueado no viaja: el servidor solo recibe lo que este digitador sí puede cambiar
+        delete payload[cfg.key]; delete newExtras[cfg.key];
+        if (cfg.field_type === 'categories') delete payload.categories;
+        if (cfg.field_type === 'certificate') delete payload.certificate;
+        if (cfg.field_type === 'digital_contact') { delete payload.digital_contact; delete payload.send_digital_now; }
+        if (cfg.key === 'birth_date') delete payload.birth_date;
+      });
 
       saveBtn.disabled = true;
       try {

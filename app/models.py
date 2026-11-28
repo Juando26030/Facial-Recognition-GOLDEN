@@ -605,6 +605,7 @@ class EventFieldConfig(Base):
     label = Column(String, nullable=True)  # nombre a mostrar SOLO en este evento (NULL = el de por defecto) — reunión 2026-09-21, ítem 3a
     sort_order = Column(Integer, nullable=True)  # posición en Registrar/Editar (NULL = orden por defecto) — ítem 4
     help_text = Column(Text, nullable=True)  # texto de política/consentimiento (solo consent/signature) — ítems 16 y 10
+    edit_locked = Column(Boolean, nullable=True)  # 0171: bloqueado para los DIGITADORES en Editar persona (app/field_locks.py); NULL/false = libre; el coordinador en adelante edita todo
     show_in_card = Column(Boolean, nullable=True)  # 0161: se ve en la tarjeta de la persona en Registro sin abrir «Editar»; NULL = de fábrica (cédula, nombres y apellidos sí; lo demás no)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)

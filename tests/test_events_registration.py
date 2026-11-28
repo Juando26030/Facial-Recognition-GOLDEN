@@ -83,7 +83,7 @@ def test_checkin_needs_confirmation_when_auto_register_is_off(client, factory):
 
 
 # ------------------------------- digitador edita (2026-09-23) -------------------------------
-def test_digitador_can_edit_and_mark_registered_but_not_undo_or_delete(client, factory):
+def test_digitador_can_edit_and_mark_registered_but_not_undo_or_delete(client, factory, db):
     digi = factory.staff("digitador", "9990001")
     ev = factory.event("en_proceso")
     factory.authorize(ev, digi)
@@ -93,6 +93,9 @@ def test_digitador_can_edit_and_mark_registered_but_not_undo_or_delete(client, f
     assert client.patch(f"/api/events/{ev.id}/users/1001/status", json={"status": "registrado"}).status_code == 200
     assert client.patch(f"/api/events/{ev.id}/users/1001/status", json={"status": "no_registrado"}).status_code == 403
     assert client.delete(f"/api/users/1001?event_id={ev.id}").status_code == 403
+    # 28-nov-2026: la cédula ya NO está bloqueada de fábrica; solo si el evento marca «Bloquear a digitadores» en ese campo
+    from app.models import EventFieldConfig
+    db.add(EventFieldConfig(event_id=ev.id, field_key="id", field_type="text_short", edit_locked=True)); db.commit()
     assert client.put(f"/api/users/1001/cedula?event_id={ev.id}", json={"new_id": "2002"}).status_code == 403
     users = client.get(f"/api/users?event_id={ev.id}").json()
     assert users[0]["role"] == "Ingeniera" and users[0]["status"] != "No registrado"

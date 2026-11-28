@@ -122,6 +122,7 @@ def _show_in_card(key: str, row) -> bool:
 
 def _with_card(cfg: dict, row) -> dict:
     cfg["show_in_card"] = _show_in_card(cfg["key"], row)
+    cfg["edit_locked"] = bool(row is not None and row.edit_locked)          # 0171: bloqueado para los digitadores en «Editar persona» (app/field_locks.py); de fábrica NADA
     return cfg
 
 
@@ -613,6 +614,10 @@ def upsert_field_config(
         if not isinstance(data["show_in_card"], bool):
             raise HTTPException(status_code=400, detail="show_in_card debe ser verdadero o falso")
         row.show_in_card = True if field_key in ALWAYS_IN_CARD else data["show_in_card"]
+    if "edit_locked" in data:          # 0171: «Bloquear a los digitadores» (cualquier campo, también la cédula); solo el coordinador en adelante lo cambia
+        if not isinstance(data["edit_locked"], bool):
+            raise HTTPException(status_code=400, detail="edit_locked debe ser verdadero o falso")
+        row.edit_locked = data["edit_locked"]
 
     if field_key == DEPENDENTS_KEY:          # 0161: nombre, posición y estadística; nunca obligatorio ni de otro tipo (no se escribe: sale de la base de dependientes)
         stat = bool(data.get("default_stat_enabled", False))

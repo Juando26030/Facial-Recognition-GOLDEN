@@ -2,7 +2,7 @@ import contextlib
 import os
 from datetime import datetime, timedelta
 from app.timeutil import utcnow
-from app import event_archive, event_lease, audit_actions, person_history, roster_delete
+from app import event_archive, event_lease, audit_actions, person_history, roster_delete, field_locks
 import re
 import json
 from typing import List, Optional
@@ -1280,6 +1280,10 @@ def _outbox_edit_person(db: Session, event: Event, staff: StaffUser, op_id: str,
     final["digital_contact"] = contact or ((attendee.digital_contact if attendee else "") or "")
     final["code"] = (attendee.code if attendee else "") or ""          # el código del QR ya guardado cuenta para lo obligatorio
     field_configs = personform.person_configs(db, event, field_configs, categories or (attendee.get_categories() if attendee else []))          # lo obligatorio de la categoría de la persona
+    if field_locks.applies_to(staff):          # lo escrito sin red también respeta los campos bloqueados a los digitadores
+        locked_now = field_locks.violations(staff, field_configs, {**changes, **extras, **({"categories": categories} if categories is not None else {}), **({"digital_contact": contact} if contact is not None else {}), **({"certificate": True} if certificate else {})}, field_locks.current_values(user, attendee))
+        if locked_now:
+            return {"op_id": op_id, "result": "error", "detail": field_locks.message(locked_now)}
     touched = set(changes) | set(extras)
     bad = _invalid_email_fields([c for c in field_configs if c["key"] in touched], final)
     if bad:
@@ -1482,6 +1486,11 @@ def update_user(
     user = _person_of_event(db, event, user_id)
     if user:
         personform.apply_case(data, personform.case_definition(db, event))          # «Texto al escribir» general o del formulario a la medida, y correo en minúsculas (nada si no hay ninguno)
+        if field_locks.applies_to(staff):          # 28-nov-2026: campos que el evento bloquea a los digitadores (Parámetros › Campos); coordinador en adelante: todo libre
+            bad_locks = field_locks.violations(staff, parametros.field_configs_for_event(db, event), field_locks.flatten(data),
+                                               field_locks.current_values(user, db.query(EventAttendee).filter_by(event_id=event.id, user_id=user.id).first()))
+            if bad_locks:
+                raise HTTPException(status_code=403, detail=field_locks.message(bad_locks))
         # Fecha de nacimiento (base del control de menores): se valida ANTES de tocar nada. Vacía = borrarla.
         birth_change = False
         if "birth_date" in data and not event.facial_enabled:
@@ -1593,7 +1602,7 @@ def update_user(
 @router.put("/users/{user_id}/cedula")
 def update_user_cedula(
     user_id: str, event_id: int, data: dict, db: Session = Depends(get_db),
-    staff: StaffUser = Depends(require_role("admin")),
+    staff: StaffUser = Depends(require_role("digitador")),          # 28-nov-2026: ya no solo admin; al digitador se la bloquea la casilla «Bloquear a los digitadores» del campo Cédula (de fábrica libre)
 ):
     """Corrige la cédula (User.id) de una persona ya registrada (2026-09-16, pedido explícito: a
     veces se acredita por nombre porque la cédula quedó mal escrita, y no había forma de
@@ -1607,6 +1616,9 @@ def update_user_cedula(
     event = get_event_for_staff(event_id, db, staff)
     event_lease.assert_writable_by(event, staff)          # un solo escritor: con el evento en un servidor local, la nube solo lo ve
     event_archive.require_data_open(event, staff)
+    locked_msg = field_locks.cedula_locked(staff, parametros.field_configs_for_event(db, event))
+    if locked_msg:
+        raise HTTPException(status_code=403, detail=locked_msg)
     old_id = user_id
     new_id = str(data.get("new_id", "")).strip()
     if not new_id:
