@@ -1,4 +1,4 @@
-"""Campos BLOQUEADOS para los digitadores (28-nov-2026, Juan David): en Parámetros › Campos cada campo —también la cédula— tiene la casilla «Bloquear a los digitadores». Por defecto NADA queda
+"""Campos BLOQUEADOS para los digitadores (28-nov-2026, Juan David): en Parámetros › Campos cada campo —también la cédula— tiene la casilla «Bloquear a los digitadores». Un obligatorio vacío igual lo llena el digitador. Por defecto NADA queda
 bloqueado. El bloqueo solo aplica al digitador (rol por debajo de coordinador): el coordinador, el comercial, el admin y el super_admin editan todo. Se aplica en la pantalla (Editar persona muestra el
 campo sin poder tocarlo) Y en el servidor (`PATCH /users/{id}`, `PUT /users/{id}/cedula` y la bandeja sin red), porque lo de la pantalla solo guía. Solo cuenta si el valor CAMBIA: reenviar lo mismo no
 es una violación. Columna: `event_field_configs.edit_locked` (NULL/false = libre). Sin datos personales en los mensajes."""
@@ -50,7 +50,9 @@ def violations(staff, configs: list, incoming: dict, current: dict) -> list:
     if not applies_to(staff):
         return []
     locks = locked_map(configs)
-    return [name for key, name in locks.items() if key in incoming and _norm(key, incoming[key]) != _norm(key, current.get(key))]
+    required = {c["key"] for c in configs if c.get("required")}
+    # 28-nov-2026 (Juan David): OBLIGATORIO manda sobre BLOQUEADO. Un campo obligatorio que está VACÍO sí lo puede llenar el digitador (si no, la persona quedaría sin poder completarse); con valor, sigue bloqueado.
+    return [name for key, name in locks.items() if key in incoming and _norm(key, incoming[key]) != _norm(key, current.get(key)) and not (key in required and not _norm(key, current.get(key)))]
 
 
 def flatten(data: dict) -> dict:

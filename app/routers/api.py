@@ -49,11 +49,12 @@ def person_missing_required(db: Session, event: Event, user: User) -> list:
     no acreditar a quien le falta un obligatorio (p. ej. se marcó obligatorio después de cargar la base): el escaneo, la fila y el autoregistro responden MISSING_REQUIRED."""
     attendee = db.query(EventAttendee).filter_by(event_id=event.id, user_id=user.id).first()
     all_configs = personform.person_configs(db, event, parametros.field_configs_for_event(db, event), attendee.get_categories() if attendee else [])          # lo obligatorio de la categoría de la persona
-    field_configs = [c for c in all_configs if c["field_type"] not in SKIP_REQUIRED_TYPES and not c.get("locked")]
+    # 28-nov-2026 (Juan David): OBLIGATORIO manda sobre BLOQUEADO. Un campo fijo (certificado, contacto digital, apellido…) también se exige si está marcado obligatorio; el código va aparte (`code_missing`).
+    field_configs = [c for c in all_configs if c["field_type"] not in SKIP_REQUIRED_TYPES and c["key"] != "code" and (not c.get("locked") or c.get("required"))]
     code_cfg = next((c for c in all_configs if c["key"] == "code"), None)
     need_code = bool(event.code_enabled and event.code_required and not person_code.code_of(db, event, user.id))          # 28-nov-2026: el «código» obligatorio es un campo BLOQUEADO (locked) y por eso nunca contaba: se acreditaba y quedaba «Registrado» sin código
     code_missing = [{"key": "code", "label": (code_cfg or {}).get("label") or "Código de la persona"}] if need_code else []
-    if not any(c["required"] for c in all_configs if not c.get("locked")):
+    if not any(c["required"] for c in all_configs if c["key"] != "code"):
         return code_missing
     values = {"role": user.role, "entity": user.entity, "phone": user.phone, "email": user.email, "opt_1": user.opt_1, **user.get_extras(),
               "birth_date": user.birth_date.isoformat() if getattr(user, "birth_date", None) else ""}
@@ -63,8 +64,8 @@ def person_missing_required(db: Session, event: Event, user: User) -> list:
     if _last_name_error(field_configs, user.last_name):                      # 19-nov-2026: el apellido obligatorio también cuenta (`_missing_required_fields` lo salta porque no viaja en `values`)
         labels.add(_last_name_label(field_configs))
     if attendee is not None and not attendee.get_categories():              # «Tipo de asistente» obligatorio y sin elegir
-        labels.update(c["label"] for c in all_configs if c["field_type"] == "categories" and c["required"] and not c.get("locked"))
-    return [{"key": c["key"], "label": c["label"]} for c in all_configs if c["required"] and not c.get("locked") and c["label"] in labels] + code_missing
+        labels.update(c["label"] for c in all_configs if c["field_type"] == "categories" and c["required"])
+    return [{"key": c["key"], "label": c["label"]} for c in all_configs if c["required"] and c["key"] != "code" and c["label"] in labels] + code_missing
 
 
 def missing_required_message(missing: list) -> str:
@@ -3018,7 +3019,7 @@ def incomplete_registrations(event_id: int, db: Session = Depends(get_db), staff
     event = get_event_for_staff(event_id, db, staff)
     event_archive.require_data_open(event, staff)
     base_configs = parametros.field_configs_for_event(db, event)
-    field_configs = [c for c in base_configs if c["field_type"] not in SKIP_REQUIRED_TYPES and not c.get("locked")]
+    field_configs = [c for c in base_configs if c["field_type"] not in SKIP_REQUIRED_TYPES and c["key"] != "code" and (not c.get("locked") or c.get("required"))]          # obligatorio manda sobre bloqueado
     need_code = bool(event.code_enabled and event.code_required)          # 28-nov-2026: el código obligatorio también cuenta (es un campo «locked» y por eso no entraba)
     code_label = next((c["label"] for c in base_configs if c["key"] == "code"), None) or "Código de la persona"
     if not need_code and not any(c["required"] for c in field_configs) and not (personform.env_enabled() and (personform.load_raw(db, event) or {}).get("variants")):
@@ -3034,7 +3035,7 @@ def incomplete_registrations(event_id: int, db: Session = Depends(get_db), staff
         values = {"role": user.role, "entity": user.entity, "phone": user.phone, "email": user.email, "opt_1": user.opt_1, **user.get_extras(),
                   "birth_date": user.birth_date.isoformat() if getattr(user, "birth_date", None) else "",
                   "certificate": "true" if (att and att.certificate) else "", "digital_contact": (att.digital_contact if att else "") or ""}
-        person_cfgs = [c for c in personform.person_configs(db, event, base_configs, att.get_categories() if att else [], stored=stored_pf) if c["field_type"] not in SKIP_REQUIRED_TYPES and not c.get("locked")]          # lo obligatorio de su categoría
+        person_cfgs = [c for c in personform.person_configs(db, event, base_configs, att.get_categories() if att else [], stored=stored_pf) if c["field_type"] not in SKIP_REQUIRED_TYPES and c["key"] != "code" and (not c.get("locked") or c.get("required"))]          # lo obligatorio de su categoría
         labels = set(_missing_required_fields(person_cfgs, values))
         code_gap = need_code and not (att and att.code)
         if labels or code_gap:

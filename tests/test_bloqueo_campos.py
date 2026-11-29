@@ -61,3 +61,17 @@ def test_db_digitador_free_by_default_and_blocked_by_flag(client, factory, db):
     r = client.patch(f"/api/users/1001?event_id={ev.id}", json={"phone": "311"})
     assert r.status_code == 403 and "Bloqueado" in r.json()["detail"]
     assert client.patch(f"/api/users/1001?event_id={ev.id}", json={"phone": "300", "role": "Otro"}).status_code == 200      # lo mismo no cuenta
+
+
+def test_obligatorio_vacio_manda_sobre_bloqueado():
+    """28-nov-2026: un campo bloqueado a digitadores pero OBLIGATORIO y vacío sí lo puede llenar; con valor sigue bloqueado."""
+    dig = SimpleNamespace(role="digitador")
+    cfg = [{"key": "phone", "label": "Celular", "edit_locked": True, "required": True}, {"key": "entity", "label": "Empresa", "edit_locked": True, "required": True}]
+    cur = _cur()
+    cur["phone"] = ""
+    assert fl.violations(dig, cfg, {"phone": "311"}, cur) == []                   # vacío y obligatorio: lo llena
+    assert fl.violations(dig, cfg, {"entity": "Otra"}, cur) == ["Empresa"]         # con valor: sigue bloqueado
+    api = (ROOT / "app/routers/api.py").read_text(encoding="utf-8")
+    body = api[api.index("def person_missing_required"):api.index("def missing_required_message")]
+    assert 'not c.get("locked") or c.get("required")' in body          # obligatorio manda sobre fijo
+    assert "emptyVal" in (ROOT / "static/js/directory.js").read_text(encoding="utf-8")
