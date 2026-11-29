@@ -102,3 +102,27 @@ def test_bulk_roster_template_has_the_code_column_only_when_enabled(client, fact
     import pandas as pd
     cols = [str(c).lower() for c in pd.read_excel(io.BytesIO(r.content)).columns]
     assert any(c.startswith("c") and "digo" in c for c in cols)
+
+
+def test_codigo_obligatorio_impide_registrar_sin_codigo():
+    """28-nov-2026: con «código obligatorio», acreditar o marcar «Registrado» a alguien SIN código se frena (antes quedaba registrado sin código)."""
+    from pathlib import Path
+    api = (Path(__file__).resolve().parent.parent / "app/routers/api.py").read_text(encoding="utf-8")
+    body = api[api.index("def person_missing_required"):api.index("def missing_required_message")]
+    assert "event.code_required" in body and "person_code.code_of" in body and "code_missing" in body
+    inc = api[api.index("def incomplete_registrations"):api.index("def incomplete_registrations") + 3500]
+    assert "need_code" in inc and "code_gap" in inc
+
+
+def test_db_registrar_sin_codigo_responde_falta_el_codigo(client, factory, db):
+    from tests.conftest import login
+    from app.models import EventAttendee
+    coord = factory.staff("coordinador", "9990003")
+    ev = factory.event("en_proceso", coordinator=coord, code_enabled=True, code_required=True)
+    factory.person(ev, "1019080493", attend=True)
+    login(client, "9990003")
+    r = client.patch(f"/api/events/{ev.id}/users/1019080493/status", json={"status": "registrado"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "missing_required"
+    att = db.query(EventAttendee).filter_by(event_id=ev.id, user_id="1019080493").first()
+    att.code = "A-100"; db.commit()
+    assert client.patch(f"/api/events/{ev.id}/users/1019080493/status", json={"status": "registrado"}).status_code == 200

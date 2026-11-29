@@ -9,6 +9,10 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 28-nov-2026 · Hotfix: con «código obligatorio» ya no se registra a nadie sin código
+- El código obligatorio es un campo bloqueado (`locked`) y la revisión de obligatorios (`person_missing_required`) saltaba los bloqueados: acreditar, marcar «Registrado» o el autoregistro dejaban a la persona registrada sin código (casos vistos en Inventario). Ahora responde «Falta el campo obligatorio: Código…» y abre Editar persona en ese campo.
+- La lista «falta completar» (`incomplete-registrations`) también incluye a los ya registrados sin código, para completarlos. `app/routers/api.py`.
+
 ## 28-nov-2026 · Hotfix: el Excel de Estadísticas incluye el código de la persona
 - En eventos con el campo «código» activo, el reporte no traía esa columna. Ahora sale «Código de la persona» (junto a Apellidos) cuando el evento usa código y alguien lo tiene; no entra a los gráficos. `app/reports.py`, `app/report_charts.py`.
 
