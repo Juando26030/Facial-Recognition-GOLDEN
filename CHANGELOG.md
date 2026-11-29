@@ -9,6 +9,9 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 28-nov-2026 · Hotfix: el Excel de Estadísticas incluye el código de la persona
+- En eventos con el campo «código» activo, el reporte no traía esa columna. Ahora sale «Código de la persona» (junto a Apellidos) cuando el evento usa código y alguien lo tiene; no entra a los gráficos. `app/reports.py`, `app/report_charts.py`.
+
 ## 28-nov-2026 · Hotfix: avisos del Registro que se contradecían o parpadeaban
 - «Sin coincidencias» (rojo) y «Encontrado(a): confirma» salían a la vez: un resultado bueno ahora oculta el aviso rojo, y si el servidor halla a la persona (p. ej. vinculada de otro evento del superevento) su fila entra a la lista.
 - Al guardar con el lápiz, la lista se recarga por páginas de 1000 y el aviso rojo parpadeaba con la lista a medias: mientras la lista es parcial se muestra «Buscando en la lista completa…» y solo al terminar se afirma «sin coincidencias». `static/js/directory.js`.

@@ -38,6 +38,7 @@ BASE_FIELDS = [
     ("id", "Cédula"),
     ("first_name", "Nombres"),
     ("last_name", "Apellidos"),
+    ("code", "Código de la persona"),  # 28-nov-2026: solo si el evento usa código (Parámetros › Campos) y alguien lo tiene; viene de EventAttendee.code
     ("role", "Cargo"),
     ("entity", "Entidad"),
     ("phone", "Teléfono"),
@@ -137,6 +138,7 @@ class ReportManager:
 
         categories_by_user = {a.user_id: ", ".join(a.get_categories()) for a in db.query(EventAttendee).filter(EventAttendee.event_id == event_id)}
         certificate_by_user = {a.user_id: bool(a.certificate) for a in db.query(EventAttendee).filter(EventAttendee.event_id == event_id)}
+        code_by_user = {a.user_id: (a.code or "") for a in db.query(EventAttendee.user_id, EventAttendee.code).filter(EventAttendee.event_id == event_id)} if event and event.code_enabled else {}
         origin_by_user = {a.user_id: a.origin for a in db.query(EventAttendee.user_id, EventAttendee.origin).filter(EventAttendee.event_id == event_id)}      # B1
         new_by_user = {lg.user_id for lg in logs if lg.record_type == "Nuevo"}
         staff_names = {s.id: (s.full_name or s.username) for s in db.query(StaffUser.id, StaffUser.full_name, StaffUser.username)
@@ -147,7 +149,7 @@ class ReportManager:
             raw_rows.append({
                 "id": user.id, "first_name": user.first_name, "last_name": user.last_name,
                 "role": user.role, "entity": user.entity, "phone": user.phone,
-                "email": user.email, "opt_1": user.opt_1, "categories": categories_by_user.get(user.id, ""),
+                "email": user.email, "opt_1": user.opt_1, "categories": categories_by_user.get(user.id, ""), "code": code_by_user.get(user.id, ""),
                 "certificate": ("Sí" if certificate_by_user.get(user.id) else "No") if certificates_on else "",
                 "extras": user.get_extras(),
                 "log": first_log_by_user.get(user.id),

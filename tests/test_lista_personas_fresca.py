@@ -22,3 +22,10 @@ def test_registro_aviso_rojo_no_convive_con_resultado_ni_parpadea():
     assert "kind !== 'err'" in js and "getElementById('gwNoMatch')" in js          # un resultado bueno oculta el aviso rojo
     assert "listPartial" in js and "Buscando en la lista completa" in js          # lista parcial: no se afirma «sin coincidencias»
     assert "allUsers.push(Object.assign({ status: 'No registrado' }, data.data))" in js          # hallada por el servidor: su fila entra a la lista
+
+
+def test_reporte_excel_incluye_el_codigo_de_la_persona():
+    """28-nov-2026: el Excel de Estadísticas no traía el código de la persona en eventos con «código» activo."""
+    rep = (ROOT / "app/reports.py").read_text(encoding="utf-8")
+    assert '("code", "Código de la persona")' in rep and "code_by_user" in rep and '"code": code_by_user.get(user.id, "")' in rep
+    assert "event.code_enabled" in rep
