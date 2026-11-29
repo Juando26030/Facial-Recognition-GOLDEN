@@ -9,6 +9,9 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 28-nov-2026 · Inventario y Zonas: historiales de a 20 por página
+- «Últimas entregas» (Inventario), los movimientos de la zona (Zonas) y el historial de una persona en ambas pantallas usan la paginación compartida: 20 por página y selector 10-200 al pie (antes crecían hacia abajo sin fin). `static/js/inventario.js`, `static/js/areas.js`.
+
 ## 28-nov-2026 · Regla: OBLIGATORIO manda sobre BLOQUEADO (todos los campos)
 - Los campos fijos (certificado, contacto digital, apellido) marcados obligatorios ahora también se exigen al registrar y en «falta completar» (antes se saltaban por ser «locked»).
 - Un campo bloqueado a digitadores pero obligatorio y VACÍO sí lo puede llenar el digitador (pantalla y servidor); con valor, sigue bloqueado. `app/routers/api.py`, `app/field_locks.py`, `static/js/directory.js`.

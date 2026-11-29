@@ -139,7 +139,17 @@
     setCounts(rows);
     if (!rows.length) { showState('Sin movimientos todavía. Escanea la primera cédula o QR para empezar.', false); $('presBody').innerHTML = ''; return; }
     $('presWrap').hidden = false;
-    $('presBody').innerHTML = movTable(rows, false);
+    presRows = rows; drawPresence();
+  }
+  /* 28-nov-2026 (Juan David): el listado de movimientos de la zona va de a 20 por página (cada computador elige 10-200 al pie), como en el resto de la plataforma. */
+  let presRows = [], presPage = 0;
+  function drawPresence() {
+    const pg = window.GW && GW.pageSlice ? GW.pageSlice('areas_movimientos', presRows, presPage) : { items: presRows, page: 0 };
+    presPage = pg.page;
+    $('presBody').innerHTML = movTable(pg.items, false);
+    let bar = $('presPager');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'presPager'; $('presBody').after(bar); }
+    if (window.GW && GW.pagerBar) bar.replaceChildren(GW.pagerBar({ key: 'areas_movimientos', total: presRows.length, page: presPage, onPage: (i) => { presPage = i; drawPresence(); }, onSize: () => { presPage = 0; drawPresence(); } }));
   }
 
   /* 26-nov-2026 (Juan David, igual que «Últimas entregas»): tabla con columnas alineadas. En la zona: hora, persona, cédula y movimiento;
@@ -298,7 +308,16 @@
     } catch (e) { box.innerHTML = `<p class="gw-alert gw-alert--err" role="alert">${esc(e.message && e.message !== 'Failed to fetch' ? e.message : 'Sin conexión: el historial de una persona necesita internet.')}</p>`; return; }
     const p = data.person || u, rows = data.movements || [];
     const head = `<div class="gw-inv-hist__head"><div><p class="gw-inv-hist__name">${esc(p.first_name || '')} ${esc(p.last_name || '')}</p><p class="gw-hint">Cédula: ${esc(p.id)}${p.code ? ' · Código: ' + esc(p.code) : ''} · ${rows.length} movimiento${rows.length === 1 ? '' : 's'}</p></div><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="histClose">Cerrar historial</button></div>`;
-    box.innerHTML = head + (rows.length ? movTable(rows, true) : '<p class="gw-alert gw-alert--info">Esta persona todavía no tiene entradas ni salidas en las zonas.</p>');
+    histRows = rows; histHead = head; histPage = 0; drawHistory();
+  }
+  let histRows = [], histHead = '', histPage = 0;
+  function drawHistory() {          // el historial de una persona también va de a 20 por página
+    const box = $('histResult'); if (!box) return;
+    const pg = window.GW && GW.pageSlice ? GW.pageSlice('areas_hist_persona', histRows, histPage) : { items: histRows, page: 0 };
+    histPage = pg.page;
+    box.innerHTML = histHead + (histRows.length ? movTable(pg.items, true) + '<div id="histPager"></div>' : '<p class="gw-alert gw-alert--info">Esta persona todavía no tiene entradas ni salidas en las zonas.</p>');
+    const bar = $('histPager');
+    if (bar && window.GW && GW.pagerBar) bar.appendChild(GW.pagerBar({ key: 'areas_hist_persona', total: histRows.length, page: histPage, onPage: (i) => { histPage = i; drawHistory(); }, onSize: () => { histPage = 0; drawHistory(); } }));
   }
   if ($('histInput')) {
     const hist = PersonFinder.attach({

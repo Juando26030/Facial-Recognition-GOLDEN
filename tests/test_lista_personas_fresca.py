@@ -29,3 +29,14 @@ def test_reporte_excel_incluye_el_codigo_de_la_persona():
     rep = (ROOT / "app/reports.py").read_text(encoding="utf-8")
     assert '("code", "Código de la persona")' in rep and "code_by_user" in rep and '"code": code_by_user.get(user.id, "")' in rep
     assert "event.code_enabled" in rep
+
+
+def test_historiales_de_inventario_y_zonas_van_de_a_20_por_pagina():
+    """28-nov-2026: «Últimas entregas»/movimientos y el historial de una persona usan la paginación compartida (20 por página)."""
+    inv = (ROOT / "static/js/inventario.js").read_text(encoding="utf-8")
+    zon = (ROOT / "static/js/areas.js").read_text(encoding="utf-8")
+    for js, keys in ((inv, ("inv_entregas", "inv_hist_persona")), (zon, ("areas_movimientos", "areas_hist_persona"))):
+        assert "GW.pageSlice" in js and "GW.pagerBar" in js
+        assert all(k in js for k in keys)
+    for t in ("kiosk_inventario.html", "kiosk_areas.html"):
+        assert "gw-pager.js" in (ROOT / "templates" / t).read_text(encoding="utf-8")

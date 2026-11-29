@@ -198,7 +198,17 @@
     $('statDeliveries').textContent = rows.length;
     if (!rows.length) { setDelState('Sin entregas todavía. Elige a una persona y entrega el primer ítem.', false); $('delBody').innerHTML = ''; return; }
     $('delState').hidden = true; $('delWrap').hidden = false;
-    $('delBody').innerHTML = delTable(rows, false);
+    delRows = rows; drawDeliveries();
+  }
+  /* 28-nov-2026 (Juan David): el listado de entregas ya no crece hacia abajo sin fin: 20 por página (cada computador elige 10-200 al pie), como en el resto de la plataforma. */
+  let delRows = [], delPage = 0;
+  function drawDeliveries() {
+    const pg = window.GW && GW.pageSlice ? GW.pageSlice('inv_entregas', delRows, delPage) : { items: delRows, page: 0 };
+    delPage = pg.page;
+    $('delBody').innerHTML = delTable(pg.items, false);
+    let bar = $('delPager');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'delPager'; $('delBody').after(bar); }
+    if (window.GW && GW.pagerBar) bar.replaceChildren(GW.pagerBar({ key: 'inv_entregas', total: delRows.length, page: delPage, onPage: (i) => { delPage = i; drawDeliveries(); }, onSize: () => { delPage = 0; drawDeliveries(); } }));
   }
   /* 26-nov-2026: tabla con columnas alineadas (fecha y hora, persona, cédula, qué se entregó y, en el historial, quién entregó). */
   const when = (t) => { const d = new Date(String(t).replace(/Z?$/, 'Z')); return isNaN(d) ? '' : d.toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
@@ -227,7 +237,16 @@
     } catch (e) { box.innerHTML = `<p class="gw-alert gw-alert--err" role="alert">${esc(e.message && e.message !== 'Failed to fetch' ? e.message : 'Sin conexión: el historial de una persona necesita internet.')}</p>`; return; }
     const p = data.person || u, rows = data.deliveries || [];
     const head = `<div class="gw-inv-hist__head"><div><p class="gw-inv-hist__name">${esc(p.first_name || '')} ${esc(p.last_name || '')}</p><p class="gw-hint">Cédula: ${esc(p.id)}${p.code ? ' · Código: ' + esc(p.code) : ''} · ${rows.length} entrega${rows.length === 1 ? '' : 's'}</p></div><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="histClose">Cerrar historial</button></div>`;
-    box.innerHTML = head + (rows.length ? delTable(rows, true) : '<p class="gw-alert gw-alert--info">A esta persona todavía no se le ha entregado nada.</p>');
+    histRows = rows; histHead = head; histPage = 0; drawHistory();
+  }
+  let histRows = [], histHead = '', histPage = 0;
+  function drawHistory() {          // el historial de una persona también va de a 20 por página
+    const box = $('histResult'); if (!box) return;
+    const pg = window.GW && GW.pageSlice ? GW.pageSlice('inv_hist_persona', histRows, histPage) : { items: histRows, page: 0 };
+    histPage = pg.page;
+    box.innerHTML = histHead + (histRows.length ? delTable(pg.items, true) + '<div id="histPager"></div>' : '<p class="gw-alert gw-alert--info">A esta persona todavía no se le ha entregado nada.</p>');
+    const bar = $('histPager');
+    if (bar && window.GW && GW.pagerBar) bar.appendChild(GW.pagerBar({ key: 'inv_hist_persona', total: histRows.length, page: histPage, onPage: (i) => { histPage = i; drawHistory(); }, onSize: () => { histPage = 0; drawHistory(); } }));
   }
   if ($('histInput')) {
     const hist = PersonFinder.attach({
