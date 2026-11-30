@@ -32,6 +32,19 @@ def _n(v: int) -> str:
     return f"{v:,}".replace(",", ".")
 
 
+def event_info(event, tenant_name: str) -> dict:
+    """Los datos de la portada que son del evento (no de lo que se mide): los comparten el reporte de registro, el de inventario y el de zonas."""
+    place = ", ".join(x for x in (getattr(event, "location", None), getattr(event, "city", None)) if x and str(x).strip())
+    coord, comm, etype = getattr(event, "coordinator", None), getattr(event, "commercial", None), getattr(event, "event_type", None)
+    return {
+        "tenant": tenant_name, "event_name": getattr(event, "name", "") or "", "event_code": getattr(event, "event_code", "") or "",
+        "dates": report_cover.dates_text(getattr(event, "start_date", None), getattr(event, "end_date", None)), "place": place,
+        "event_type": etype.name if etype else "",
+        "coordinator": (coord.full_name or coord.username) if coord else "", "commercial": (comm.full_name or comm.username) if comm else "",
+        "generated": to_local(utcnow()).strftime("%d/%m/%Y %H:%M") + " (hora de Colombia)",
+    }
+
+
 def cover_info(event, tenant_name: str, df, changes: list) -> dict:
     """Datos de la portada (texto ya armado) a partir del evento y de la tabla del reporte (la persona de prueba ya no está en `df`)."""
     total = len(df)
@@ -47,14 +60,8 @@ def cover_info(event, tenant_name: str, df, changes: list) -> dict:
     def fmt(stamp):
         return f"{stamp[8:10]}/{stamp[5:7]}/{stamp[:4]} {stamp[11:16]}" if stamp else "—"
     peak = f"{max(hours, key=lambda k: (hours[k], k))}:00" if hours else "—"
-    place = ", ".join(x for x in (getattr(event, "location", None), getattr(event, "city", None)) if x and str(x).strip())
-    coord, comm, etype = getattr(event, "coordinator", None), getattr(event, "commercial", None), getattr(event, "event_type", None)
     return {
-        "tenant": tenant_name, "event_name": getattr(event, "name", "") or "", "event_code": getattr(event, "event_code", "") or "",
-        "dates": report_cover.dates_text(getattr(event, "start_date", None), getattr(event, "end_date", None)), "place": place,
-        "event_type": etype.name if etype else "",
-        "coordinator": (coord.full_name or coord.username) if coord else "", "commercial": (comm.full_name or comm.username) if comm else "",
-        "generated": to_local(utcnow()).strftime("%d/%m/%Y %H:%M") + " (hora de Colombia)",
+        **event_info(event, tenant_name),
         "kpis": [("Personas en la base", _n(total)), ("Registradas", _n(registered)), ("Por registrar", _n(total - registered)), ("Asistencia", pct)],
         "kpis2": [("Primer registro", fmt(min(stamps) if stamps else "")), ("Último registro", fmt(max(stamps) if stamps else "")), ("Hora con más registros", peak), ("Datos modificados", str(len(changes)))],
     }

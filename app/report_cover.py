@@ -114,7 +114,7 @@ def _place_logo(ws, prepared: tuple, col_letter: str, band_px: float, row: int =
 
 def build_cover(ws, info: dict, logo: Optional[bytes], footer_logo: Optional[bytes] = None) -> int:
     """Dibuja la portada en `ws` (hoja ya creada). `info`: tenant, event_name, event_code, dates, place, event_type, coordinator, commercial, generated, kpis [(etiqueta, valor)], kpis2 [(etiqueta, valor)],
-    privacy (opcional). `logo`: bytes del ÚNICO logo principal (el del evento, o el de Golden si el evento no tiene). `footer_logo`: marca pequeña de Golden para el pie (None = sin marca).
+    title (opcional: «REPORTE DEL EVENTO» por defecto), privacy (opcional). `logo`: bytes del ÚNICO logo principal (el del evento, o el de Golden si el evento no tiene). `footer_logo`: marca pequeña de Golden para el pie (None = sin marca).
     Devuelve cuántos logos se dibujaron (0 si el principal no se pudo leer: la franja queda limpia)."""
     ws.sheet_view.showGridLines = False
     ws.sheet_view.zoomScale = 100
@@ -143,7 +143,7 @@ def build_cover(ws, info: dict, logo: Optional[bytes], footer_logo: Optional[byt
     ws.row_dimensions[7].height = 14
     _merge(ws, f"A7:{last}7", None, None, NAVY)
     ws.row_dimensions[8].height = 24
-    _merge(ws, "B8:M8", "REPORTE DEL EVENTO", Font(name=FONT, size=14, bold=True, color=GOLD), NAVY, Alignment(horizontal="left", vertical="center"))
+    _merge(ws, "B8:M8", info.get("title") or "REPORTE DEL EVENTO", Font(name=FONT, size=14, bold=True, color=GOLD), NAVY, Alignment(horizontal="left", vertical="center"))
     ws.cell(row=8, column=1).fill = fill(NAVY)
     ws.cell(row=8, column=NCOLS).fill = fill(NAVY)
     ws.row_dimensions[9].height = 78

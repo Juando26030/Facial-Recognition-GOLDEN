@@ -46,16 +46,17 @@
 
   /* ---------- Exportar la base: el Excel se arma en segundo plano y se descarga YA armado (nunca una petición larga que Firebase corte a los 60 s) ---------- */
   var exportBtn = $('exportBtn');
-  if (exportBtn) exportBtn.addEventListener('click', function () {
+  /* `doc` = qué libro se pide: «registro» (el de siempre), «inventario» o «zonas» (30-nov-2026). Los tres usan la misma tarea en segundo plano y el mismo aviso de avance. */
+  function runExport(btn, doc) {
     var box = $('exportProgress'), msg = box.querySelector('[data-msg]'), bar = box.querySelector('[data-bar]'), prog = box.querySelector('[role="progressbar"]');
     var show = function (text, pct, bad) {
       box.hidden = false; msg.textContent = text; bar.style.width = pct + '%'; prog.setAttribute('aria-valuenow', String(Math.round(pct)));
       box.classList.toggle('gw-pbar--err', !!bad);
     };
-    busy(exportBtn, async function () {
+    busy(btn, async function () {
       try {
         show('Preparando el reporte…', 3);
-        var st = await (await fetch('/api/report/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event_id: EVENT_ID }) })).json().then(function (d) { return d; }, function () { return {}; });
+        var st = await (await fetch('/api/report/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event_id: EVENT_ID, doc: doc }) })).json().then(function (d) { return d; }, function () { return {}; });
         for (var i = 0; i < 300 && st.job_id && (st.status === 'queued' || st.status === 'running'); i++) {      // hasta 5 min mirando el avance cada segundo
           show((st.stage || 'Preparando el reporte') + '… ' + (st.percent || 0) + '%', st.percent || 3);
           await new Promise(function (r) { setTimeout(r, 1000); });
@@ -74,7 +75,19 @@
         show('No se pudo generar el reporte (sin conexión). Intenta de nuevo.', 0, true);
       }
     });
+  }
+  if (exportBtn) exportBtn.addEventListener('click', function () { runExport(exportBtn, 'registro'); });
+  /* Los reportes de inventario y de zonas solo se ofrecen si el evento ya tiene entregas o movimientos. */
+  ['exportInvBtn', 'exportAreasBtn'].forEach(function (id) {
+    var b = $(id);
+    if (b) b.addEventListener('click', function () { runExport(b, b.getAttribute('data-doc')); });
   });
+  if ($('exportInvBtn') || $('exportAreasBtn')) {
+    fetch('/api/report/available?event_id=' + EVENT_ID, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+      if ($('exportInvBtn')) $('exportInvBtn').hidden = !d.inventario;
+      if ($('exportAreasBtn')) $('exportAreasBtn').hidden = !d.zonas;
+    }).catch(function () { /* sin red: los botones extra simplemente no salen */ });
+  }
 
   /* ---------- Gráficos por variable ---------- */
   var variableSelect = $('statsVariableSelect'), addBtn = $('addStatsVarBtn'), container = $('statsChartsContainer'), emptyMsg = $('statsEmptyMsg');

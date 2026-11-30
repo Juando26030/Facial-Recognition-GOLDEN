@@ -21,8 +21,8 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app import bulk_jobs, heavy
-from app.auth import get_event_for_staff, require_role
+from app import bulk_jobs, event_archive, heavy, report_extra
+from app.auth import effective_roles, get_event_for_staff, require_role
 from app.database import get_db
 from app.models import BulkJob, StaffUser
 from app.reports import ReportManager
@@ -36,6 +36,17 @@ TTL = timedelta(minutes=int(os.getenv("REPORT_TTL_MINUTES", "60")))
 START_WAIT = float(os.getenv("REPORT_START_WAIT", "8"))
 REPORT_KIND = "Reporte final"
 KIND = json.dumps({"kind": "report"})
+# 30-nov-2026: además del reporte de registro, los libros de INVENTARIO y de ZONAS (app/report_extra.py), con el mismo recorrido (tarea, avance, descarga) y el mismo vencimiento.
+DOCS = {
+    "registro": {"kind": KIND, "title": REPORT_KIND, "build": None},
+    "inventario": {"kind": json.dumps({"kind": "report", "doc": "inventario"}), "title": "Reporte final de inventario", "build": report_extra.generate_inventory_report},
+    "zonas": {"kind": json.dumps({"kind": "report", "doc": "zonas"}), "title": "Reporte final de zonas", "build": report_extra.generate_areas_report},
+}
+ALL_KINDS = [d["kind"] for d in DOCS.values()]
+
+
+def _doc_of(spec_json) -> str:
+    return next((name for name, d in DOCS.items() if d["kind"] == spec_json), "registro")
 
 
 def _storage_key(tenant_id: str, job_id: str) -> str:
@@ -46,7 +57,7 @@ def purge_expired(db: Session) -> int:
     """Borra del almacenamiento los reportes vencidos (y marca la tarea). Barato: una consulta por las tareas de reporte ya terminadas hace más de TTL."""
     cut = utcnow() - TTL
     n = 0
-    for job in db.query(BulkJob).filter(BulkJob.spec_json == KIND, BulkJob.status == "done", BulkJob.finished_at < cut, BulkJob.result_json.isnot(None)).all():
+    for job in db.query(BulkJob).filter(BulkJob.spec_json.in_(ALL_KINDS), BulkJob.status == "done", BulkJob.finished_at < cut, BulkJob.result_json.isnot(None)).all():
         result = json.loads(job.result_json or "{}")
         if result.get("key"):
             try:
@@ -61,11 +72,15 @@ def purge_expired(db: Session) -> int:
     return n
 
 
-def _work(event_id: int, tenant_id: str, job_id: str):
+def _work(event_id: int, tenant_id: str, job_id: str, doc: str = "registro"):
     def work(job_db, reporter):
         with heavy.heavy_slot(), tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "reporte.xlsx")
-            ReportManager.generate_excel_report(job_db, event_id, tenant_id, path, progress=reporter)
+            build = DOCS[doc]["build"]
+            if build is None:
+                ReportManager.generate_excel_report(job_db, event_id, tenant_id, path, progress=reporter)
+            else:
+                build(job_db, event_id, tenant_id, path, progress=reporter)
             reporter("Guardando el archivo", 97, 100, force=True)
             with open(path, "rb") as fh:
                 data = fh.read()
@@ -86,11 +101,27 @@ def _out(job: BulkJob) -> dict:
 
 def _mine(db: Session, job_id: str, staff: StaffUser) -> BulkJob:
     """Solo quien pidió el reporte (y con acceso al evento) lo ve; cualquier otro caso es 404."""
-    job = db.query(BulkJob).filter(BulkJob.id == job_id, BulkJob.spec_json == KIND).first()
+    job = db.query(BulkJob).filter(BulkJob.id == job_id, BulkJob.spec_json.in_(ALL_KINDS)).first()
     if job is None or job.staff_user_id != staff.id:
         raise HTTPException(status_code=404, detail="Reporte no encontrado")
     get_event_for_staff(job.event_id, db, staff)
     return job
+
+
+def _require_extra(db: Session, event, staff: StaffUser) -> None:
+    """Inventario y zonas se bajan con la misma regla de sus pantallas (coordinador en adelante, sin comercial puro) y con los datos del evento abiertos."""
+    if effective_roles(staff).issubset({"comercial"}):
+        raise HTTPException(status_code=403, detail="No tienes permiso para esta acción")
+    event_archive.require_data_open(event, staff)
+
+
+@router.get("/report/available")
+def report_available(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(ROLE)):
+    """Qué reportes extra ofrece Estadísticas para este evento: solo los que ya tienen datos (entregas de inventario, movimientos de zonas)."""
+    event = get_event_for_staff(event_id, db, staff)
+    if effective_roles(staff).issubset({"comercial"}):
+        return {"inventario": False, "zonas": False}
+    return report_extra.available(db, event.id)
 
 
 @router.post("/report/start")
@@ -99,17 +130,23 @@ def start_report(data: dict, db: Session = Depends(get_db), staff: StaffUser = D
         event_id = int(data.get("event_id"))
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Falta el evento")
+    doc = str(data.get("doc") or "registro")
+    if doc not in DOCS:
+        raise HTTPException(status_code=400, detail="Ese reporte no existe")
     event = get_event_for_staff(event_id, db, staff)
+    if doc != "registro":
+        _require_extra(db, event, staff)
+    kind = DOCS[doc]["kind"]
     purge_expired(db)
     active = bulk_jobs.active_job(db, event.id)
     if active is not None:
-        if active.spec_json == KIND and active.staff_user_id == staff.id:      # el mismo usuario pidió otra vez: se le da el mismo reporte en curso
+        if active.spec_json == kind and active.staff_user_id == staff.id:      # el mismo usuario pidió otra vez: se le da el mismo reporte en curso
             job = active
         else:
             raise HTTPException(status_code=409, detail="Hay una carga o un reporte en curso para este evento: espera a que termine y vuelve a pedirlo.")
     else:
-        job_id = bulk_jobs.create_job(db, event.id, staff.id, {"kind": "report"})
-        bulk_jobs.start(job_id, _work(event.id, event.tenant_id, job_id))
+        job_id = bulk_jobs.create_job(db, event.id, staff.id, json.loads(kind))
+        bulk_jobs.start(job_id, _work(event.id, event.tenant_id, job_id, doc))
         job = db.get(BulkJob, job_id)
     deadline = time.time() + START_WAIT
     while time.time() < deadline and job.status in ("queued", "running"):
@@ -137,4 +174,5 @@ def report_download(job_id: str, db: Session = Depends(get_db), staff: StaffUser
         raise HTTPException(status_code=410, detail="Este reporte ya no está disponible. Genera uno nuevo.")
     log.info("reporte descargado: tarea %s, evento %s, usuario %s", job.id, job.event_id, staff.id)
     event = get_event_for_staff(job.event_id, db, staff)
-    return get_storage().response(key, media_type=heavy.XLSX, headers={"Cache-Control": "no-store", "Content-Disposition": heavy.content_disposition(heavy.event_report_filename(event, REPORT_KIND))})
+    title = DOCS[_doc_of(job.spec_json)]["title"]
+    return get_storage().response(key, media_type=heavy.XLSX, headers={"Cache-Control": "no-store", "Content-Disposition": heavy.content_disposition(heavy.event_report_filename(event, title))})

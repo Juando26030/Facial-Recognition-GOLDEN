@@ -9,6 +9,12 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 30-nov-2026 · Reportes completos de inventario y de zonas desde Estadísticas
+- En Estadísticas, junto a «Exportar base de datos (Excel)», salen «Reporte de inventario (Excel)» y «Reporte de zonas (Excel)» SOLO si el evento ya tiene entregas o movimientos (`GET /api/report/available`). Son dos libros aparte, con la estructura del reporte de registro: **Portada** (KPIs) → hoja principal (**Entregas** / **Movimientos**) → **Personas** (quién sí y quién no, con cuánto recibió o por dónde pasó y si sigue dentro) → resumen (**Inventario** / **Zonas**) → **Gráficos** → **Historial de cambios**.
+- Inventario: la hoja «Entregas» agrega una columna «Alerta» (solo si hay algo) cuando alguien pasó el límite por persona (del ítem o de su grupo) o repitió un ítem que no se repite; el historial incluye las entregas devueltas y los datos de personas corregidos.
+- Mismo recorrido del reporte de siempre (tarea en segundo plano con avance, descarga ya armada, vence a la hora). Solo coordinador en adelante, sin comercial puro, y con los datos del evento abiertos. `app/report_extra.py`, `app/report_jobs.py` (`doc`), `static/js/stats-event.js`.
+- Los reportes de cada sección (Control de inventarios y Control de zonas) siguen exactamente donde estaban.
+
 ## 30-nov-2026 · «Registrar nuevo» avisa si ya existe + códigos de relleno rechazados
 - Al crear a alguien con «Registrar nuevo», si en el evento ya hay una persona con el MISMO NOMBRE (sin importar tildes, mayúsculas ni en qué casilla quedó cada palabra) o con una CÉDULA que empieza igual (+1 a 3 dígitos, p. ej. «…01») sale el aviso «¿Ya está registrada?» con quiénes son; se puede «Crear de todos modos». No aplica al autoregistro. `app/similar_people.py`, `POST /register` (`confirm_similar`), `static/js/app.js`.
 - Códigos de relleno («na», «N/A», «N/A A», «ninguno», «sin código», solo símbolos o ceros) ya no se aceptan como código al crear o editar (`person_code.is_placeholder`). Las cargas masivas desde Excel no se validan con esta regla.

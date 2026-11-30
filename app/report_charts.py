@@ -306,7 +306,7 @@ def build_sheet(wb, specs: list, index: Optional[int] = None, name: str = SHEET,
             row += 2
         # datos de apoyo (columnas ocultas): encabezado con el título y luego categorías/valores
         ws.cell(row=data_row, column=DATA_COL, value=spec["title"])
-        ws.cell(row=data_row, column=DATA_COL + 1, value="Personas" if spec["section"] != "Historial de cambios de datos" else "Cambios")
+        ws.cell(row=data_row, column=DATA_COL + 1, value=spec.get("unit") or ("Personas" if spec["section"] != "Historial de cambios de datos" else "Cambios"))
         for i, (cat, val) in enumerate(zip(spec["cats"], spec["vals"]), start=1):
             ws.cell(row=data_row + i, column=DATA_COL, value=str(cat))
             ws.cell(row=data_row + i, column=DATA_COL + 1, value=val)
