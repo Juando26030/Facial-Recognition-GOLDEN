@@ -18,6 +18,18 @@ from app.models import Event, EventAttendee, User
 MAX_CODE_LENGTH = 64
 
 
+# 30-nov-2026 (Juan David): en el evento 23164001 quedaron códigos «na», «N/A» y «N/A A» (el código era obligatorio y se escribió cualquier cosa para pasar). No son códigos.
+_PLACEHOLDERS = {"na", "naa", "no", "noaplica", "ninguno", "ninguna", "sin", "sincodigo", "sc", "nn", "null", "none", "x", "xx", "xxx", "nd", "ns", "nr"}
+
+
+def is_placeholder(code) -> bool:
+    """«N/A», «na», «ninguno», «sin código», solo símbolos o solo ceros: texto de relleno, no un código."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", str(code or "")).encode("ascii", "ignore").decode().lower()
+    key = "".join(ch for ch in text if ch.isalnum())
+    return not key or key in _PLACEHOLDERS or set(key) == {"0"}
+
+
 class CodeError(ValueError):
     """El código no es válido; el mensaje se muestra tal cual al usuario (español, sin datos personales)."""
 
@@ -38,6 +50,8 @@ def validate(db: Session, event: Event, code, user_id: Optional[str] = None) -> 
         return ""
     if len(code) > MAX_CODE_LENGTH:
         raise CodeError(f"El código es demasiado largo (máximo {MAX_CODE_LENGTH} caracteres)")
+    if is_placeholder(code):
+        raise CodeError(f"«{code[:20]}» no es un código válido: escribe el código real de la persona")
     if user_id is not None and code.lower() == str(user_id).strip().lower():
         raise CodeError("El código no puede ser igual a la identificación de la persona")
     taken_by_id = db.query(User.id).filter(User.tenant_id == event.tenant_id, func.lower(User.id) == code.lower()).first()

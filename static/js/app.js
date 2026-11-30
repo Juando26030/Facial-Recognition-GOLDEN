@@ -469,7 +469,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     return;
                 }
                 if (window.BadgePrint && BadgePrint.setFlags) BadgePrint.setFlags(data);         // el servidor dice si se imprime solo (auto_print) y si autorregistra (auto_register)
-                if ((data.result === 'NEEDS_LABELS' || data.result === 'DUPLICADO') && window.BadgePrint && BadgePrint.cancelPrimed) BadgePrint.cancelPrimed();       // mientras se pregunta no queda una ventana en blanco
+                if ((data.result === 'NEEDS_LABELS' || data.result === 'DUPLICADO' || data.result === 'POSIBLE_DUPLICADO') && window.BadgePrint && BadgePrint.cancelPrimed) BadgePrint.cancelPrimed();       // mientras se pregunta no queda una ventana en blanco
                 if (data.result === 'NEEDS_LABELS') {
                     // Camino defensivo: normalmente ya mandamos field_labels de una vez (el botón
                     // "+ Agregar campo opcional" pregunta el nombre en el momento), esto solo se
@@ -478,6 +478,14 @@ document.addEventListener("DOMContentLoaded", () => {
                     if (!labels) return;
                     formData.set('field_labels', JSON.stringify(labels));
                     await submitManualRegister(formData, btn);
+                    return;
+                }
+                if (data.result === 'POSIBLE_DUPLICADO') {          // 30-nov-2026: ya hay alguien con el mismo nombre o una cédula que empieza igual
+                    const who = (data.similar || []).map((p) => `${p.name} (cédula ${p.id}, ${p.reason})`).join('; ');
+                    if (await showConfirm('', { variant: 'warning', title: '¿Ya está registrada?', text: `En este evento ya hay: ${who}. Si es la misma persona, ciérralo y búscala en la lista; no la crees otra vez (recibiría doble). ¿Crear de todos modos?`, confirmLabel: 'Crear de todos modos' })) {
+                        formData.set('confirm_similar', 'true');
+                        await submitManualRegister(formData, btn);
+                    }
                     return;
                 }
                 if (data.result === 'DUPLICADO') {

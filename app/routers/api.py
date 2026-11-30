@@ -2,7 +2,7 @@ import contextlib
 import os
 from datetime import datetime, timedelta
 from app.timeutil import utcnow
-from app import event_archive, event_lease, audit_actions, person_history, roster_delete, field_locks
+from app import event_archive, event_lease, audit_actions, person_history, roster_delete, field_locks, similar_people
 import re
 import json
 from typing import List, Optional
@@ -1849,7 +1849,7 @@ def manual_register(
     email: str = Form(""), opt_1: str = Form(""), extra_fields: str = Form(None), categories: str = Form(None), certificate: str = Form(None), digital_contact: str = Form(None), send_digital_now: str = Form(None),
     request: Request = None,
     field_labels: str = Form(None), file: UploadFile = File(None), force: bool = Form(False), biometric_consent: str = Form(None), birth_date: str = Form(""),
-    took_ms: str = Form(""), ui_flow: str = Form(""), code: str = Form(""),
+    took_ms: str = Form(""), ui_flow: str = Form(""), code: str = Form(""), confirm_similar: bool = Form(False),
     db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("digitador")),
 ):
     """file es OPCIONAL: el alta manual la puede disparar tanto el flujo facial (con foto, para
@@ -1894,7 +1894,7 @@ def _store_code(db: Session, event: Event, user_id: str, clean: str) -> None:
 
 
 def _manual_register(event_id, id, first_name, last_name, role, entity, phone, email, opt_1, extra_fields, categories, certificate, digital_contact, send_digital_now, request, field_labels, file,
-                     force, biometric_consent, birth_date, db, staff, retry: bool = False, took_ms=None, ui_flow=None, origin: str = "manual", method: str = "tradicional", code: str = ""):
+                     force, biometric_consent, birth_date, db, staff, retry: bool = False, took_ms=None, ui_flow=None, origin: str = "manual", method: str = "tradicional", code: str = "", confirm_similar: bool = False):
     """Cuerpo de `POST /register`. `retry=True` solo en el ÚNICO reintento tras un choque de cédula (ver más abajo): nunca se reintenta dos veces."""
     args = {k: v for k, v in locals().items() if k != "retry"}          # los argumentos tal como llegaron (aquí `locals()` son solo los parámetros), para el único reintento
     event = get_event_for_staff(event_id, db, staff)
@@ -1972,6 +1972,11 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
     bad_emails = _invalid_email_fields(field_configs, final_values)
     if bad_emails:
         raise HTTPException(status_code=400, detail=_bad_value_prefix(bad_emails) + "; ".join(bad_emails))
+
+    if origin == "manual" and method != "autoregistro" and not confirm_similar:          # 30-nov-2026: «Registrar nuevo» avisa si ya hay alguien con el mismo nombre o una cédula que empieza igual (decide quien registra)
+        similar = similar_people.find_similar(db, event, id, first_name, last_name)
+        if similar:
+            return {"result": "POSIBLE_DUPLICADO", "similar": similar, "message": "Ya hay personas parecidas en este evento."}
 
     face_enc_json = None
     img_array = None

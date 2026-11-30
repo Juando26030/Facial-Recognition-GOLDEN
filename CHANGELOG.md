@@ -9,6 +9,10 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
 
+## 30-nov-2026 · «Registrar nuevo» avisa si ya existe + códigos de relleno rechazados
+- Al crear a alguien con «Registrar nuevo», si en el evento ya hay una persona con el MISMO NOMBRE (sin importar tildes, mayúsculas ni en qué casilla quedó cada palabra) o con una CÉDULA que empieza igual (+1 a 3 dígitos, p. ej. «…01») sale el aviso «¿Ya está registrada?» con quiénes son; se puede «Crear de todos modos». No aplica al autoregistro. `app/similar_people.py`, `POST /register` (`confirm_similar`), `static/js/app.js`.
+- Códigos de relleno («na», «N/A», «N/A A», «ninguno», «sin código», solo símbolos o ceros) ya no se aceptan como código al crear o editar (`person_code.is_placeholder`). Las cargas masivas desde Excel no se validan con esta regla.
+
 ## 28-nov-2026 · Inventario y Zonas: historiales de a 20 por página
 - «Últimas entregas» (Inventario), los movimientos de la zona (Zonas) y el historial de una persona en ambas pantallas usan la paginación compartida: 20 por página y selector 10-200 al pie (antes crecían hacia abajo sin fin). `static/js/inventario.js`, `static/js/areas.js`.
 
