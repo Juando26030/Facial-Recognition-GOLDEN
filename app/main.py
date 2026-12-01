@@ -50,7 +50,7 @@ from app.routers import print_settings
 from app.routers import crm as crm_router
 from app.routers import crm_pipeline as crm_pipeline_router, crm_import as crm_import_router, crm_quotes as crm_quotes_router, crm_tools as crm_tools_router, crm_today as crm_today_router
 from app.routers import api, areas_dwell as areas_dwell_router, areas_inventory, auth as auth_router, badges, calendar as calendar_router, cedula, downloads, aceptar as aceptar_router, door as door_router, consents as consents_router, privacy_requests as privacy_requests_router, certificates_public, analytics, digital_public, form_client as form_client_router, form_payments, form_refunds, forms, forms_public, ops as ops_router, roulette, preprint as preprint_router, event_docs, coord_assign as coord_assign_router, legalizations as legalizations_router, event_acts as event_acts_router, event_report, event_states, event_types as event_types_router, events, final_database, legal_public, parametros, privacy as privacy_router, signatures, staff, stats, super_events, tenants, uploads as uploads_router, inventory as inventory_router, almacen as almacen_router, almacen_novedades as almacen_novedades_router, notifications as notifications_router, qr_resolve as qr_resolve_router, queue as queue_router, system_alerts as system_alerts_router
-from app import download_perms
+from app import download_perms, portal
 from app.auth import ROLE_HIERARCHY, effective_roles, get_event_for_staff, is_inventory_only, split_roles
 from app import brandcolor, config_lock, inv_assign, lastname, personform, registro_gear
 from app.routers import person_form as person_form_router      # formulario de persona diseñado por el admin (apagado con PERSON_FORM_ENABLED=0)
@@ -628,7 +628,23 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     # coordinador/admin/super_admin (Sprint 2.3, 2026-09-16): el panel combinado (árbol
     # Cliente→Eventos) se partió en secciones del menú lateral nuevo — Clientes es el punto de
     # entrada por defecto ahora, ver templates/clientes.html.
-    return RedirectResponse("/clientes", status_code=302)
+    # 1-dic-2026 (pedido de Juan David): la entrada es el portal de inicio (/inicio), que muestra en tarjetas animadas lo mismo que el menú lateral según el rol.
+    return RedirectResponse("/inicio", status_code=302)
+
+
+@app.get("/inicio")
+def inicio_page(request: Request):
+    """Portal de inicio: una tarjeta por cada opción del menú lateral que ESTA sesión puede usar (app/portal.py, mismas condiciones que templates/_sidebar.html). No toca la base."""
+    redirect = _require_page_role(request, "coordinador")
+    if redirect:
+        return redirect
+    role = _display_role(request.session.get("staff_role"), request.session.get("staff_secondary_role"))
+    name = (request.session.get("staff_name") or "").strip()
+    return templates.TemplateResponse(request=request, name="portal.html", context={
+        "staff_name": name, "staff_role": role, "sidebar_active": "inicio", "first_name": name.split()[0] if name else "",
+        "items": portal.portal_items(role, event_only=bool(request.session.get("staff_event_only")), external=bool(request.session.get("staff_external")),
+                                     local_server=bool(templates.env.globals.get("local_server")), crm_visible=_crm_nav_visible(request)),
+    })
 
 
 def _crm_page(request: Request, template: str, **extra):

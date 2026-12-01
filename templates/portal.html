@@ -1,0 +1,143 @@
+{# Portal de inicio (1-dic-2026): una tarjeta animada por cada opción del menú lateral que ESTA sesión puede usar (app/portal.py decide cuáles).
+   Las escenas son SVG + CSS (static/css/gw-portal.css): sin imágenes, sin librerías y sin JavaScript en línea; con «reducir movimiento» quedan quietas. Solo tokens --gw-*. #}
+{% macro ic(name, cls='') %}<svg class="gw-icon {{ cls }}" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-{{ name }}"/></svg>{% endmacro %}
+{# Muñequito: (x, y) son los pies. `c` es el color de la ropa; `cls` le da su papel en la escena (camina, saluda, carga…). #}
+{% macro pj(x, y, c='blue', cls='') %}<g transform="translate({{ x }} {{ y }})"><g class="pt-pj pt-pj--{{ c }} {{ cls }}"><rect class="pt-leg pt-leg--a" x="-5" y="-13" width="4" height="13" rx="2"/><rect class="pt-leg pt-leg--b" x="1" y="-13" width="4" height="13" rx="2"/><rect class="pt-cloth" x="-7" y="-31" width="14" height="21" rx="6"/><rect class="pt-arm" x="5" y="-29" width="4" height="13" rx="2"/><circle class="pt-skin" cx="0" cy="-39" r="7"/></g></g>{% endmacro %}
+{% macro scene(key) %}
+<svg class="pt-scene pt-scene--{{ key }}" viewBox="0 0 240 140" aria-hidden="true" focusable="false">
+  <rect class="pt-floor" x="0" y="118" width="240" height="22"/>
+  {% if key == "clientes" %}
+    <rect class="pt-box" x="150" y="38" width="70" height="80" rx="4"/><rect class="pt-gold" x="150" y="38" width="70" height="10" rx="4"/>
+    {% for r in range(3) %}{% for c in range(3) %}<rect class="pt-win pt-d{{ (r + c) % 4 }}" x="{{ 159 + c * 19 }}" y="{{ 56 + r * 16 }}" width="12" height="9" rx="2"/>{% endfor %}{% endfor %}
+    <rect class="pt-door" x="178" y="100" width="14" height="18" rx="2"/>
+    {{ pj(112, 118, 'teal', 'pt-wave') }}{{ pj(28, 118, 'blue', 'pt-walk pt-go-meet') }}
+    <path class="pt-spark pt-pop" d="M96 66l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/>
+  {% elif key == "crm" %}
+    {% for c in range(3) %}<rect class="pt-box" x="{{ 70 + c * 54 }}" y="30" width="46" height="80" rx="6"/><rect class="pt-bar" x="{{ 77 + c * 54 }}" y="38" width="32" height="5" rx="2"/><rect class="pt-chip" x="{{ 77 + c * 54 }}" y="{{ 84 - c * 6 }}" width="32" height="12" rx="3"/>{% endfor %}
+    <rect class="pt-gold pt-kanban" x="77" y="52" width="32" height="14" rx="3"/>
+    {{ pj(34, 118, 'violet', 'pt-point') }}
+  {% elif key == "eventos" %}
+    <rect class="pt-box" x="168" y="84" width="58" height="34" rx="4"/><rect class="pt-gold" x="168" y="84" width="58" height="6" rx="3"/>
+    <rect class="pt-screen" x="186" y="64" width="26" height="18" rx="3"/><rect class="pt-bar" x="194" y="82" width="10" height="3" rx="1"/>
+    <g class="pt-pop"><rect class="pt-badge" x="140" y="26" width="34" height="42" rx="5"/><circle class="pt-skin" cx="157" cy="40" r="6"/><rect class="pt-bar" x="147" y="51" width="20" height="4" rx="2"/><rect class="pt-gold" x="147" y="59" width="20" height="4" rx="2"/></g>
+    <circle class="pt-ok pt-pop pt-d2" cx="178" cy="26" r="9"/><path class="pt-tick pt-pop pt-d2" d="M173 26l4 4 7-8"/>
+    {{ pj(18, 118, 'orange', 'pt-walk pt-queue pt-d0') }}{{ pj(18, 118, 'blue', 'pt-walk pt-queue pt-d1') }}{{ pj(18, 118, 'pink', 'pt-walk pt-queue pt-d2') }}
+    {{ pj(214, 118, 'teal', 'pt-wave') }}
+  {% elif key == "calendario" %}
+    <rect class="pt-box" x="86" y="22" width="128" height="92" rx="8"/><rect class="pt-gold" x="86" y="22" width="128" height="18" rx="8"/>
+    <rect class="pt-ring" x="110" y="15" width="6" height="14" rx="3"/><rect class="pt-ring" x="184" y="15" width="6" height="14" rx="3"/>
+    {% for r in range(3) %}{% for c in range(5) %}<rect class="pt-day pt-day--{{ r * 5 + c }}" x="{{ 96 + c * 23 }}" y="{{ 48 + r * 21 }}" width="16" height="14" rx="3"/>{% endfor %}{% endfor %}
+    {{ pj(46, 118, 'pink', 'pt-point') }}
+  {% elif key == "inventario" %}
+    <rect class="pt-line" x="118" y="24" width="4" height="94"/><rect class="pt-line" x="216" y="24" width="4" height="94"/>
+    {% for r in range(3) %}<rect class="pt-line" x="118" y="{{ 52 + r * 30 }}" width="102" height="4"/>{% endfor %}
+    <rect class="pt-crate" x="128" y="32" width="22" height="20" rx="3"/><rect class="pt-crate pt-crate--b" x="156" y="36" width="26" height="16" rx="3"/><rect class="pt-crate" x="188" y="30" width="20" height="22" rx="3"/>
+    <rect class="pt-crate pt-crate--b" x="130" y="64" width="26" height="18" rx="3"/><rect class="pt-crate" x="186" y="62" width="24" height="20" rx="3"/>
+    <rect class="pt-crate pt-crate--b pt-blink" x="160" y="92" width="22" height="20" rx="3"/>
+    <g transform="translate(22 118)"><g class="pt-carry">{{ pj(0, 0, 'green', 'pt-walk') }}<rect class="pt-gold" x="6" y="-30" width="18" height="16" rx="3"/></g></g>
+  {% elif key == "servidor_local" %}
+    <rect class="pt-box" x="130" y="46" width="76" height="72" rx="6"/>
+    {% for r in range(3) %}<rect class="pt-chip" x="138" y="{{ 56 + r * 20 }}" width="60" height="13" rx="3"/><circle class="pt-led pt-d{{ r }}" cx="146" cy="{{ 62.5 + r * 20 }}" r="3"/>{% endfor %}
+    <path class="pt-cloud" d="M148 30a12 12 0 0 1 23-4 10 10 0 0 1 17 8 8 8 0 0 1-2 16h-36a10 10 0 0 1-2-20z"/>
+    <path class="pt-arrow pt-drop" d="M168 20v20m-7-7 7 7 7-7"/>
+    {{ pj(70, 118, 'blue', 'pt-point') }}
+  {% elif key == "sincronizacion" %}
+    <path class="pt-cloud" d="M40 60a14 14 0 0 1 27-5 12 12 0 0 1 20 10 10 10 0 0 1-3 19H42a12 12 0 0 1-2-24z"/>
+    <rect class="pt-box" x="166" y="56" width="52" height="62" rx="6"/><rect class="pt-chip" x="173" y="66" width="38" height="11" rx="3"/><rect class="pt-chip" x="173" y="84" width="38" height="11" rx="3"/><circle class="pt-led" cx="180" cy="71.5" r="3"/>
+    {% for i in range(3) %}<circle class="pt-dot pt-fly pt-d{{ i }}" cx="100" cy="62" r="5"/>{% endfor %}
+    {% for i in range(3) %}<circle class="pt-dot pt-dot--b pt-fly-back pt-d{{ i }}" cx="156" cy="92" r="5"/>{% endfor %}
+    {{ pj(126, 118, 'teal', 'pt-wave') }}
+  {% elif key == "cuentas_cobro" %}
+    <rect class="pt-box" x="104" y="20" width="78" height="96" rx="6"/>
+    {% for r in range(4) %}<rect class="pt-bar pt-write pt-d{{ r }}" x="114" y="{{ 34 + r * 14 }}" width="{{ 58 - r * 8 }}" height="5" rx="2"/>{% endfor %}
+    <g class="pt-stamp"><circle class="pt-ok" cx="160" cy="96" r="13"/><path class="pt-tick" d="M153 96l5 5 9-10"/></g>
+    {{ pj(60, 118, 'orange', 'pt-point') }}{{ pj(214, 118, 'violet', 'pt-wave') }}
+  {% elif key == "configuracion" %}
+    <g transform="translate(150 62)"><g class="pt-spin"><circle class="pt-gear" r="26"/><circle class="pt-hub" r="9"/></g></g>
+    <g transform="translate(197 94)"><g class="pt-spin pt-spin--rev"><circle class="pt-gear pt-gear--b" r="16"/><circle class="pt-hub" r="6"/></g></g>
+    {% for r in range(3) %}<rect class="pt-bar" x="20" y="{{ 34 + r * 16 }}" width="62" height="4" rx="2"/><circle class="pt-knob pt-slide pt-d{{ r }}" cx="30" cy="{{ 36 + r * 16 }}" r="6"/>{% endfor %}
+    {{ pj(100, 118, 'blue', 'pt-point') }}
+  {% elif key == "sistema" %}
+    <rect class="pt-box" x="92" y="24" width="124" height="76" rx="8"/><rect class="pt-screen" x="100" y="32" width="108" height="60" rx="4"/>
+    <rect class="pt-line" x="146" y="100" width="16" height="12"/><rect class="pt-line" x="130" y="112" width="48" height="6" rx="3"/>
+    <path class="pt-pulse" pathLength="100" d="M104 64h22l7-18 10 34 8-24 6 8h47"/>
+    <circle class="pt-ok pt-beat" cx="198" cy="42" r="5"/>
+    {{ pj(46, 118, 'green', 'pt-wave') }}
+  {% elif key == "gastos" %}
+    <rect class="pt-line" x="96" y="112" width="124" height="4" rx="2"/>
+    {% for i in range(4) %}<rect class="pt-col pt-grow pt-d{{ i }}{% if i == 3 %} pt-col--gold{% endif %}" x="{{ 104 + i * 29 }}" y="{{ 78 - i * 14 }}" width="20" height="{{ 34 + i * 14 }}" rx="3"/>{% endfor %}
+    <g class="pt-coin"><circle class="pt-gold" cx="62" cy="40" r="10"/><rect class="pt-hub" x="60.5" y="34" width="3" height="12" rx="1.5"/></g>
+    {{ pj(62, 118, 'violet', 'pt-catch') }}
+  {% elif key == "plataforma" %}
+    {% for i in range(3) %}<g class="pt-rise pt-d{{ i }}"><rect class="pt-box" x="{{ 34 + i * 66 }}" y="{{ 52 - i * 12 }}" width="42" height="{{ 66 + i * 12 }}" rx="4"/><rect class="pt-gold" x="{{ 34 + i * 66 }}" y="{{ 52 - i * 12 }}" width="42" height="8" rx="4"/>
+      {% for r in range(2) %}{% for c in range(2) %}<rect class="pt-win pt-d{{ (r + c + i) % 4 }}" x="{{ 41 + i * 66 + c * 17 }}" y="{{ 68 - i * 12 + r * 15 }}" width="11" height="9" rx="2"/>{% endfor %}{% endfor %}</g>{% endfor %}
+    {{ pj(88, 118, 'pink', 'pt-wave') }}{{ pj(154, 118, 'teal', 'pt-wave pt-d2') }}{{ pj(220, 118, 'orange', 'pt-wave pt-d1') }}
+  {% endif %}
+</svg>
+{% endmacro %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inicio | GoldenWeb 2.0</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    {% include "_gw_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-portal.css') }}">
+    <script src="{{ url_for('static', path='js/toast.js') }}"></script>
+    <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/portal.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body class="gw-page gw-shell has-sidebar">
+{% include "_sidebar.html" %}
+<header class="golden-header">
+  <div class="golden-header-container">
+    <a href="/" class="golden-logo">
+      <img src="{{ url_for('static', path='img/logo-golden.png') }}" alt="Logo de Golden Eventos y Logística" {{ golden_logo_attrs() }}>
+    </a>
+    <nav class="golden-nav" aria-label="Sesión">
+      {% include "_gw_theme_toggle.html" %}
+      <span class="gw-shell__who" title="{{ staff_name }} ({{ staff_role }})">{{ staff_name }} ({{ staff_role }})</span>
+      <form action="/logout" method="post">
+        <button type="submit" class="gw-btn gw-btn--secondary gw-btn--sm">Salir</button>
+      </form>
+    </nav>
+  </div>
+</header>
+<div class="golden-content-spacer"></div>
+
+<main class="golden-main">
+  <div class="gw-container gw-stack-lg pt-shell">
+    <section class="pt-hero" aria-labelledby="ptTitle">
+      <div class="pt-hero__text">
+        <p class="gw-eyebrow"><span data-pt-greeting>Hola</span>{% if first_name %}, {{ first_name }}{% endif %}</p>
+        <h1 class="pt-hero__title" id="ptTitle"><span class="pt-word">¿Qué</span> <span class="pt-word">quieres</span> <span class="pt-word">hacer</span> <span class="pt-word pt-word--gold">hoy?</span></h1>
+        <p class="pt-hero__sub">Toca una tarjeta para entrar. Aquí solo aparece lo que tu usuario puede usar.</p>
+      </div>
+      <div class="pt-parade" aria-hidden="true">
+        {% for c in ['blue', 'pink', 'teal', 'orange', 'violet', 'green'] %}<svg class="pt-parade__pj pt-parade__pj--{{ loop.index0 }}" viewBox="-12 -48 24 50" focusable="false">{{ pj(0, 0, c, 'pt-walk') }}</svg>{% endfor %}
+      </div>
+    </section>
+
+    <ul class="pt-grid{% if items|length <= 3 %} pt-grid--few{% endif %}" aria-label="Lo que puedes hacer">
+      {% for it in items %}
+      <li class="pt-item pt-item--{{ loop.index0 if loop.index0 < 12 else 11 }}">
+        <a class="pt-card" href="{{ it.href }}" data-pt-card>
+          <span class="pt-card__scene">{{ scene(it.key) }}</span>
+          <span class="pt-card__body">
+            <span class="pt-card__title">{{ it.title }}{% if it.most_used and items|length > 2 %} <span class="gw-badge gw-badge--info">Lo más usado</span>{% endif %}</span>
+            <span class="pt-card__text">{{ it.text }}</span>
+            <span class="pt-card__go">Entrar {{ ic('chevron', 'gw-icon--sm') }}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</main>
+</body>
+</html>
