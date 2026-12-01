@@ -50,9 +50,10 @@ def test_portal_and_sidebar_offer_exactly_the_same_destinations():
 
 
 def test_every_card_has_a_scene_and_plain_spanish_text():
-    page = read("templates", "portal.html")
+    page, scenes = read("templates", "portal.html"), read("static", "js", "portal-escenas.js")
+    assert 'data-escena="{{ it.key }}"' in page and 'data-escena="desfile"' in page
     for key, href, title, text in portal.ITEMS:
-        assert f'key == "{key}"' in page, key
+        assert f"\n  {key}(e) {{" in scenes, key          # cada opción del menú tiene su escena 3D
         assert title and 20 <= len(text) <= 110 and text.endswith(".")
     assert sum(1 for i in portal.portal_items("super_admin") if i["most_used"]) == 1
 
@@ -66,10 +67,11 @@ def test_entry_goes_to_the_portal_and_the_page_asks_for_coordinator_or_more():
 
 
 def test_page_follows_the_visual_rules():
-    page, css, js = read("templates", "portal.html"), read("static", "css", "gw-portal.css"), read("static", "js", "portal.js")
+    page, css, js = read("templates", "portal.html"), read("static", "css", "gw-portal.css"), read("static", "js", "portal.js") + read("static", "js", "portal-escenas.js")
     assert not re.search(r"<script(?![^>]*\bsrc=)", page) and not re.search(r"\son[a-z]+=", page) and "style=" not in page
-    assert "url_for('static', path='css/gw-portal.css')" in page and "url_for('static', path='js/portal.js')" in page
+    assert "url_for('static', path='css/gw-portal.css')" in page and "url_for('static', path='js/portal.js')" in page and "url_for('static', path='js/portal-escenas.js')" in page
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", css) and "rgb(" not in css and "rgba(" not in css          # solo tokens --gw-*
     assert "prefers-reduced-motion: reduce" in css and "prefers-reduced-motion" in js
     assert "min-height: var(--gw-tap)" in css and "var(--gw-ring)" in css
-    assert not re.search(r"\b(alert|confirm|prompt)\(", js) and "fetch(" not in js
+    assert not re.search(r"\b(alert|confirm|prompt)\(", js) and "fetch(" not in js and "setInterval(" not in js and "XMLHttpRequest" not in js
+    assert "IntersectionObserver" in js and "visibilitychange" in js          # solo se anima lo que está a la vista y con la pestaña activa

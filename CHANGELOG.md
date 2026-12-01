@@ -10,11 +10,12 @@ Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = pr
 
 ## 2026-12-01 — Portal de inicio animado según el rol (rama `feat/portal-inicio`, sin desplegar; **Rama**: sin probar con base)
 
-- **Al entrar ya no se cae directo en «Clientes»:** se abre `/inicio`, con una tarjeta grande y animada (muñequitos en SVG + CSS, mismo estilo del sitio web) por cada opción del menú lateral.
+- **Al entrar ya no se cae directo en «Clientes»:** se abre `/inicio`, con una tarjeta grande por cada opción del menú lateral y, en cada una, una escena 3D con personitas: el MISMO motor de animación del sitio web
+  (`static/js/portal-escenas.js`, canvas con perspectiva; las personitas se rodean, saltan con brillos al pasar el mouse y la cámara acompaña al puntero). Una escena propia por opción y un desfile en la portada.
 - **Cambia según el rol:** `app/portal.py` usa las MISMAS condiciones que `templates/_sidebar.html` (coordinador temporal: solo Eventos y Calendario; empresa externa sin CRM, dinero ni Estado del sistema;
   servidor local con Servidor local y Sincronización). El portal no da permisos: cada pantalla sigue validando su acceso.
 - El menú lateral gana «Inicio» arriba; el logo sigue llevando a `/`. Digitador, cliente, almacén/contabilidad y coordinador temporal entran igual que antes (a su evento, su lista o su inventario).
-- Sin migración, sin consultas a la base, sin JavaScript en línea; con «reducir movimiento» las escenas quedan quietas. Revisado de 320 a 3440 px en claro y oscuro (plantilla renderizada fuera del servidor).
+- Sin migración, sin consultas a la base, sin JavaScript en línea; solo se anima lo que está a la vista y con la pestaña activa; con «reducir movimiento» cada escena queda en un cuadro fijo. Revisado de 320 a 3440 px en claro y oscuro (plantilla renderizada fuera del servidor).
 - Pruebas: `tests/test_portal_inicio.py` (reglas por rol y que portal y menú ofrezcan los mismos destinos). **Sin comprobar:** la pantalla dentro del servidor real con sesión (falta staging).
 
 ## 2026-11-25 — Registro completo sin conexión (rama `feat/contingencia-completa`, sin desplegar; **Rama**: sin probar en equipo real)
