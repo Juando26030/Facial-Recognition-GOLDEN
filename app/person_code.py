@@ -145,7 +145,7 @@ def find_user(db: Session, event: Event, value, module: str = "registro") -> Tup
     user = by_id()
     if user:
         return user, "id"
-    if mode == "id_first":
+    if mode == "id_first" and getattr(event, "code_enabled", False):          # con «Usar código» apagado el código no existe (aunque haya quedado guardado)
         user = by_code()
         if user:
             return user, "code"

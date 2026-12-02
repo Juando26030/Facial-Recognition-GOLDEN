@@ -37,7 +37,7 @@ PUBLIC_ROUTES = {
     ("form_payments.py", "POST", "/f/{event_id}/{slug}/quote"), ("form_payments.py", "GET", "/f/{event_id}/{slug}/rates"), ("form_payments.py", "POST", "/f/{event_id}/{slug}/pay/confirm"),
     ("form_payments.py", "GET", "/f/{event_id}/{slug}/pay/status"), ("form_payments.py", "POST", "/webhooks/wompi/{ref}"), ("form_payments.py", "POST", "/webhooks/wompi"),
     ("forms_public.py", "GET", "/f/{event_id}/{slug}"), ("forms_public.py", "GET", "/f/{event_id}/{slug}/state"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/gate"),
-    ("forms_public.py", "POST", "/f/{event_id}/{slug}/lookup"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/check"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/beacon"),
+    ("forms_public.py", "POST", "/f/{event_id}/{slug}/lookup"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/check"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/pledge-prefill"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/beacon"),
     ("forms_public.py", "GET", "/f/{event_id}/{slug}/asset/{tenant_id}/{filename}"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/upload"), ("forms_public.py", "POST", "/f/{event_id}/{slug}/submit"),
     ("legal_public.py", "GET", "/privacidad"), ("legal_public.py", "GET", "/privacidad/v1.0"), ("legal_public.py", "GET", "/terminos"), ("legal_public.py", "GET", "/reembolsos"), ("legal_public.py", "GET", "/robots.txt"),
     ("local_cert.py", "GET", "/certificado"), ("local_cert.py", "GET", "/certificado/golden-local-ca.cer"), ("local_cert.py", "GET", "/certificado/instalar-windows.cmd"),

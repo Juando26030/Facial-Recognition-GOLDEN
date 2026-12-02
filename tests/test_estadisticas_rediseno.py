@@ -185,7 +185,7 @@ def test_inventory_screen_pieces():
     js = (ROOT / "static" / "js" / "inventario.js").read_text(encoding="utf-8")
     assert '{% if staff_role not in ["digitador", "cliente"] %}' in tpl and 'id="histInput"' in tpl and 'id="histScanBtn"' in tpl
     assert "Estás entregando:" in js and "Se le entrega:" not in js
-    assert "function delTable" in js and "<th scope=\"col\">Fecha y hora</th>" in js
+    assert "function delTable" in js and "th('Fecha y hora')" in js
     assert "onTyping:" in js and "function clearPerson" in js
 
 
@@ -241,7 +241,7 @@ def test_revert_one_item_of_a_delivery_returns_stock_and_is_coordinator_only(cli
     from app.models import AuditAction, InventoryDelivery
     ev = _setup(client, factory)
     muffin = _item(client, ev, "Muffin", qty=10, max_per_person=1)
-    agua = _item(client, ev, "Agua", qty=10)
+    agua = _item(client, ev, "Agua", qty=10, allow_multiple=True)          # 2 unidades de una vez: «varias unidades a la vez» (regla del 19-nov-2026)
     assert _deliver(client, ev, "1001", (muffin["id"], 1), (agua["id"], 2)).status_code == 200
     hist = client.get(f"/api/events/{ev.id}/inventory/deliveries/person", params={"cedula": "1001"}).json()["deliveries"]
     by_item = {d["item"]: d for d in hist}

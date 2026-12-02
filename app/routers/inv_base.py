@@ -81,7 +81,7 @@ def match_inventory_stock(event_id: int, data: dict = None, db: Session = Depend
 # ------------------------------------------------------------------------------------------------ entrega (puesto de inventario)
 def _find(db, event, cedula: str):
     from app.routers.areas_inventory import _find_person
-    return _find_person(db, event, str(cedula or "").strip())
+    return _find_person(db, event, str(cedula or "").strip(), "inventario")          # 0169: cada pantalla con su modo de búsqueda (sin esto: error 500 en «la base lo define»)
 
 
 @router.get("/events/{event_id}/inventory/assigned")

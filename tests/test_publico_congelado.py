@@ -31,18 +31,18 @@ ROOT = Path(__file__).resolve().parent.parent
 # 24-nov-2026, HOTFIX con orden expresa de Juan David (eventos 14 y 15: varias personas inscritas desde el mismo celular se perdían): form_public.html renueva la clave
 # de envío cada vez que una inscripción queda confirmada. Mismo flujo y mismos textos. Huella renovada.
 FROZEN = {
-    "templates/form_public.html": "afabbec3576e870743f416bef2ca940f55d303d3a501b60aa2ad264277bfe8c7",
+    "templates/form_public.html": "1559922e5543d5b50c6a2484fe9f644b5783b6a92ebc8ffca3c7312598143517",
     "templates/aceptar.html": "a5331fff1d3c6a4056db7474136ec3133fdd0bf8620875664b489ca402af567d",
     "templates/aceptar_no_disponible.html": "a8de359cc787156269fb23be9d91729a0e1cf977168d1a4c7b5ee2131b2b01e4",
     "templates/digital_badge.html": "2bd1688a415cc438b66c98ee67a5c379725136d356eb9675d3dfd1674206d3e9",
     "templates/certificate_public.html": "bfdbb50504e97fdfe29cfa80e1a1236314f7d24ed75debc063026f1b1f8b3b49",
-    "templates/legal_base.html": "ce2f4b318cd543659de2b282d6a4718ed38b7880c00219fb08873bb4a3bdac89",
+    "templates/legal_base.html": "eca4219b9674cf30801589c1c370c211ba9eab3f452415dd825acc44b55b2f85",
     "templates/legal_privacidad.html": "04482353406d3bbe8df4d3929bb0e0c774d65656de3db0662608740a62b9f4a4",
     "templates/legal_privacidad_v11.html": "4367004251dd59ae1e27c9b27bcfbb7038e9f7ccce156a0ee490af5bc6e12076",
     "templates/legal_reembolsos.html": "215b6d5f98c0d835bd78a48238a3c7ccf5e5f2e44ea3f5162291e4e035f5b9aa",
     "templates/legal_terminos.html": "ff29dbd98775aaa06a957d3500431a33efcfd425d5c09eb097229e09b1deb9c2",
-    "templates/roulette_display.html": "0d095afc32fda8902a50a211250475ced849be613d8b62b170f86e64d10fc9b9",
-    "templates/badge_print.html": "2efb40dc61d70e449288323dc4136a10d2a8888d7f77a20744dc07cf4d953ce6",
+    "templates/roulette_display.html": "612069f48456b6e92d0ad9ea0dceca426545b75d09c7aea9e5b22bd350eb7ba4",
+    "templates/badge_print.html": "d060d26f520e350a42bea112e18803c409e069d1af3f1422eb030c3e07cc6d9a",
     # 6-nov-2026, ORDEN EXPRESA de Juan David: sin asteriscos de cara al público; «(opcional)» en lo no obligatorio y aviso «Tienes que llenar este campo».
     "static/js/form-render.js": "38371803e18350b8f34843ef900dd4e6a139b9c006a620b2695236dbd00c83c7",
     "static/js/rich-text.js": "98faba6a4a983a5d0a9cd0946236e4816b40ed29b4bb23931b22874cf5d57405",

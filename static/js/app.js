@@ -462,6 +462,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (window.BadgePrint && BadgePrint.primeWindow) { try { BadgePrint.primeWindow(); } catch (e) { /* sin ventana preparada */ } }
             try {
                 if (window.RegTimer) RegTimer.appendTo(formData);          // 1A: tiempo desde la primera tecla / apertura del formulario
+                if (!formData.has('check_similar')) formData.set('check_similar', 'true');          // «Registrar nuevo»: que avise si ya hay alguien parecido (la API sola no lo hace)
                 const res = await fetch('/api/register', { method: 'POST', body: formData });
                 const data = await res.json();
                 if (!res.ok) {

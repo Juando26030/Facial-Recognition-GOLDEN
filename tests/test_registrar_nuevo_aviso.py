@@ -40,4 +40,4 @@ def test_wiring():
     api = (ROOT / "app/routers/api.py").read_text(encoding="utf-8")
     assert "POSIBLE_DUPLICADO" in api and "confirm_similar" in api and 'method != "autoregistro"' in api
     js = (ROOT / "static/js/app.js").read_text(encoding="utf-8")
-    assert "POSIBLE_DUPLICADO" in js and "confirm_similar" in js
+    assert "POSIBLE_DUPLICADO" in js and "confirm_similar" in js and "check_similar" in js and "if check_similar and origin" in api

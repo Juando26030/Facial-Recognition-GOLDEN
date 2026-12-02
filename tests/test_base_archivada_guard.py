@@ -114,6 +114,8 @@ def test_digital_badge_does_not_expose_contact_data(client, factory, db):
 # Rutas con `get_event_for_staff` que NO tocan personas, respuestas ni pagos (configuración, plantillas, archivos del evento, personal, derechos de privacidad…).
 # Mantener corta y revisada: una ruta nueva obliga a decidir entre `event_archive.require_data_open` o añadirse aquí con su porqué.
 ALLOW = {
+    "setup_quiz.py": {"get_setup_quiz", "put_setup_quiz"},          # cuestionario del evento: solo configuración (mismos controles de Parámetros)
+    "staff_attendance.py": {"get_attendance"},          # llamado de asistencia del PERSONAL de la plataforma, no de los asistentes
     "nodes.py": {"_upload_staff"},          # solo comprueba que la cuenta del servidor local vea el evento; la subida va a un evento PRESTADO al nodo (_leased_event)
     "contacts.py": {"list_exhibitors", "create_exhibitor", "update_exhibitor", "rotate_exhibitor", "delete_exhibitor"},          # expositores: empresas y su enlace, no las personas registradas
     "public_link.py": {"get_link", "update_link"},          # enlace público del evento: solo su configuración
@@ -134,7 +136,7 @@ ALLOW = {
     "legalizations.py": {"_event_leg"},          # gastos y encabezado de la legalización: no son personas, respuestas ni pagos
     "event_report.py": {"upload_final_report", "download_final_report"},
     "event_history.py": {"get_change_history"},          # historial de campos del evento: solo campos del evento, nunca personas, respuestas ni pagos
-    "events.py": {"get_event", "list_event_staff", "assign_existing_staff", "staff_users_template", "import_event_staff", "purge_event_staff", "delete_event_staff_account", "revoke_event_staff"},          # personal de la plataforma, no asistentes
+    "events.py": {"get_event", "list_event_staff", "assign_existing_staff", "staff_users_template", "import_event_staff", "purge_event_staff", "delete_event_staff_account", "revoke_event_staff", "export_event_staff"},          # personal de la plataforma, no asistentes
     "staff_credentials.py": {"resend_event_staff", "set_event_staff_email", "set_event_staff_mail"},          # cuentas del personal y su correo, no personas, respuestas ni pagos
     "form_client.py": {"_form_for_manager"},
     "form_transfer.py": {"export_form", "import_preview", "import_form", "transfer_allowed"},          # el diseño del formulario, sin respuestas
