@@ -282,3 +282,7 @@ html body .gw-bell, html body .gw-registro__retry, html body .golden-env-badge {
 .gw-search__nomatch { margin-top: var(--gw-sp-2); }
 .gw-search__nomatch[hidden] { display: none; }
 .gw-search__nomatch .gw-verdict { margin: 0; }
+
+/* 0172 «Resaltar» (Parámetros › Campos): el color lo elige el coordinador (variable --gw-hl); fondo suave + borde del mismo color para que el texto siga legible en claro y oscuro */
+.gw-registro__editfield.gw-hl { background: color-mix(in srgb, var(--gw-hl) 28%, var(--gw-surface)); border-left: 6px solid var(--gw-hl); border-radius: var(--gw-radius-md); padding: var(--gw-sp-2) var(--gw-sp-3); }
+.gw-hl-cell { background: color-mix(in srgb, var(--gw-hl) 30%, transparent); box-shadow: inset 4px 0 0 var(--gw-hl); }

@@ -77,6 +77,32 @@ def _headers() -> dict:
     return {"Content-Type": "application/json", "Accept": "application/json", "X-Node-Token": node_token(), "X-Node-Version": f"{v['commit']}|{v['schema']}"[:80], "X-Node-Schema": v["schema"]}
 
 
+def _why(e) -> str:
+    """El motivo real de «Sin conexión con la nube» (1-dic-2026: el servidor «tenía internet» y el mensaje no decía qué pasaba). Sin datos personales."""
+    import socket
+    import ssl
+    r = getattr(e, "reason", e)
+    if isinstance(r, socket.gaierror) or "getaddrinfo" in str(r) or "Name or service not known" in str(r):
+        return "no se encontró la dirección de la nube: falla el DNS de la red"
+    if isinstance(r, (socket.timeout, TimeoutError)) or "timed out" in str(r):
+        return "la nube no respondió a tiempo: la red está lenta, saturada o sin salida a internet"
+    if isinstance(r, ssl.SSLError) or "CERTIFICATE" in str(r).upper():
+        return "falló el certificado de seguridad: revisa la fecha y hora del equipo, o la red pide iniciar sesión en una página"
+    if isinstance(r, ConnectionRefusedError) or isinstance(r, ConnectionResetError):
+        return "la red cortó la conexión: puede pedir iniciar sesión en una página o bloquear la nube"
+    if isinstance(r, OSError) and getattr(r, "errno", None) in (51, 65, 10051, 10065):
+        return "el equipo no tiene ruta a internet"
+    return "revisa el internet del equipo"
+
+
+def no_connection(e=None) -> "SyncError":
+    return SyncError("Sin conexión con la nube" + (f" ({_why(e)})" if e is not None else ""))
+
+
+def is_offline_error(e) -> bool:
+    return str(e).startswith("Sin conexión con la nube")
+
+
 def _call(method: str, path: str, body: Optional[dict] = None, timeout: Optional[float] = None) -> dict:
     url = versioning.production_url()
     if not (url.startswith("https://") or url.startswith("http://localhost") or url.startswith("http://127.0.0.1")):
@@ -98,8 +124,10 @@ def _call(method: str, path: str, body: Optional[dict] = None, timeout: Optional
         from app import server_lock
         server_lock.note_cloud_error(e.code, detail)
         raise SyncError(str(detail)[:200] if isinstance(detail, str) else f"La nube respondió {e.code}")
-    except (urllib.error.URLError, OSError, ValueError):
-        raise SyncError("Sin conexión con la nube")
+    except (urllib.error.URLError, OSError) as e:
+        raise no_connection(e)
+    except ValueError:
+        raise SyncError("Sin conexión con la nube (la red respondió algo que no es de la nube: puede pedir iniciar sesión en una página)")
 
 
 def _call_bytes(path: str, data: bytes, content_type: str) -> dict:
@@ -115,8 +143,8 @@ def _call_bytes(path: str, data: bytes, content_type: str) -> dict:
             return json.loads(resp.read(200_000).decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
         raise SyncError(f"La nube no recibió la copia completa ({e.code})")
-    except (urllib.error.URLError, OSError, ValueError):
-        raise SyncError("Sin conexión con la nube")
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise no_connection(e)
 
 
 def _setting(db: Session, key: str):
@@ -439,6 +467,24 @@ def _push_extra(db: Session, event: Event) -> None:
             return                                             # solo estados de turnos / aceptaciones: una pasada basta
 
 
+def _sync_config(db: Session, event: Event) -> dict:
+    """Evento compartido: la configuración (Parámetros, campos, zonas, inventario, escarapelas) que cambió aquí sube, y la que cambió en otro servidor o en la nube baja. Ver app/config_sync.py.
+    Un fallo que no es de red (por ejemplo una nube vieja sin esta ruta) no detiene la sincronización de las personas."""
+    from app import config_sync
+    try:
+        return config_sync.local_cycle(db, event, _call)
+    except SyncError as e:
+        if is_offline_error(e):
+            raise                                # sin red: el ciclo entero reintenta en un minuto
+        db.rollback()
+        log.warning("configuración del evento %s sin sincronizar: %s", event.id, e)          # p. ej. una nube vieja sin esta ruta: las personas siguen sincronizando
+        return {"sent": [], "got": [], "error": str(e)}
+    except Exception:          # noqa: BLE001
+        db.rollback()
+        log.exception("no se pudo sincronizar la configuración del evento %s", event.id)
+        return {"sent": [], "got": []}
+
+
 def pull_event(db: Session, event: Event, max_pages: int = 20) -> dict:
     """Evento compartido: baja de la nube lo que hicieron los OTROS servidores desde el cursor y lo aplica aquí (sin duplicar). Lanza SyncError si no hay red."""
     total = {"persons": 0, "access_logs": 0, "print_logs": 0, "person_changes": 0}
@@ -462,6 +508,7 @@ def pull_event(db: Session, event: Event, max_pages: int = 20) -> dict:
 def sync_shared(db: Session, event: Event) -> dict:
     """Ciclo corto de un evento compartido: subir lo propio y bajar lo de los demás. Sin ping (cada llamada ya lleva la versión y la nube la revisa). No lanza."""
     try:
+        _sync_config(db, event)                  # 1-dic-2026: primero la configuración (zonas e ítems nuevos ya existen en la nube cuando llegan sus movimientos y entregas)
         _push_persons(db, event)
         _push_logs(db, event)
         _push_records(db, event)
@@ -506,6 +553,8 @@ def upload_event(db: Session, event: Event, *, force: bool = False) -> dict:
     db.commit()
     try:
         cloud_ping()
+        if event.local_shared:
+            _sync_config(db, event)              # 1-dic-2026: compartido: configuración del evento al día entre servidores (app/config_sync.py)
         _push_persons(db, event)             # primero las personas nuevas: los ingresos de esa misma gente ya las encuentran
         _push_logs(db, event)
         _push_records(db, event)
@@ -708,6 +757,11 @@ def start() -> bool:
     _shared["t"] = s2
     s2.start()
     log.info("subida automática al servidor de producción cada %s min (eventos compartidos: cada %s s)", interval_minutes(), shared_seconds())
+    try:
+        from app import local_net
+        local_net.start()                        # 1-dic-2026: la red del servidor (varias redes, mismo rango, DNS, portal) se revisa y se arregla sola cada minuto
+    except Exception:          # noqa: BLE001
+        log.exception("no arrancó el médico de red")
     return True
 
 

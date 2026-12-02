@@ -59,7 +59,7 @@
     <span><strong>Código:</strong> {{ event.event_code }}</span>
   </div>
 </div>
-<script>window.EVENT_ID = {{ event.id }};</script>
+<script>window.EVENT_ID = {{ event.id }}; window.IS_LOCAL_SERVER = {{ "true" if is_local_server else "false" }};</script>
 
 <main class="golden-main" data-gw-fold>
   <div class="gw-container gw-stack-lg" id="paramsRoot" data-tabs-key="usuarios" data-gw-tour="usuarios" data-gw-tour-auto>
@@ -70,7 +70,7 @@
         <p class="gw-page-head__sub">Quién puede entrar a este evento y con qué rol.</p>
       </div>
       <div class="gw-page-head__actions">
-        <button type="button" class="gw-btn gw-btn--primary" data-open-group="grpNueva">{{ ic('user-plus', 'gw-icon--sm') }} Crear usuario</button>
+        {% if is_local_server %}<button type="button" class="gw-btn gw-btn--primary" data-open-group="grpExistente">{{ ic('user-plus', 'gw-icon--sm') }} Asignar una cuenta</button>{% else %}<button type="button" class="gw-btn gw-btn--primary" data-open-group="grpNueva">{{ ic('user-plus', 'gw-icon--sm') }} Crear usuario</button>{% endif %}
         {% if staff_role != "comercial" %}<a class="gw-btn gw-btn--secondary" href="/kiosk/{{ event.id }}/usuarios/hoja">{{ ic('printer', 'gw-icon--sm') }} Hoja de ingreso para imprimir</a>{% endif %}
         <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" data-gw-tour-restart="usuarios">{{ ic('help', 'gw-icon--sm') }} Ver la guía</button>
       </div>
@@ -87,13 +87,16 @@
 
     <div class="gw-tabs gw-tabs--top" data-gw-tabs-top>
       <div class="gw-tablist" role="tablist" aria-label="Secciones de usuarios del evento">
-        <button type="button" class="gw-tab" role="tab" id="tab_cuentas" data-tab="cuentas" aria-controls="grp_cuentas" aria-selected="true">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Cuentas del evento</span><span class="gw-tab__sum">Crear, asignar y quitar</span></button>
+        <button type="button" class="gw-tab" role="tab" id="tab_cuentas" data-tab="cuentas" aria-controls="grp_cuentas" aria-selected="true">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Cuentas del evento</span><span class="gw-tab__sum">{{ "Asignar y quitar" if is_local_server else "Crear, asignar y quitar" }}</span></button>
         {% if staff_role != "comercial" %}<button type="button" class="gw-tab" role="tab" id="tab_asistencia" data-tab="asistencia" aria-controls="grp_asistencia" aria-selected="false" tabindex="-1">{{ ic('check', 'gw-tab__icon') }}<span class="gw-tab__name">Llamado de asistencia</span><span class="gw-tab__sum" id="attTabSum">Quién llegó y quién no</span></button>{% endif %}
       </div>
       <div class="gw-tabpanels">
         <div class="gw-tabpanel" role="tabpanel" id="grp_cuentas" data-group="cuentas" aria-labelledby="tab_cuentas">
           <div class="gw-tabpanel__head"><h2 class="gw-tabpanel__title">Cuentas del evento</h2><p class="gw-tabpanel__lead">Lo que no usas todos los días está cerrado: ábrelo cuando lo necesites.</p></div>
           <div class="gw-stack">
+    {% if is_local_server %}
+    <div class="gw-alert gw-alert--info" role="note" id="localAccountsNote"><div><p class="gw-alert__title">En el servidor local las cuentas solo se asignan</p><p>Crear cuentas, cargarlas con Excel, cambiar contraseñas y el compromiso digital se hacen en la nube (con internet); las cuentas llegan solas a este servidor al sincronizar. Aquí puedes asignar a este evento una cuenta que ya exista o quitarla.</p></div></div>
+    {% else %}
     <details class="gw-group" id="grpNueva" data-gw-tour-step="1" data-gw-tour-title="1. Agrega a alguien" data-gw-tour-text="Llena la cédula y el nombre. La cédula es también la contraseña.">
       <summary class="gw-group__sum"><span class="gw-group__title">Crear una cuenta nueva</span><span class="gw-group__hint">Cédula y nombre; queda asignada a este evento.</span></summary>
       <div class="gw-group__body">
@@ -159,6 +162,7 @@
       </div>
     </details>
     {% if staff_role in ["admin", "super_admin", "comercial"] %}
+    {% endif %}
     <details class="gw-group" id="grpExistente">
       <summary class="gw-group__sum"><span class="gw-group__title">Asignar una cuenta que ya existe</span><span class="gw-group__hint">Buscarla por usuario o nombre y sumarla a este evento.</span></summary>
       <div class="gw-group__body gw-stack">
@@ -180,6 +184,7 @@
     </details>
     {% endif %}
     {% if staff_role != "comercial" %}
+{% if not is_local_server %}
     <details class="gw-group" id="grpExcel">
       <summary class="gw-group__sum"><span class="gw-group__title">Cargar varias personas con un Excel</span><span class="gw-group__hint">Crea las que no existen y asigna todas a este evento.</span></summary>
       <div class="gw-group__body gw-stack">
@@ -218,6 +223,7 @@
       </div>
     </details>
     {% endif %}
+    {% endif %}
     {% if staff_role != "comercial" %}
     <label class="gw-check gw-check--top" data-psave="staffmail"><input type="checkbox" id="staffMailToggle" {% if event.staff_mail_enabled %}checked{% endif %}> <span>Avisar por correo a los digitadores que se asignan a este evento (si tienen correo)</span></label>
     {% endif %}
@@ -234,6 +240,7 @@
         {% if staff_role != "comercial" %}<button type="button" class="gw-btn gw-btn--primary gw-btn--xl" id="approveAllBtn" hidden aria-describedby="approveAllHint">{{ ic('check', 'gw-icon--sm') }} <span id="approveAllLabel">Autorizar a todos los pendientes</span></button>
         <span class="gw-sr-only" id="approveAllHint">Autoriza el ingreso de todos los digitadores de este evento que están esperando en la fila.</span>{% endif %}
       </div>
+      <div class="gw-usr__find"><div class="gw-field gw-field--grow"><label class="gw-label" for="usrFind">Buscar en la lista</label><input class="gw-input" type="search" id="usrFind" placeholder="Nombre, usuario o rol" autocomplete="off" data-gw-clearable></div><span class="gw-usr__count" id="usrCount" role="status" aria-live="polite"></span></div>
       <div id="tempUsersStatus" role="status" aria-live="polite" class="gw-msg"></div>
       <div class="gw-rowsbox">
       <div id="tempUsersList" class="gw-cards gw-rows gw-usr__list" aria-busy="true" data-gw-tour-step="3" data-gw-tour-title="3. Quita el acceso al terminar" data-gw-tour-text="«Quitar de este evento» retira el acceso aquí. «Eliminar cuenta» borra de verdad la cuenta del digitador (si está en otro evento, solo la quita de este).">

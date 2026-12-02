@@ -18,6 +18,8 @@
         statusEl.classList.toggle('gw-msg--err', !!(text && isErr));
     }
 
+    const LOCAL = !!window.IS_LOCAL_SERVER;
+    if (LOCAL) { const g = document.getElementById('grpExistente'); if (g) g.open = true; }          // en el servidor local lo único que se hace aquí es asignar: ese grupo ya abierto          // 1-dic-2026: en el servidor local no se cambian contraseñas, correos ni se borran cuentas (todo eso es de la nube)
     function cardHtml(u) {
         const PL = window.UsuariosCompromiso;
         const rol = u.event_only ? 'Coordinador (temporal)' : (u.client_temp ? 'Cliente (temporal)' : (ROLES[u.role] || u.role));
@@ -30,33 +32,32 @@
         // S1: ingreso autorizado por el coordinador y desbloqueo (app/routers/login_approval.py). Solo lo ve quien administra las cuentas temporales de este evento.
         const PLG = PL && u.role === 'digitador';      // compromiso digital (usuarios-compromiso.js): sin firmar no se ofrece «Permitir»; el servidor también lo rechaza
         const allowBtn = PLG && PL.blocked(u.id) ? ''
-            : `<button type="button" class="gw-btn gw-btn--primary" data-act="allow" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Permitir</span></button>`;
+            : `<button type="button" class="gw-btn gw-btn--sm gw-btn--primary" data-act="allow" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Permitir</span></button>`;
         const loginBtns = !canManage || u.role !== 'digitador' || u.client_temp ? '' : (st.login_pending
             ? allowBtn
-              + `<button type="button" class="gw-btn gw-btn--danger-outline" data-act="deny" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>No permitir</span></button>`
+              + `<button type="button" class="gw-btn gw-btn--sm gw-btn--danger-outline" data-act="deny" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>No permitir</span></button>`
             : '') + (st.locked
-            ? `<button type="button" class="gw-btn gw-btn--secondary" data-act="unlock" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Desbloquear</span></button>`
+            ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="unlock" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Desbloquear</span></button>`
             : '');
-        const reset = u.role === 'digitador'
-            ? `<button type="button" class="gw-btn gw-btn--secondary" data-act="reset" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-client="${u.client_temp ? '1' : '0'}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Restablecer contraseña</span></button>` : '';
-        const resend = canManage && u.role === 'digitador' && !u.client_temp
+        const reset = !LOCAL && u.role === 'digitador'
+            ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="reset" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-client="${u.client_temp ? '1' : '0'}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Restablecer contraseña</span></button>` : '';
+        const resend = !LOCAL && canManage && u.role === 'digitador' && !u.client_temp
             ? (u.has_email
-                ? `<button type="button" class="gw-btn gw-btn--secondary" data-act="resend" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Reenviar correo</span></button>`
-                : `<button type="button" class="gw-btn gw-btn--secondary" data-act="setmail" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Agregar correo</span></button>`) : '';
+                ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="resend" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Reenviar correo</span></button>`
+                : `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="setmail" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Agregar correo</span></button>`) : '';
         return `<article class="gw-card-row gw-usr__row${PL && u.role === 'digitador' && PL.hasAlert && PL.hasAlert(u.id) ? ' gw-usr__row--alert' : ''}">
             <div class="gw-card-row__head gw-usr__head">
-                <span class="gw-card-row__title gw-usr__c-user" title="${esc(u.username)}">${esc(u.username)}</span>
+                <div class="gw-usr__c-user" title="${esc(nombre)} · usuario ${esc(u.username)}"><span class="gw-card-row__title gw-usr__name">${esc(nombre)}</span><span class="gw-usr__login">Usuario: ${esc(u.username)}</span></div>
                 <span class="gw-rowact gw-usr__badges"><span class="gw-badge gw-badge--info gw-usr__c-role">${esc(rol)}</span><span class="gw-usr__c-state">${estado}</span></span>
             </div>
-            <p class="gw-card-row__meta gw-usr__c-name" title="${esc(u.full_name || '')}">${esc(nombre)}</p>
             <div class="gw-card-row__actions gw-usr__actions gw-usr__c-act">
                 ${loginBtns}
                 ${PLG ? PL.actions(u.id) : ''}
                 ${reset}
                 ${resend}
-                <button type="button" class="gw-btn gw-btn--danger-outline" data-act="revoke" data-id="${esc(u.id)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-close"/></svg><span>Quitar de este evento</span></button>
-                <div class="gw-menu gw-usr__more"><button type="button" class="gw-btn gw-btn--secondary gw-menu__btn" data-menu aria-haspopup="true" aria-expanded="false" aria-label="Más acciones de ${esc(u.username)}"><svg class="gw-icon" aria-hidden="true"><use href="${esc(ICONS)}#i-more"/></svg></button>
-                    <div class="gw-menu__panel" role="menu" hidden><button type="button" class="gw-menu__item gw-menu__item--danger" role="menuitem" data-act="delete" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-role="${esc(u.event_only ? 'digitador' : u.role)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-trash"/></svg><span>${u.role === 'digitador' || u.event_only ? 'Eliminar cuenta' : 'Archivar cuenta'}</span></button></div></div>
+                <button type="button" class="gw-btn gw-btn--sm gw-btn--danger-outline" data-act="revoke" data-id="${esc(u.id)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-close"/></svg><span>Quitar de este evento</span></button>
+                ${LOCAL ? '' : `<div class="gw-menu gw-usr__more"><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm gw-menu__btn" data-menu aria-haspopup="true" aria-expanded="false" aria-label="Más acciones de ${esc(u.username)}"><svg class="gw-icon" aria-hidden="true"><use href="${esc(ICONS)}#i-more"/></svg></button>
+                    <div class="gw-menu__panel" role="menu" hidden><button type="button" class="gw-menu__item gw-menu__item--danger" role="menuitem" data-act="delete" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-role="${esc(u.event_only ? 'digitador' : u.role)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-trash"/></svg><span>${u.role === 'digitador' || u.event_only ? 'Eliminar cuenta' : 'Archivar cuenta'}</span></button></div></div>`}
             </div>
         </article>`;
     }
@@ -138,18 +139,26 @@
     const purgeZone = document.getElementById('purgeTempZone');      // zona de peligro al final de la lista (22-nov-2026): se muestra y se oculta junto con el botón
     const showPurge = (on) => { if (purgeBtn) purgeBtn.hidden = !on; if (purgeZone) purgeZone.hidden = !on; };
 
+    const findEl = document.getElementById('usrFind'), countEl = document.getElementById('usrCount');
+    const normTxt = (v) => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (findEl) findEl.addEventListener('input', () => { pageIdx = 0; drawUsers(); });          // buscar en la lista por nombre, usuario o rol
     function drawUsers() {
         if (!allUsers.length) {
-            listEl.innerHTML = '<div class="gw-empty" role="note"><p>Todavía no hay cuentas asignadas a este evento.</p><p class="gw-hint">Crea la primera con «Nueva cuenta para este evento» o sube un Excel.</p></div>';
+            listEl.innerHTML = `<div class="gw-empty" role="note"><p>Todavía no hay cuentas asignadas a este evento.</p><p class="gw-hint">${LOCAL ? 'Asigna una con «Asignar una cuenta que ya existe».' : 'Crea la primera con «Crear una cuenta nueva» o sube un Excel.'}</p></div>`;
+            if (countEl) countEl.textContent = '';
             if (pagerEl) pagerEl.replaceChildren();
             showPurge(false);
             return;
         }
-        const pg = window.GW && window.GW.pageSlice ? window.GW.pageSlice(PAGER_KEY, allUsers, pageIdx) : { items: allUsers, page: 0 };
+        const q = findEl ? normTxt(findEl.value).trim() : '';
+        const shown = q ? allUsers.filter((u) => normTxt(`${u.username} ${u.full_name || ''} ${ROLES[u.role] || u.role}`).includes(q)) : allUsers;
+        if (countEl) countEl.textContent = q ? `${shown.length} de ${allUsers.length} cuentas` : `${allUsers.length} ${allUsers.length === 1 ? 'cuenta' : 'cuentas'}`;
+        const pg = window.GW && window.GW.pageSlice ? window.GW.pageSlice(PAGER_KEY, shown, pageIdx) : { items: shown, page: 0 };
         pageIdx = pg.page;
-        listEl.innerHTML = '<div class="gw-rows__head gw-usr__colhead" aria-hidden="true"><span>Usuario</span><span>Nombre</span><span>Rol</span><span>Estado</span><span>Acciones</span></div>' + pg.items.map(cardHtml).join('');
+        listEl.innerHTML = '<div class="gw-rows__head gw-usr__colhead" aria-hidden="true"><span>Persona</span><span>Rol</span><span>Estado</span><span>Acciones</span></div>'
+            + (shown.length ? pg.items.map(cardHtml).join('') : '<div class="gw-empty" role="note"><p>Ninguna cuenta coincide con la búsqueda.</p></div>');
         if (pagerEl && window.GW && window.GW.pagerBar) {
-            pagerEl.replaceChildren(window.GW.pagerBar({ key: PAGER_KEY, total: allUsers.length, page: pageIdx, onPage: (i) => { pageIdx = i; drawUsers(); }, onSize: () => { pageIdx = 0; drawUsers(); } }));
+            pagerEl.replaceChildren(window.GW.pagerBar({ key: PAGER_KEY, total: shown.length, page: pageIdx, onPage: (i) => { pageIdx = i; drawUsers(); }, onSize: () => { pageIdx = 0; drawUsers(); } }));
         }
         showPurge(allUsers.some((u) => u.role === 'digitador'));
     }
@@ -290,7 +299,7 @@
     });
     syncRole();
 
-    tempForm.addEventListener('submit', (ev) => {
+    if (tempForm) tempForm.addEventListener('submit', (ev) => {
         ev.preventDefault();
         const form = ev.target;
         const btn = form.querySelector('[data-gw-submit]');

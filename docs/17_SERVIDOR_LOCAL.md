@@ -130,3 +130,14 @@ Detalle y hallazgos en [`revision_2026-11-22/04_seguridad_servidor_local.md`](re
 - **Lo que sigue sin borrarse solo:** el resto (personas, ingresos) de un evento devuelto a internet («Pasar a internet») queda en la base local como copia inerte, con sus personas, y en las copias diarias; la supresión de una persona hecha
   en la nube (Ley 1581) no llega a esa copia. Hasta que exista la purga automática (propuesta en el reporte), la regla es: terminado el evento y devuelto a internet, borrar los datos del portátil con
   el script de arriba (o reinstalar) antes de guardarlo.
+
+
+## Red del servidor: se revisa y se arregla sola (1-dic-2026)
+Caso real: el servidor «conectado» (cable al router del evento + Wi‑Fi con internet) no sincronizaba («Sin conexión con la nube») aunque las prioridades ya estaban bien (Wi‑Fi 35, cable 700).
+`app/local_net.py` corre cada minuto `app/windows/net_doctor.ps1` (como SYSTEM) y cubre las tres causas:
+1. **Ruta:** prueba CADA red contra la nube (`curl --interface <ip> https://<nube>/health`); las que no llegan quedan en métrica 750 y las que llegan en automática. La red de los quioscos no cambia.
+2. **Mismo rango** (las dos redes en 192.168.1.x): no se puede arreglar desde el equipo; se avisa en Sincronización. **Regla para los routers de Golden: configurarlos en 192.168.50.1** (o cualquier rango distinto de 192.168.0.x/1.x, que es lo que usan casi todos los Wi‑Fi de los lugares).
+3. **DNS:** si el DNS de la red no resuelve la nube y uno público sí, se agrega una regla NRPT solo para el dominio de la nube (comentario `Orum-DNS`, 1.1.1.1 y 8.8.8.8); se quita sola si el DNS público deja de responder.
+Además avisa del **portal del lugar** (Wi‑Fi que pide aceptar condiciones en una página) y «Sin conexión con la nube» ahora dice el motivo (DNS, tiempo agotado, certificado, corte).
+Llega a los servidores ya instalados con la actualización normal (va dentro de la app); `build_cross.py` además empaca los scripts de Windows en `app/winscripts` y la app los copia a la
+carpeta de scripts (valen desde el próximo reinicio). `Update-RouteMetrics` del actualizador no hace nada mientras la app deja su latido (`data\update\net-doctor.json`). Apagar: `LOCAL_NET_FIX=0`.

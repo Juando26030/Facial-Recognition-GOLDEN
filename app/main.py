@@ -1217,8 +1217,10 @@ def kiosk_usuarios(event_id: int, request: Request, db: Session = Depends(get_db
     vivía como pestaña "Usuarios del Evento" dentro de /kiosk/{event_id}/registro; se mueve a su
     propia ruta, mismo patrón que "Escarapelas"/"Adjuntar Base de Datos". Mismo mínimo de rol que
     antes (coordinador+ para crear digitador, admin+ dentro del template para cliente/asignar)."""
+    from app import localmode
     return _resolve_kiosk_page(event_id, request, db, "kiosk_usuarios.html", min_role="coordinador",
-                               extra_context={"can_temp_coordinator": bool(effective_roles_from_session(request) & {"comercial", "admin", "super_admin"})})          # crear coordinadores temporales (16-nov-2026): comercial o más, por el rol REAL de la sesión
+                               extra_context={"can_temp_coordinator": bool(effective_roles_from_session(request) & {"comercial", "admin", "super_admin"}),          # crear coordinadores temporales (16-nov-2026): comercial o más, por el rol REAL de la sesión
+                                              "is_local_server": localmode.is_local_server()})          # 1-dic-2026: en el servidor local las cuentas solo se ASIGNAN (se crean en la nube)
 
 
 @app.get("/kiosk/{event_id}/usuarios/hoja")

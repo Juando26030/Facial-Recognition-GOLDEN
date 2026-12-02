@@ -77,6 +77,18 @@ personas (sin rostro), más los **archivos** que esas filas nombran (documentos,
 servidor en el almacenamiento privado y solo un **super_admin** las ve y descarga (Editar evento › Servidor local › «Copias completas…»). No se fusionan solas: son el respaldo para recuperar
 cualquier cosa que la fusión no cubra (por ejemplo cambios de configuración del evento hechos en el servidor local).
 
+## 3d. La CONFIGURACIÓN del evento también se comparte (1-dic-2026)
+Pedido de Juan David: «las configuraciones también se sincronicen, los parámetros del evento y todo lo que se puede hacer en el kiosco». `app/config_sync.py` + migración `0173_config_sync`
+(`events.config_sync_json`) + rutas de la nube `GET/POST /api/node/events/{id}/config` (solo servidores del grupo, evento compartido).
+- Secciones (cada una viaja entera cuando cambia; **gana el último cambio de esa sección**): `evento` (columnas de configuración: Parámetros, Editar evento, categorías, impresión,
+  código, formulario de persona, turnos…; nunca identidad, estado, personal asignado, archivo, facturación, precálculo ni la contabilidad de la sincronización), `campos`
+  (Parámetros › Campos), `zonas`, `inventario` (por nombre y grupo; lo que desaparece se ARCHIVA) y `escarapelas` (plantillas con sus imágenes, hasta 8 MB por envío).
+- Corre al principio de cada ciclo corto (15 s) y del ciclo largo, ANTES de subir personas: una zona o un ítem creado en un servidor ya existe en la nube cuando llegan sus movimientos y entregas.
+- La primera vez un servidor solo BAJA (la nube manda): uno con la configuración vieja nunca pisa la de los demás. Un cambio hecho directamente en la nube también llega (la nube nota
+  que su huella cambió y sube la versión). Las huellas no usan ids, así la misma configuración da la misma huella en todas partes y nada va y vuelve.
+- Límites: renombrar una zona o un ítem en un servidor se ve en los otros como «archivada la vieja + creada la nueva» (las entregas ya hechas quedan en la vieja). No viajan: formularios web,
+  puestos de impresión compartida (son de cada equipo) ni la ruleta. Los modos sin internet («un servidor a otro», «tercer servidor de puente») siguen sin existir.
+
 ## 4. Conflictos y límites (primera versión)
 - **Misma persona en las dos entradas durante un corte:** quedan los dos registros (como en el modo sin red de los quioscos); la nube los conserva y se ven en el historial. La regla de negocio de cada evento decide qué hacer.
 - **Misma persona dada de alta en las dos entradas:** gana la primera alta que llegó a la nube; la segunda queda como registro de una persona existente.

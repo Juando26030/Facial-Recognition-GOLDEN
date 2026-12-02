@@ -120,9 +120,18 @@ def _show_in_card(key: str, row) -> bool:
     return key in CARD_DEFAULT_KEYS
 
 
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def valid_highlight(value) -> bool:
+    """0172: color de resaltado «#rrggbb» (lo que da <input type="color">)."""
+    return isinstance(value, str) and bool(_HEX.match(value))
+
+
 def _with_card(cfg: dict, row) -> dict:
     cfg["show_in_card"] = _show_in_card(cfg["key"], row)
     cfg["edit_locked"] = bool(row is not None and row.edit_locked)          # 0171: bloqueado para los digitadores en «Editar persona» (app/field_locks.py); de fábrica NADA
+    cfg["highlight"] = row.highlight_color if row is not None and valid_highlight(row.highlight_color) else None          # 0172: color para resaltarlo en Editar persona y en Registro
     return cfg
 
 
@@ -618,6 +627,14 @@ def upsert_field_config(
         if not isinstance(data["edit_locked"], bool):
             raise HTTPException(status_code=400, detail="edit_locked debe ser verdadero o falso")
         row.edit_locked = data["edit_locked"]
+    if "highlight" in data:          # 0172: «Resaltar»: None/"" = sin resaltar; si no, un color «#rrggbb»
+        hl = data["highlight"]
+        if hl in (None, "", False):
+            row.highlight_color = None
+        elif valid_highlight(hl):
+            row.highlight_color = hl.lower()
+        else:
+            raise HTTPException(status_code=400, detail="El color para resaltar debe ser como #ffd400")
 
     if field_key == DEPENDENTS_KEY:          # 0161: nombre, posición y estadística; nunca obligatorio ni de otro tipo (no se escribe: sale de la base de dependientes)
         stat = bool(data.get("default_stat_enabled", False))

@@ -30,8 +30,9 @@ def _event_row(db: Session, e: Event) -> dict:
 def status(db: Session = Depends(get_db), staff: StaffUser = Depends(_who)):
     _only_local()
     rows = [_event_row(db, e) for e in node_sync.synced_events(db)]
+    from app import local_net
     return {"configured": node_sync.configured(), "interval_minutes": node_sync.interval_minutes(), "version": versioning.check(),
-            "events": rows, "pending_total": sum(r["pending"]["total"] for r in rows)}
+            "events": rows, "pending_total": sum(r["pending"]["total"] for r in rows), "network": local_net.status()}
 
 
 @router.post("/node-sync/run")

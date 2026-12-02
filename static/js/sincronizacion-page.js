@@ -21,6 +21,10 @@
       const v = d.version || {};
       const warn = !d.configured ? '<div class="gw-alert gw-alert--warn" role="status">Este servidor todavía no tiene el código de acceso ni la dirección de producción: no puede subir. Pídele a un administrador que lo configure.</div>' : '';
       const ver = v.configured && v.status && v.status !== 'igual' && v.status !== 'desconocida' ? `<div class="gw-alert gw-alert--warn" role="status">${esc(v.message)}</div>` : '';
+      /* 1-dic-2026: lo que encontró el médico de red del servidor (app/local_net.py): portal del lugar, dos redes con el mismo rango, DNS, ninguna red con salida; y lo que arregló solo. */
+      const net = d.network || {};
+      const netWarn = (net.problems || []).length ? `<div class="gw-alert gw-alert--warn" role="status"><div><p class="gw-alert__title">Revisa la red de este servidor</p><ul class="gw-list">${net.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div></div>` : '';
+      const netInfo = (net.adapters || []).length ? `<p class="gw-hint">Redes de este equipo: ${net.adapters.map((a) => `${esc(a.name)} (${esc(a.ip)}) ${a.works ? '✓ llega a la nube' : (a.portal ? '· pide iniciar sesión' : '· sin salida a la nube')}`).join(' · ')}${(net.changed || []).length ? ` · Ajustado solo: ${esc(net.changed.join('; '))}` : ''}</p>` : '';
       // La misma tarjeta de evento que en Eventos (nombre, datos, estado), pero con UNA sola acción: «Pasar a internet» en lugar de «Ingresar».
       const rows = d.events.map((e) => {
         const bad = e.local_only && Object.keys(e.local_only).length;
@@ -33,7 +37,7 @@
           ${bad ? `<p class="gw-text-danger">Registrado solo en este servidor (la sincronización todavía no lo envía a la nube): ${esc(Object.entries(e.local_only).map(([k, n]) => `${n} ${k}`).join(', '))}. Por eso «Pasar a internet» está protegido: se perdería. Avisa a soporte antes de liberar.</p>` : ''}</div>
           <div class="gw-card-row__actions"><button type="button" class="gw-btn gw-btn--secondary" data-sync="${e.id}" title="Sube ahora lo pendiente de este evento, sin esperar los 30 minutos">Sincronizar</button><button type="button" class="gw-btn gw-btn--primary" data-release="${e.id}">Pasar a internet</button></div></div>`;
       }).join('');
-      box.innerHTML = warn + ver + `<div class="gw-toolbar"><button type="button" class="gw-btn gw-btn--secondary" data-run>Subir ahora</button><span class="gw-hint">Pendientes en total: ${d.pending_total}. Se sube solo cada ${d.interval_minutes} min.</span></div>` +
+      box.innerHTML = warn + ver + netWarn + netInfo + `<div class="gw-toolbar"><button type="button" class="gw-btn gw-btn--secondary" data-run>Subir ahora</button><span class="gw-hint">Pendientes en total: ${d.pending_total}. Se sube solo cada ${d.interval_minutes} min.</span></div>` +
         (rows ? `<div class="ev-list sync-list">${rows}</div>` : '<div class="gw-state" role="status"><p class="gw-state__title">No hay eventos bajados de la nube en este servidor</p></div>');
     } catch (err) { box.innerHTML = `<div class="gw-state gw-state--error" role="alert"><p class="gw-state__title">${esc(err.message)}</p></div>`; }
     finally { box.setAttribute('aria-busy', 'false'); }

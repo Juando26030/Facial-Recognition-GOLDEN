@@ -100,6 +100,8 @@ function Update-RouteMetrics {
     # la red local sigue igual (los demás equipos entran sin cambio) y el internet sale por la que lo tiene. Si deja de haber dos redes (o la otra consigue internet), se devuelve a automático. Idempotente; devuelve cuántos cambios hizo.
     $mark = 700
     $changed = 0
+    $beat = Join-Path $UpdateDir 'net-doctor.json'          # 1-dic-2026: la app (app/local_net.py) prueba cada red contra la nube y decide; con su latido reciente este paso no hace nada
+    if ((Test-Path $beat) -and ((Get-Date) - (Get-Item $beat).LastWriteTime).TotalMinutes -lt 3) { return 0 }
     try {
         $profiles = @(Get-NetConnectionProfile -ErrorAction Stop | Where-Object { $_.IPv4Connectivity -ne 'Disconnected' })
         $withNet = @($profiles | Where-Object { $_.IPv4Connectivity -eq 'Internet' })

@@ -11,6 +11,6 @@
 .gw-table--fields th:nth-child(1), .gw-table--fields td:nth-child(1) { width: 3rem; }
 .gw-table--fields th:nth-child(3), .gw-table--fields td:nth-child(3) { width: 6rem; }
 .gw-table--fields th:nth-child(4), .gw-table--fields td:nth-child(4) { width: 9rem; }
-.gw-table--fields th:nth-child(6), .gw-table--fields td:nth-child(6), .gw-table--fields th:nth-child(7), .gw-table--fields td:nth-child(7) { width: 6.5rem; }
-.gw-table--fields th:nth-child(8), .gw-table--fields td:nth-child(8) { width: 3.5rem; }
+.gw-table--fields th:nth-child(7), .gw-table--fields td:nth-child(7), .gw-table--fields th:nth-child(8), .gw-table--fields td:nth-child(8) { width: 6.5rem; }
+.gw-table--fields th:nth-child(9), .gw-table--fields td:nth-child(9) { width: 3.5rem; }
 .gw-table--fields .gw-input, .gw-table--fields .gw-select, .gw-table--fields .gw-textarea { width: 100%; min-width: 0; box-sizing: border-box; }

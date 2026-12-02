@@ -44,6 +44,10 @@ def main(version: str, commit: str) -> None:
     for item in ("app", "alembic", "static", "templates"):
         shutil.copytree(REPO / item, app / item, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copy2(REPO / "alembic.ini", app / "alembic.ini")
+    ws = app / "app" / "winscripts"          # 1-dic-2026: los scripts de Windows viajan también en la ACTUALIZACIÓN; la app los copia a <raíz>\scripts (app/local_net.py)
+    ws.mkdir(exist_ok=True)
+    for f in sorted((REPO / "deploy" / "windows").glob("*.ps1")):
+        shutil.copy2(f, ws / f.name)
     sys.path.insert(0, str(REPO / "deploy" / "windows"))
     from make_requirements import filter_lines
     req = filter_lines((REPO / "requirements.txt").read_text(encoding="utf-8").splitlines(True))

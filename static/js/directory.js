@@ -164,6 +164,24 @@
   const offNow = () => { const g = GCnow(); return !!(g && g.active()); };
   const canWorkOffline = (user) => { const b = window.GoldenOutbox && window.GoldenOutbox.instance; return !!(b && b.supported && window.gwFetch && user && user.id && (!user.__local || user.__full)); };
   const xfetch = (url, opts, label, fake) => (window.gwFetch ? window.gwFetch(url, opts, label, fake) : fetch(url, opts));
+  /* Guardar con muchos puntos activos (evento 25, 30-nov-2026): una petición que el servidor no contesta dejaba el botón «trabajando» para siempre y los clics siguientes no hacían
+     nada (GW.busy devuelve la misma promesa colgada). Cada paso del guardado tiene un tiempo límite: al vencer se avisa y el botón vuelve a funcionar. Guardar de nuevo es seguro
+     (los mismos datos). */
+  const SAVE_TIMEOUT_MS = 25000;
+  const SAVE_TIMEOUT_MSG = 'El servidor tardó demasiado en responder (puede haber mucha carga). Revisa tu conexión y dale «Guardar» otra vez: no se duplica nada.';
+  const timed = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('tiempo agotado'), { gwTimeout: true })), SAVE_TIMEOUT_MS))]);
+  const netMsg = (e) => (e && e.gwTimeout ? SAVE_TIMEOUT_MSG : 'Error de red');
+  /* Un obligatorio vacío que el navegador no logra señalar (oculto, dentro de un grupo cerrado o fuera de la vista) hacía que «Guardar» no hiciera nada: siempre se dice cuál falta. */
+  function explainInvalid(form) {
+    const bad = form && form.querySelector ? form.querySelector(':invalid:not(fieldset):not(form)') : null;
+    if (!bad) return;
+    const g = bad.closest && bad.closest('details'); if (g && !g.open) g.open = true;
+    const wrap = bad.closest && bad.closest('.gw-registro__editfield, .gw-field');
+    const lab = wrap && wrap.querySelector('.gw-label, label');
+    const name = lab ? lab.textContent.replace(/\*/g, '').trim() : (bad.name || 'un campo');
+    showToast(`Revisa «${name}»: ${bad.validationMessage || 'es obligatorio'}`, 'error');
+    try { bad.scrollIntoView({ block: 'center' }); bad.focus(); } catch (e) { /* sin vista */ }
+  }
   const whoOf = (user) => `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'persona';
   let allUsersRef = () => [];          // la lista en pantalla (la fija mountSearch)
   /* Impresión automática SIN red (docs/28): no hay respuesta del servidor, así que vale la bandera de la página (la última que el servidor informó). El worker arma los datos desde la copia cifrada. */
@@ -541,6 +559,12 @@
       const wrap = first && first.closest('.gw-registro__editfield');
       if (wrap && !wrap.querySelector('.gw-lockhint')) { const p = document.createElement('p'); p.className = 'gw-hint gw-lockhint'; p.textContent = 'Bloqueado: solo un coordinador puede cambiarlo.'; wrap.appendChild(p); }
     });
+    fieldConfigs.filter((cfg) => cfg.highlight).forEach((cfg) => {          // 0172: «Resaltar» (Parámetros › Campos): el campo sale con el color elegido
+      const names = cfg.field_type === 'categories' ? ['categories'] : (cfg.key === 'id' ? ['__cedula__'] : [cfg.key]);
+      const el = cfg.key === 'id' ? box.querySelector('#editModalCedulaField') : box.querySelector(`#editModalForm [name="${names[0]}"]`);
+      const wrap = el && el.closest('.gw-registro__editfield');
+      if (wrap) { wrap.classList.add('gw-hl'); wrap.style.setProperty('--gw-hl', cfg.highlight); }
+    });
     document.body.appendChild(overlay);
     const pfCtl = pfDef ? window.PersonForm.mount(box.querySelector('#editModalForm'), pfDef) : null;          // grupos, columnas, obligatorios y «Texto al escribir» del formulario de persona
     window.FieldRender.watchEmail(box, () => user.id);
@@ -590,7 +614,7 @@
       const form = box.querySelector('#editModalForm');
       if (pfCtl) pfCtl.applyAll();          // «Texto al escribir» también en lo que se llenó por lector o por foto de la cédula
       const dataChanged = snapshot() !== initialData || (opts && opts.missing && opts.missing.length);
-      if (dataChanged && !form.reportValidity()) return;
+      if (dataChanged && !form.reportValidity()) { explainInvalid(form); return; }
 
       const saveBtn = box.querySelector('#editModalSave');
       const val = (name) => {
@@ -615,9 +639,9 @@
         saveBtn.disabled = true;
         try {
           if (off && allUsersRef().some((x) => x.id === newId)) { showToast('Esa cédula ya la tiene otra persona de este evento', 'error'); saveBtn.disabled = false; return; }
-          const cedulaRes = await xfetch(withEvent(`/api/users/${user.id}/cedula`), {
+          const cedulaRes = await timed(xfetch(withEvent(`/api/users/${user.id}/cedula`), {
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ new_id: newId }),
-          }, `Cambio de cédula: ${who}`);
+          }, `Cambio de cédula: ${who}`));
           if (!cedulaRes.ok) {
             const data = await cedulaRes.json().catch(() => ({}));
             showToast(data.detail || 'No se pudo cambiar la cédula', 'error');
@@ -627,7 +651,7 @@
           if (cedulaRes.queued) { off = true; if (GCs && GCs.peopleRemove) await GCs.peopleRemove(user.id, newId); }
           currentId = newId;
         } catch (e) {
-          showToast('Error de red', 'error');
+          showToast(netMsg(e), 'error');
           saveBtn.disabled = false;
           return;
         }
@@ -671,9 +695,9 @@
           saveBtn.disabled = true;
           try {
             if (off) { if (!(await offlineStatus(newStatus))) { saveBtn.disabled = false; return false; } return true; }
-            const statusRes = await fetch(`/api/events/${window.EVENT_ID}/users/${currentId}/status`, {
+            const statusRes = await timed(fetch(`/api/events/${window.EVENT_ID}/users/${currentId}/status`, {
               method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ status: newStatus, method: opts.method }, newStatus === 'registrado' && window.RegTimer ? RegTimer.payload() : null)),
-            });
+            }));
             if (!statusRes.ok) {
               const data = await statusRes.json().catch(() => ({}));
               const d = data.detail && typeof data.detail === 'object' ? data.detail.message : data.detail;
@@ -688,10 +712,10 @@
             if (newStatus === 'registrado' && window.RegTimer) RegTimer.done();
             if (newStatus === 'registrado' && window.BadgePrint) { const sd = await jsonOf(statusRes); applyFlags(sd); BadgePrint.maybeAutoPrint(currentId, { auto: sd.auto_print, skip: sd.auto_print_skip }); }
           } catch (e) {
-            if (!off && GCs && canWorkOffline(user)) {                    // la red se cayó justo al cambiar el estado: se guarda en el dispositivo como el resto
+            if (!off && GCs && canWorkOffline(user) && !(e && e.gwTimeout)) {          // la red se cayó justo al cambiar el estado (un servidor lento NO es «sin red»): se guarda en el dispositivo como el resto
               try { off = true; if (GCs.noteNetFail) GCs.noteNetFail(); if (await offlineStatus(newStatus)) return true; } catch (e2) { /* cae al aviso */ }
             }
-            showToast('Error de red', 'error');
+            showToast(netMsg(e), 'error');
             saveBtn.disabled = false;
             return false;
           }
@@ -729,9 +753,9 @@
 
       saveBtn.disabled = true;
       try {
-        const res = dataChanged ? await xfetch(withEvent(`/api/users/${currentId}`), {
+        const res = dataChanged ? await timed(xfetch(withEvent(`/api/users/${currentId}`), {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-        }, `Edición: ${who}`) : { ok: true, clone: () => ({ json: async () => ({}) }) };          // solo cambió el estado: no se reenvían los datos (no los bloquea un obligatorio vacío)
+        }, `Edición: ${who}`)) : { ok: true, clone: () => ({ json: async () => ({}) }) };          // solo cambió el estado: no se reenvían los datos (no los bloquea un obligatorio vacío)
         if (res.queued) off = true;
         if (res.ok && !(await applyStatus())) return;                    // los datos quedaron guardados; el estado se aplica DESPUÉS (con su propio aviso si no se pudo)
         if (res.ok) {
@@ -739,22 +763,22 @@
             const info = await res.clone().json();
             if (info.digital) showToast(`Escarapela digital: ${info.digital.detail}`, 'success');
           } catch (e) { /* sin detalle de envío */ }
-          try { await window.FieldRender.saveSignatures(box, currentId); }
+          try { await timed(window.FieldRender.saveSignatures(box, currentId)); }
           catch (e) { showToast(e.message, 'error'); }
           // Digitador (sin selector de estado): guardar la edición de alguien que aún no llegó lo deja
           // "Registrado", igual que el valor por defecto que ven coordinador+.
           if (!canManageStatus && !isRegistered && off) await offlineStatus('registrado');
           else if (!canManageStatus && !isRegistered) {
             try {
-              const st = await fetch(`/api/events/${window.EVENT_ID}/users/${currentId}/status`, {
+              const st = await timed(fetch(`/api/events/${window.EVENT_ID}/users/${currentId}/status`, {
                 method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ status: 'registrado', method: opts.method }, window.RegTimer ? RegTimer.payload() : null)),
-              });
+              }));
               if (st.ok) { if (window.RegTimer) RegTimer.done(); const sd = await jsonOf(st); applyFlags(sd); if (window.BadgePrint) BadgePrint.maybeAutoPrint(currentId, { auto: sd.auto_print, skip: sd.auto_print_skip }); }
               else { const ed = await st.json().catch(() => ({})); const dd = ed.detail && typeof ed.detail === 'object' ? ed.detail.message : ed.detail; showToast('Se guardaron los cambios, pero no se pudo marcar como Registrado' + (dd ? ': ' + dd : ''), 'error'); }
             } catch (e) {
               let done = false;
-              if (GCs && canWorkOffline(user)) { try { off = true; done = await offlineStatus('registrado'); } catch (e2) { done = false; } }          // sin red en ese instante: queda en el dispositivo
-              if (!done) showToast('Se guardaron los cambios, pero no se pudo marcar como Registrado', 'error');
+              if (GCs && canWorkOffline(user) && !(e && e.gwTimeout)) { try { off = true; done = await offlineStatus('registrado'); } catch (e2) { done = false; } }          // sin red en ese instante: queda en el dispositivo
+              if (!done) showToast('Se guardaron los cambios, pero no se pudo marcar como Registrado' + (e && e.gwTimeout ? ': el servidor tardó demasiado. Vuelve a abrirla y guarda.' : ''), 'error');
             }
           }
           if (off && GCs && GCs.peopleApply) {                            // la copia del dispositivo queda igual a lo que se guardó (la lista sin red sale de ahí)
@@ -774,7 +798,7 @@
           saveBtn.disabled = false;
         }
       } catch (e) {
-        showToast('Error de red', 'error');
+        showToast(netMsg(e), 'error');
         saveBtn.disabled = false;
       }
     };
@@ -903,12 +927,15 @@
        quedan en la fila pero ocultos en la tarjeta (data-card-hidden); los demás marcados van debajo, con su nombre, y la tarjeta crece hacia abajo. Sin la lista (otras pantallas) nada cambia. */
     const CARD = Array.isArray(window.REG_CARD_FIELDS) ? window.REG_CARD_FIELDS : null;
     const ALWAYS = ['id', 'first_name', 'last_name'];          // cédula, nombres y apellidos: siempre (22-nov-2026)
+    const HL = {};          // 0172: campos con «Resaltar» (Parámetros › Campos) -> color; se ven resaltados en la tarjeta de Registro si están en «Mostrar en el registro»
+    (Array.isArray(window.FIELD_CONFIGS) ? window.FIELD_CONFIGS : []).forEach((c) => { if (c && c.highlight) HL[c.key] = c.highlight; });
+    const paint = (td, key) => { if (HL[key] && td.style && td.style.setProperty) { if (td.classList) td.classList.add('gw-hl-cell'); td.style.setProperty('--gw-hl', HL[key]); } };
     const inCard = (key) => !CARD || ALWAYS.includes(key) || (key !== 'opt_1' && key !== 'entity' && CARD.some((c) => c.key === key));          // con la lista, tipo y empresa van como columna elegida (cardx)
     FIELDS_ORDER.forEach(field => {
       const td = document.createElement('td');
       td.dataset.field = field;                     // el modo «Registro touch» arma la tarjeta de dos filas con estas marcas (static/js/shared-print.js)
       td.innerText = field === 'id' ? shownId(user[field]) : (user[field] || '');
-      if (!inCard(field)) td.dataset.cardHidden = '1';
+      if (!inCard(field)) td.dataset.cardHidden = '1'; else paint(td, field);
       tr.appendChild(td);
     });
 
@@ -941,6 +968,7 @@
         const v = valueOf(c);
         const td = document.createElement('td');
         td.dataset.field = 'cardx'; td.className = 'touch-only'; td.dataset.cardKey = c.key;
+        if (v) paint(td, c.key);
         if (v) {
           const l = document.createElement('span'); l.className = 'gw-reg-cardx__l'; l.textContent = c.label + ': ';
           const val = document.createElement('span'); val.className = 'gw-reg-cardx__v'; val.textContent = v;

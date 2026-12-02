@@ -10,4 +10,5 @@
 <script>try { if (localStorage.getItem('gw_theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}</script>
 <script>window.GW_TOURS_OFF = {{ 'true' if (request is defined and request and request.session.get('tours_off')) else 'false' }};</script>
 <script src="{{ url_for('static', path='js/gw-busy.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/gw-sticky-head.js') }}" defer></script>{# 1-dic-2026: los títulos de las columnas acompañan al bajar en todas las tablas #}
 <script src="{{ url_for('static', path='js/gw-ui.js') }}" defer></script>

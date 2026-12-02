@@ -394,6 +394,7 @@ class Event(Base):
     sync_consent_at = Column(DateTime, nullable=True)    # 0160: hasta cuándo subieron las autorizaciones de datos (audit_consent_logs)
     sync_attempt_at = Column(DateTime, nullable=True)    # último intento de subida (bien o mal)
     sync_error = Column(String(300), nullable=True)      # motivo del último fallo (sin datos personales); NULL = el último intento salió bien
+    config_sync_json = Column(Text, nullable=True)  # 0173: versión y huella por sección de la configuración compartida entre servidores locales (app/config_sync.py)
 
     tenant = relationship("Tenant")
     created_by = relationship("StaffUser", foreign_keys=[created_by_id])
@@ -606,6 +607,7 @@ class EventFieldConfig(Base):
     sort_order = Column(Integer, nullable=True)  # posición en Registrar/Editar (NULL = orden por defecto) — ítem 4
     help_text = Column(Text, nullable=True)  # texto de política/consentimiento (solo consent/signature) — ítems 16 y 10
     edit_locked = Column(Boolean, nullable=True)  # 0171: bloqueado para los DIGITADORES en Editar persona (app/field_locks.py); NULL/false = libre; el coordinador en adelante edita todo
+    highlight_color = Column(String(7), nullable=True)  # 0172: «#rrggbb» con que se resalta el campo en Editar persona y en la tarjeta de Registro; NULL = sin resaltar
     show_in_card = Column(Boolean, nullable=True)  # 0161: se ve en la tarjeta de la persona en Registro sin abrir «Editar»; NULL = de fábrica (cédula, nombres y apellidos sí; lo demás no)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)

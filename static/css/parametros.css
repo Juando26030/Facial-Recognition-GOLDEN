@@ -22,9 +22,9 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 :root[data-theme="dark"] .gw-parametros input[type="checkbox"], :root[data-theme="dark"] .gw-parametros input[type="range"] { accent-color: var(--gw-gold-2); }
 /* Tabla de campos: ocupa el ancho disponible (anchos por columna en gw-tablas.css); en pantallas angostas se desplaza dentro de su caja */
 .gw-table--fields { min-width: 0; }
-.gw-table--fields { min-width: 1340px; table-layout: auto; }
+.gw-table--fields { min-width: 1460px; table-layout: auto; }
 .gw-table--fields th:nth-child(2), .gw-table--fields td:nth-child(2) { min-width: 11rem; }
-.gw-table--fields th:nth-child(6), .gw-table--fields td:nth-child(6) { min-width: 14rem; }
+.gw-table--fields th:nth-child(7), .gw-table--fields td:nth-child(7) { min-width: 14rem; }
 .gw-table--fields td { vertical-align: top; }
 .gw-table--fields .gw-textarea { min-height: 72px; margin-bottom: var(--gw-sp-2); }
 .gw-table--fields .gw-drag { width: 3rem; }
@@ -65,8 +65,8 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 .gw-table--fields th:nth-child(3), .gw-table--fields td:nth-child(3) { width: 7.5rem; }
 .gw-table--fields th:nth-child(4), .gw-table--fields td:nth-child(4) { width: 10rem; }
 .gw-table--fields th:nth-child(5), .gw-table--fields td:nth-child(5) { width: 9rem; }
-.gw-table--fields th:nth-child(7), .gw-table--fields td:nth-child(7), .gw-table--fields th:nth-child(8), .gw-table--fields td:nth-child(8) { width: 8rem; }
-.gw-table--fields th:nth-child(8), .gw-table--fields td:nth-child(8) { width: 9rem; }
+.gw-table--fields th:nth-child(8), .gw-table--fields td:nth-child(8), .gw-table--fields th:nth-child(9), .gw-table--fields td:nth-child(9) { width: 8rem; }
+.gw-table--fields th:nth-child(9), .gw-table--fields td:nth-child(9) { width: 9rem; }
 .gw-parametros .gw-table--fields td .cfg-delete { white-space: nowrap; width: 100%; }
 /* Botones del editor de opciones de lista (los crea option-tools.js con estilos propios): altura táctil y tokens */
 .gw-parametros .cfg-options + div > div:first-child > button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--gw-tap); padding: var(--gw-sp-1) var(--gw-sp-3) !important; font: inherit !important; font-size: var(--gw-fs-sm) !important; font-weight: var(--gw-fw-bold) !important; color: var(--gw-secondary-text); background: var(--gw-secondary-bg) !important; border: 2px solid var(--gw-border-strong) !important; border-radius: var(--gw-radius-md) !important; text-align: center; }
@@ -184,3 +184,8 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 .gw-needs-action__note { margin-bottom: var(--gw-sp-3); }
 .gw-needs-action__list { margin: var(--gw-sp-1) 0 0; padding-left: 1.2rem; display: grid; gap: var(--gw-sp-1); }
 @media (max-width: 520px) { .gw-quiz__todo-item { flex-wrap: wrap; } }
+
+/* 0172: «Resaltar» (casilla + color) */
+.gw-table--fields th:nth-child(6), .gw-table--fields td:nth-child(6) { width: 7rem; }
+.gw-pm-hl { display: flex; align-items: center; gap: var(--gw-sp-2); }
+.gw-pm-hl .gw-pm-color[hidden] { display: none; }

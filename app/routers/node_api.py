@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
-from app import event_checklist, event_lease, event_transfer, peer_changes
+from app import config_sync, event_checklist, event_lease, event_transfer, peer_changes
 from app.database import get_db
 from app.models import AuditAction, Event
 from app.models import LocalNode
@@ -154,4 +154,38 @@ def node_changes(event_id: int, request: Request, db: Session = Depends(get_db),
         raise HTTPException(status_code=409, detail="Este evento no es compartido o no está en este servidor local")
     out = peer_changes.changes_since(db, event, peer_changes.clean_cursor(dict(request.query_params)))
     out["nodes"] = event_lease.writers(event)
+    return out
+
+
+def _shared_event_for_node(db: Session, node: LocalNode, event_id: int, request: Request, lock: bool = False) -> Event:
+    from app import node_auth
+    node_auth.require_compatible(request)
+    event = _event_for_node(db, node, event_id, lock=lock)
+    if not event_lease.is_shared(event) or not event_lease.is_writer(event, node.name):
+        raise HTTPException(status_code=409, detail="Este evento no es compartido o no está en este servidor local")
+    return event
+
+
+@router.get("/node/events/{event_id}/config")
+def node_config_pull(event_id: int, request: Request, db: Session = Depends(get_db), node: LocalNode = Depends(require_node)):
+    """1-dic-2026: configuración del evento COMPARTIDO (app/config_sync.py). El servidor manda la versión que conoce de cada sección (?evento=3&campos=1…) y recibe las que tengan
+    versión mayor, más las versiones actuales. Solo configuración: nada de personas."""
+    event = _shared_event_for_node(db, node, event_id, request, lock=True)
+    known = {s: request.query_params.get(s) for s in config_sync.SECTIONS}
+    out = config_sync.cloud_pull(db, event, {k: v for k, v in known.items() if v and v.isdigit()})
+    db.commit()
+    return out
+
+
+@router.post("/node/events/{event_id}/config")
+def node_config_push(event_id: int, body: dict, request: Request, db: Session = Depends(get_db), node: LocalNode = Depends(require_node)):
+    """1-dic-2026: un servidor del grupo cambió la configuración del evento compartido: se aplica en la nube (gana el último cambio de cada sección) y los demás la bajan."""
+    event = _shared_event_for_node(db, node, event_id, request, lock=True)
+    sections = body.get("sections") if isinstance(body, dict) else None
+    if not isinstance(sections, dict):
+        raise HTTPException(status_code=400, detail="Falta la configuración")
+    out = config_sync.cloud_push(db, event, sections, body.get("files"))
+    if out["applied"]:
+        _audit(db, node, "config_sync", event, "Configuración recibida del servidor «" + node.name + "»: " + ", ".join(out["applied"]))
+    db.commit()
     return out

@@ -39,9 +39,9 @@
   .gw-rows .gw-staff__actions > .gw-hint { margin: 0; white-space: nowrap; }
 
   /* Usuarios del evento: usuario | nombre | rol | estado | acciones */
-  .gw-usr__list { grid-template-columns: minmax(6rem, 1fr) minmax(8rem, 1.6fr) max-content minmax(9rem, 22rem) minmax(20rem, 36rem); }
+  .gw-usr__list { grid-template-columns: minmax(12rem, 1.5fr) max-content minmax(9rem, 16rem) minmax(18rem, max-content); }
   .gw-usr__c-state { display: flex; flex-wrap: wrap; gap: var(--gw-sp-1); white-space: normal; }          /* las insignias (Activo, Compromiso firmado, alertas…) bajan de línea en vez de ensanchar la fila */
-  .gw-usr__c-user { grid-column: 1; } .gw-usr__c-name { grid-column: 2; } .gw-usr__c-role { grid-column: 3; } .gw-usr__c-state { grid-column: 4; } .gw-usr__c-act { grid-column: 5; }
+  .gw-usr__c-user { grid-column: 1; } .gw-usr__c-role { grid-column: 2; } .gw-usr__c-state { grid-column: 3; } .gw-usr__c-act { grid-column: 4; }
   .gw-usr__row > * { grid-row: 1; }
 
   /* Staff, vista media (901-1649 px): nombre y correo apilados en una celda, rol y estado apilados en otra; las acciones quedan en una línea */
@@ -88,3 +88,23 @@
 /* 22-nov-2026 (barrido ancho por ancho): el usuario, el nombre y el correo se ven completos; si no caben en su columna bajan de línea (la fila crece) en vez de terminar en «…» */
 .gw-usr__c-user, .gw-usr__c-name, .gw-staff__c-user, .gw-staff__c-name, .gw-staff__c-mail > .gw-staff__who { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .gw-rows__head > span { white-space: normal; }
+
+/* Usuarios del evento (1-dic-2026, «la lista es complicada de ver»): el NOMBRE manda (negrita) y el usuario va debajo en gris; filas compactas con franja alterna y separador;
+   botones pequeños en una línea, alineados a la derecha; buscador y contador sobre la lista. */
+.gw-usr__c-user { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gw-usr__name { font-size: var(--gw-fs-md); font-weight: var(--gw-fw-bold); color: var(--gw-text); overflow: hidden; text-overflow: ellipsis; }
+.gw-usr__login { font-size: var(--gw-fs-sm); color: var(--gw-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw-usr__find { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gw-sp-2) var(--gw-sp-4); }
+.gw-usr__find .gw-field { max-width: 28rem; margin: 0; }
+.gw-usr__count { color: var(--gw-text-muted); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-bold); padding-bottom: var(--gw-sp-2); }
+.gw-rows .gw-usr__actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--gw-sp-2); }
+.gw-rows .gw-usr__actions > .gw-btn { width: auto; white-space: nowrap; overflow-wrap: normal; }
+.gw-rows .gw-usr__more > .gw-btn { width: var(--gw-tap); }
+@container rows (min-width: 1160px) {
+  .gw-usr__list { row-gap: 0; border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); overflow: hidden; background: var(--gw-surface); }
+  .gw-usr__list > .gw-rows__head { padding: var(--gw-sp-3); background: var(--gw-surface-2); border-bottom: 1px solid var(--gw-border-strong); color: var(--gw-text); }
+  .gw-page .gw-rows.gw-usr__list > .gw-usr__row { border: 0; border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--gw-border); padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-page .gw-rows.gw-usr__list > .gw-usr__row:nth-of-type(even) { background: var(--gw-surface-2); }
+  .gw-page .gw-rows.gw-usr__list > .gw-usr__row:last-child { border-bottom: 0; }
+  .gw-rows .gw-usr__actions { justify-content: flex-end; }
+}
