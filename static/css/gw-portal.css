@@ -1,0 +1,62 @@
+/* Portal de inicio (templates/portal.html, 1-dic-2026): una tarjeta animada por cada opción del menú que la sesión puede usar.
+   Las escenas son lienzos 3D (static/js/portal-escenas.js, el mismo motor del sitio web); aquí va el marco: portada, rejilla y tarjeta. Solo tokens --gw-* (docs/ux/ESTANDARES_VISUALES.md).
+   El escenario es azul marino en los dos temas (--gw-nav-bg), como en el sitio y en el material de Orum. Sin movimiento (prefers-reduced-motion) cada lienzo queda en un cuadro fijo. */
+
+/* ---------- portada ---------- */
+.pt-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--gw-sp-4); margin: var(--gw-sp-4) 0 var(--gw-sp-5); padding: var(--gw-sp-6) var(--gw-sp-5) 0;
+  background: var(--gw-nav-bg); color: var(--gw-nav-text); border-radius: var(--gw-radius-lg); box-shadow: var(--gw-shadow-md); }
+.pt-hero .gw-eyebrow { color: var(--gw-nav-accent); }
+.pt-hero__title { margin: var(--gw-sp-1) 0 var(--gw-sp-2); font-size: clamp(var(--gw-fs-2xl), 5vw, 3.25rem); font-weight: var(--gw-fw-bold); line-height: var(--gw-lh-tight); color: var(--gw-nav-text); overflow-wrap: anywhere; }
+.pt-hero__sub { margin: 0; max-width: 40rem; font-size: var(--gw-fs-lg); line-height: var(--gw-lh-body); color: var(--gw-nav-text); }
+.pt-word { display: inline-block; animation: pt-word 700ms cubic-bezier(.2, .8, .2, 1) both; }
+.pt-word:nth-child(2) { animation-delay: 90ms; } .pt-word:nth-child(3) { animation-delay: 180ms; } .pt-word:nth-child(4) { animation-delay: 270ms; }
+.pt-word--gold { color: var(--gw-nav-accent); }
+
+.pt-hero__scene { height: clamp(5.5rem, 12vw, 9rem); margin: 0 calc(var(--gw-sp-5) * -1); border-top: 1px solid var(--gw-nav-hover); }
+.pt-canvas { display: block; width: 100%; height: 100%; }
+
+/* ---------- rejilla de tarjetas ---------- */
+.pt-grid { list-style: none; margin: 0; padding: 0 0 var(--gw-sp-7); display: grid; gap: var(--gw-sp-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); }
+.pt-grid--few { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 26rem)); }
+.pt-item { display: flex; min-width: 0; animation: pt-in 520ms cubic-bezier(.2, .8, .2, 1) both; }
+.pt-item--0 { animation-delay: 0ms; }
+.pt-item--1 { animation-delay: 70ms; }
+.pt-item--2 { animation-delay: 140ms; }
+.pt-item--3 { animation-delay: 210ms; }
+.pt-item--4 { animation-delay: 280ms; }
+.pt-item--5 { animation-delay: 350ms; }
+.pt-item--6 { animation-delay: 420ms; }
+.pt-item--7 { animation-delay: 490ms; }
+.pt-item--8 { animation-delay: 560ms; }
+.pt-item--9 { animation-delay: 630ms; }
+.pt-item--10 { animation-delay: 700ms; }
+.pt-item--11 { animation-delay: 770ms; }
+.pt-card { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; text-decoration: none; color: var(--gw-text); background: var(--gw-surface);
+  border: 2px solid var(--gw-border); border-radius: var(--gw-radius-lg); box-shadow: var(--gw-shadow-sm);
+  transition: transform var(--gw-dur) ease, box-shadow var(--gw-dur) ease, border-color var(--gw-dur) ease; }
+.pt-card:hover, .pt-card:focus-visible { transform: translateY(-4px); border-color: var(--gw-gold-1); box-shadow: var(--gw-shadow-lg); color: var(--gw-text); }
+.pt-card:focus-visible { outline: none; box-shadow: var(--gw-ring), var(--gw-shadow-lg); }
+.pt-card:active { transform: translateY(-1px) scale(.99); }
+.pt-card__scene { display: block; overflow: hidden; aspect-ratio: 16 / 9; background: var(--gw-nav-bg); border-bottom: 3px solid var(--gw-nav-accent); }
+.pt-card__body { display: flex; flex-direction: column; flex: 1; gap: var(--gw-sp-2); padding: var(--gw-sp-4) var(--gw-sp-4) var(--gw-sp-4); }
+.pt-card__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2); font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-bold); line-height: var(--gw-lh-tight); overflow-wrap: anywhere; }
+.pt-card__text { flex: 1; font-size: var(--gw-fs-md); line-height: var(--gw-lh-body); color: var(--gw-text-muted); }
+.pt-card__go { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--gw-sp-1); min-height: var(--gw-tap); padding: 0 var(--gw-sp-4); border-radius: var(--gw-radius-pill);
+  border: 2px solid var(--gw-border-strong); font-weight: var(--gw-fw-bold); color: var(--gw-secondary-text); background: var(--gw-secondary-bg); transition: background var(--gw-dur) ease, border-color var(--gw-dur) ease, color var(--gw-dur) ease; }
+.pt-card__go .gw-icon { transform: rotate(var(--pt-chev, 0deg)); transition: translate var(--gw-dur) ease; }
+.pt-card:hover .pt-card__go, .pt-card:focus-visible .pt-card__go { background: var(--gw-gold-grad); border-color: var(--gw-gold-1); color: var(--gw-on-gold); }
+.pt-card:hover .pt-card__go .gw-icon, .pt-card:focus-visible .pt-card__go .gw-icon { translate: 3px 0; }
+
+@keyframes pt-word { from { opacity: 0; transform: translateY(.6em) rotate(3deg); } }
+@keyframes pt-in { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+
+@media (max-width: 600px) {
+  .pt-hero { padding: var(--gw-sp-5) var(--gw-sp-4) 0; }
+  .pt-hero__scene { margin: 0 calc(var(--gw-sp-4) * -1); }
+  .pt-grid { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-shell *, .pt-shell *::before, .pt-shell *::after { animation: none !important; transition: none !important; }
+  .pt-card:hover, .pt-card:focus-visible { transform: none; }
+}
+@media (forced-colors: active) { .pt-card { border-color: CanvasText; } }

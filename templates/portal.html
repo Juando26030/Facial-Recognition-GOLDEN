@@ -1,0 +1,69 @@
+{# Portal de inicio (1-dic-2026): una tarjeta animada por cada opción del menú lateral que ESTA sesión puede usar (app/portal.py decide cuáles).
+   Las escenas son las mismas 3D del sitio web (static/js/portal-escenas.js: canvas con perspectiva y personitas): sin imágenes, sin librerías y sin JavaScript en línea;
+   con «reducir movimiento» se dibuja un cuadro fijo. El marco de la tarjeta usa solo tokens --gw-* (static/css/gw-portal.css). #}
+{% macro ic(name, cls='') %}<svg class="gw-icon {{ cls }}" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-{{ name }}"/></svg>{% endmacro %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inicio | Orum</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    {% include "_gw_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-portal.css') }}">
+    <script src="{{ url_for('static', path='js/toast.js') }}"></script>
+    <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/portal.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/portal-escenas.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body class="gw-page gw-shell has-sidebar">
+{% include "_sidebar.html" %}
+<header class="golden-header">
+  <div class="golden-header-container">
+    <a href="/" class="golden-logo">
+      <img src="{{ url_for('static', path='img/logo-golden.png') }}" alt="Logo de Golden Eventos y Logística" {{ golden_logo_attrs() }}>
+    </a>
+    <nav class="golden-nav" aria-label="Sesión">
+      {% include "_gw_theme_toggle.html" %}
+      <span class="gw-shell__who" title="{{ staff_name }} ({{ staff_role }})">{{ staff_name }} ({{ staff_role }})</span>
+      <form action="/logout" method="post">
+        <button type="submit" class="gw-btn gw-btn--secondary gw-btn--sm">Salir</button>
+      </form>
+    </nav>
+  </div>
+</header>
+<div class="golden-content-spacer"></div>
+
+<main class="golden-main">
+  <div class="gw-container gw-stack-lg pt-shell">
+    <section class="pt-hero" aria-labelledby="ptTitle">
+      <div class="pt-hero__text">
+        <p class="gw-eyebrow"><span data-pt-greeting>Hola</span>{% if first_name %}, {{ first_name }}{% endif %}</p>
+        <h1 class="pt-hero__title" id="ptTitle"><span class="pt-word">¿Qué</span> <span class="pt-word">quieres</span> <span class="pt-word">hacer</span> <span class="pt-word pt-word--gold">hoy?</span></h1>
+        <p class="pt-hero__sub">Toca una tarjeta para entrar. Aquí solo aparece lo que tu usuario puede usar.</p>
+      </div>
+      <div class="pt-hero__scene" aria-hidden="true"><canvas class="pt-canvas" data-escena="desfile"></canvas></div>
+    </section>
+
+    <ul class="pt-grid{% if items|length <= 3 %} pt-grid--few{% endif %}" aria-label="Lo que puedes hacer">
+      {% for it in items %}
+      <li class="pt-item pt-item--{{ loop.index0 if loop.index0 < 12 else 11 }}">
+        <a class="pt-card" href="{{ it.href }}" data-pt-card>
+          <span class="pt-card__scene" aria-hidden="true"><canvas class="pt-canvas" data-escena="{{ it.key }}"></canvas></span>
+          <span class="pt-card__body">
+            <span class="pt-card__title">{{ it.title }}{% if it.most_used and items|length > 2 %} <span class="gw-badge gw-badge--info">Lo más usado</span>{% endif %}</span>
+            <span class="pt-card__text">{{ it.text }}</span>
+            <span class="pt-card__go">Entrar {{ ic('chevron', 'gw-icon--sm') }}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</main>
+</body>
+</html>
