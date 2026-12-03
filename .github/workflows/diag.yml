@@ -60,7 +60,7 @@ jobs:
           PY
       - name: Pruebas que se están limpiando
         run: |
-          F=$(for f in inventario_por_base inventario_por_base_puro registro_engranaje solo_agregar carga_flexible carga_por_pasos event_transfer inventario_elegir_una inventario_unificado event_inventory subcategorias base_archivada_guard csp_trinquete design_system cadena_migraciones parametros_visual parametros_agrupados roster_visual registro_visual stats_links privacy purge_data reporte_limpio reporte_portada_graficos_db nodos_subida servidor_local_descarga evento_compartido decisiones_d7 codigo_campo persona_prueba alertas_borrado historial_personas roster_columns; do echo tests/test_$f.py; done)
+          F=$(for f in cierre_plan_dic setup_quiz asamblea_fase6 polla_fase7 bingo_fase5 contable_fase3 gastos_gerencia_fase4 parametros_visual parametros_agrupados csp_trinquete design_system visual_global publico_congelado seguridad_2026-11-22 coordinador_temporal portal_inicio base_archivada_guard costos_fase8 notificaciones_fase1 puestos_sesiones; do echo tests/test_$f.py; done)
           PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rf --tb=short $F
       - name: Dependencias de las pruebas de JS
         if: always()          # aunque las pruebas de Python hayan fallado
