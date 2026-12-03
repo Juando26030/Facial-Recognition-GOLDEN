@@ -2,7 +2,7 @@
 /* 3-dic-2026 (docs/30): la campana va ARRIBA A LA DERECHA. Dentro del encabezado (.gw-bell--inline) es un botón más de la barra; sin encabezado flota arriba a la derecha. El panel
    es fijo bajo la barra para que ningún contenedor lo recorte. */
 .gw-bell { position: fixed; right: var(--gw-sp-4); top: var(--gw-sp-3); z-index: 80; }
-.gw-bell--inline { position: relative; right: auto; top: auto; flex: 0 0 auto; }
+.gw-bell--inline { position: relative; right: auto; top: auto; flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; }
 .gw-bell__btn { position: relative; min-height: var(--gw-tap); min-width: var(--gw-tap); padding: 0; border-radius: var(--gw-radius-pill); box-shadow: var(--gw-shadow-sm); }
 .gw-bell__n { position: absolute; top: -0.35rem; right: -0.35rem; min-width: 1.4rem; padding: 0 var(--gw-sp-1); border-radius: var(--gw-radius-pill); background: var(--gw-danger); color: var(--gw-on-danger); font-size: 0.75rem; line-height: 1.4rem; text-align: center; }
 .gw-bell__panel { position: fixed; right: var(--gw-sp-4); top: 4.25rem; z-index: 90; width: min(26rem, calc(100vw - 2 * var(--gw-sp-4))); max-height: min(70vh, 40rem); overflow: auto; padding: var(--gw-sp-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); color: var(--gw-text); box-shadow: var(--gw-shadow-lg); text-align: left; white-space: normal; }

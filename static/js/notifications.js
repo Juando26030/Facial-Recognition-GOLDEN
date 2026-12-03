@@ -21,7 +21,7 @@
     '<div id="gwBellList" aria-live="polite"></div>' +
     '<div id="gwBellPrefsBox" hidden></div></div>';
   const nav = document.querySelector('.golden-header .golden-nav') || document.querySelector('.golden-header .golden-header-container');
-  if (nav) { wrap.classList.add('gw-bell--inline'); nav.insertBefore(wrap, nav.firstChild); } else document.body.appendChild(wrap);
+  if (nav) { wrap.classList.add('gw-bell--inline'); const out = nav.querySelector('a[href*="logout"], form[action*="logout"], [data-gw-logout]'); const anchor = out ? (out.closest('form') || out) : null; if (anchor && anchor.parentNode === nav) nav.insertBefore(wrap, anchor); else nav.appendChild(wrap); } else document.body.appendChild(wrap);
   if (!document.querySelector('link[rel="manifest"]')) { const m = document.createElement('link'); m.rel = 'manifest'; m.href = '/manifest.webmanifest'; document.head.appendChild(m); }          // «Agregar a inicio» (requisito de Apple para los avisos en iPhone)
   const $ = (id) => wrap.querySelector('#' + id);
   const btn = $('gwBellBtn'), panel = $('gwBellPanel'), badge = $('gwBellN'), list = $('gwBellList'), pushBox = $('gwBellPush'), prefsBox = $('gwBellPrefsBox'), title = $('gwBellTitle');
