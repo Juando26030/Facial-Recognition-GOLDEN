@@ -8,6 +8,11 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 2 del bloque de diciembre: digitador fijo (migración `0175_shared_account`; **Rama**: pruebas con base solo en GitHub)
+- **Usuarios del evento › nuevo tipo «Digitador fijo»** (`staff_users.shared_account`): cuenta de digitador COMPARTIDA para cuando no hubo tiempo de crearle usuario a alguien. Entra en varios equipos y está en varios eventos a la vez, sin esperar la autorización del coordinador y sin fecha de vencimiento. El usuario lo elige quien la crea (no puede ser solo números); la contraseña se genera y se muestra una vez («Restablecer contraseña» genera otra).
+- Al entrar pide **«¿Quién va a usar esta cuenta?»** (`/quien-usa`): el nombre queda en la sesión de ese equipo (encabezado) y en la auditoría (`shared_login`: quién, cuándo, tipo de equipo).
+- No se borra con «Eliminar los usuarios temporales» (solo se quita del evento) y no entra al llamado de asistencia (no contará para pagos).
+
 ## 2026-12-03 — Fase 1 del bloque de diciembre: contable e inventario del evento + notificaciones de todo (migración `0174_notif_push`; **Rama**: pruebas con base solo en GitHub)
 Guía del bloque: `docs/30_PLAN_MODULOS_DIC_2026.md`.
 - **Contable y responsable de inventario asignables al evento** (opcionales, como el comercial): `events.accounting_staff_id` / `events.inventory_staff_id`, en «Nuevo evento» y en «Editar evento»; quedan en el historial del evento (`app/event_roles.py`).

@@ -22,7 +22,7 @@
     if (LOCAL) { const g = document.getElementById('grpExistente'); if (g) g.open = true; }          // en el servidor local lo único que se hace aquí es asignar: ese grupo ya abierto          // 1-dic-2026: en el servidor local no se cambian contraseñas, correos ni se borran cuentas (todo eso es de la nube)
     function cardHtml(u) {
         const PL = window.UsuariosCompromiso;
-        const rol = u.event_only ? 'Coordinador (temporal)' : (u.client_temp ? 'Cliente (temporal)' : (ROLES[u.role] || u.role));
+        const rol = u.event_only ? 'Coordinador (temporal)' : (u.client_temp ? 'Cliente (temporal)' : (u.shared ? 'Digitador fijo (cuenta compartida)' : (ROLES[u.role] || u.role)));
         const nombre = u.full_name || 'Sin nombre';
         const st = loginState[u.id] || {};
         const estado = (u.is_active ? '<span class="gw-badge gw-badge--ok">Activo</span>' : '<span class="gw-badge gw-badge--warn">Inactivo</span>')
@@ -33,15 +33,15 @@
         const PLG = PL && u.role === 'digitador';      // compromiso digital (usuarios-compromiso.js): sin firmar no se ofrece «Permitir»; el servidor también lo rechaza
         const allowBtn = PLG && PL.blocked(u.id) ? ''
             : `<button type="button" class="gw-btn gw-btn--sm gw-btn--primary" data-act="allow" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Permitir</span></button>`;
-        const loginBtns = !canManage || u.role !== 'digitador' || u.client_temp ? '' : (st.login_pending
+        const loginBtns = !canManage || u.role !== 'digitador' || u.client_temp || u.shared ? '' : (st.login_pending
             ? allowBtn
               + `<button type="button" class="gw-btn gw-btn--sm gw-btn--danger-outline" data-act="deny" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>No permitir</span></button>`
             : '') + (st.locked
             ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="unlock" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Desbloquear</span></button>`
             : '');
         const reset = !LOCAL && u.role === 'digitador'
-            ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="reset" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-client="${u.client_temp ? '1' : '0'}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Restablecer contraseña</span></button>` : '';
-        const resend = !LOCAL && canManage && u.role === 'digitador' && !u.client_temp
+            ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="reset" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-client="${u.client_temp || u.shared ? '1' : '0'}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Restablecer contraseña</span></button>` : '';
+        const resend = !LOCAL && canManage && u.role === 'digitador' && !u.client_temp && !u.shared
             ? (u.has_email
                 ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="resend" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Reenviar correo</span></button>`
                 : `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="setmail" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Agregar correo</span></button>`) : '';
@@ -257,7 +257,9 @@
     const HINT_DIG = 'La contraseña de la cuenta es la misma cédula: no hay que escribirla.';
     const HINT_COO = 'Tiene los permisos de un coordinador, pero SOLO sobre este evento: no ve otros eventos, clientes, CRM ni configuraciones, y su acceso termina cuando el evento finaliza. Se crea igual que un coordinador normal: tú le pones usuario, contraseña inicial y teléfono (el correo es opcional); la persona cambia la contraseña al primer ingreso.';
     const HINT_CLI = 'Para el cliente que también interviene en la base: tiene los mismos permisos del digitador, pero entra con un usuario y una contraseña propios que se generan solos, sin que el coordinador tenga que autorizar cada ingreso. Escribe solo su nombre.';
+    const HINT_FIX = 'Cuenta compartida para cuando no alcanzaste a crearle usuario a alguien: sirve en varios equipos y en varios eventos al mismo tiempo, entra sin esperar tu autorización y le pide a cada persona su nombre. Tú eliges el usuario (por ejemplo «apoyo1»); la contraseña se genera sola y se muestra una vez. Si ese usuario ya existe como cuenta fija, solo se asigna a este evento. No cuenta para el pago de digitadores.';
     function syncRole() {
+        const isFixed = !!roleSel && roleSel.value === 'digitador_fijo';
         const isClient = !!roleSel && roleSel.value === 'cliente_temp';
         const isCoord = !!roleSel && roleSel.value === 'coordinador_temp';
         if (userField) userField.hidden = isClient;
@@ -267,14 +269,14 @@
         if (pwInput) { pwInput.required = isCoord; if (!isCoord) pwInput.value = ''; }
         if (phInput) phInput.required = isCoord;
         if (phLabel) phLabel.textContent = isCoord ? 'Teléfono (obligatorio)' : 'Teléfono (opcional, para notificaciones por WhatsApp)';
-        if (userInput) userInput.placeholder = isCoord ? 'Ej. maria.perez' : '';
-        if (roleHint) roleHint.textContent = isCoord ? HINT_COO : (isClient ? HINT_CLI : HINT_DIG);
+        if (userInput) userInput.placeholder = isCoord ? 'Ej. maria.perez' : (isFixed ? 'Ej. apoyo1' : '');
+        if (roleHint) roleHint.textContent = isCoord ? HINT_COO : (isClient ? HINT_CLI : (isFixed ? HINT_FIX : HINT_DIG));
     }
     function showCredentials(user, pass, coord) {
         if (!credBox) return;
         const title = document.getElementById('clientCredTitle'), lost = document.getElementById('clientCredLost');
-        if (title) title.textContent = coord ? 'Datos de ingreso del coordinador temporal' : 'Datos de ingreso del cliente';
-        if (lost) lost.textContent = coord ? 'Si se pierden, elimina esta cuenta y crea otra.' : 'Si se pierden, usa «Restablecer contraseña» para generar una nueva.';
+        if (title) title.textContent = coord === 'fixed' ? 'Datos de ingreso de la cuenta fija' : (coord ? 'Datos de ingreso del coordinador temporal' : 'Datos de ingreso del cliente');
+        if (lost) lost.textContent = coord === true ? 'Si se pierden, elimina esta cuenta y crea otra.' : 'Si se pierden, usa «Restablecer contraseña» para generar una nueva.';
         document.getElementById('clientCredUser').textContent = user;
         document.getElementById('clientCredPass').textContent = pass;
         credBox.hidden = false;
@@ -308,16 +310,19 @@
         const isCoord = payload.role === 'coordinador_temp';
         if (isClient) { payload.role = 'digitador'; payload.client = true; delete payload.username; delete payload.password; }
         if (!isCoord && !isClient) delete payload.password;          // el servidor genera el usuario y la contraseña
+        const isFixed = payload.role === 'digitador_fijo';
+        if (isFixed) { payload.role = 'digitador'; payload.fixed = true; }          // 0175: cuenta fija (compartida); el servidor genera la contraseña
         if (isCoord) { payload.role = 'digitador'; payload.temp_coordinator = true; }          // coordinador temporal (16-nov-2026): se crea como un coordinador normal (usuario, contraseña y teléfono los pone quien lo crea)
         return busy(btn, async () => {
             const res = await fetch(`/api/events/${eventId}/staff-users`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
             });
-            if (res.ok && (isClient || isCoord)) {
+            if (res.ok && (isClient || isCoord || isFixed)) {
                 const d = await res.json().catch(() => ({}));
                 form.reset(); syncRole(); loadTempUsers();
-                if (d.credentials) showCredentials(d.credentials.username, d.credentials.password, false);
-                showToast(isCoord ? 'Coordinador temporal creado y asignado al evento' : 'Cliente creado y asignado al evento', 'success');
+                if (d.credentials) showCredentials(d.credentials.username, d.credentials.password, isFixed ? 'fixed' : false);
+                showToast(isFixed ? (d.existing ? (d.already ? 'Esa cuenta fija ya estaba en este evento' : 'La cuenta fija ya existía: quedó asignada también a este evento') : 'Cuenta fija creada y asignada al evento')
+                    : (isCoord ? 'Coordinador temporal creado y asignado al evento' : 'Cliente creado y asignado al evento'), 'success');
             }
             else if (res.ok) {
                 const d = await res.json().catch(() => ({}));

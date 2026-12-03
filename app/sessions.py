@@ -58,7 +58,7 @@ def set_single_session(db: Session, on: bool) -> None:
 
 
 def policy(staff: StaffUser) -> str:
-    if staff.role not in SINGLE_ROLES:
+    if staff.role not in SINGLE_ROLES or getattr(staff, "shared_account", False):          # 0175: el digitador fijo es una cuenta compartida: varios equipos a la vez
         return "multi"
     return "station" if staff.print_station else "single"
 

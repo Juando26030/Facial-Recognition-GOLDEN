@@ -38,7 +38,7 @@ def _team(db: Session, event_id: int) -> list:
     """Las cuentas que trabajan el evento: digitadores y coordinadores temporales (no los clientes), activas y no archivadas."""
     return (db.query(StaffUser).join(EventStaffAuthorization, EventStaffAuthorization.staff_user_id == StaffUser.id)
             .filter(EventStaffAuthorization.event_id == event_id, StaffUser.archived_at.is_(None),
-                    or_(StaffUser.role == "digitador", StaffUser.event_only.is_(True)), StaffUser.client_temp.isnot(True))
+                    or_(StaffUser.role == "digitador", StaffUser.event_only.is_(True)), StaffUser.client_temp.isnot(True), StaffUser.shared_account.isnot(True))          # 0175: la cuenta fija la usan varias personas: no se le llama asistencia ni cuenta para pagos
             .order_by(StaffUser.full_name, StaffUser.username).all())
 
 

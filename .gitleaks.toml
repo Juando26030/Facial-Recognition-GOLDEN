@@ -11,4 +11,10 @@ regexes = [
   # (validación de contraseñas del personal). No son claves de ningún sistema. Cadenas exactas, no un patrón amplio.
   '''Clave-segura-123''',
   '''juan\.perez2026''',
+  # FALSOS POSITIVOS (3-dic-2026): valores del EJEMPLO PÚBLICO del estándar RFC 8291 (Apéndice A, Web Push), usados para comprobar el cifrado en tests/test_notificaciones_fase1.py.
+  # Están publicados en el propio RFC; no son llaves de ningún sistema. Cadenas exactas.
+  '''yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw''',
+  '''BTBZMqHH6r4Tts7J_aSIgg''',
+  '''BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4''',
+  '''DGv6ra1nlYgDCS1FRnbzlw''',
 ]

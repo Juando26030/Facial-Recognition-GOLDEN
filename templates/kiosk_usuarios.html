@@ -132,6 +132,7 @@
                 {% if staff_role != "comercial" %}
                 <option value="digitador">Digitador (temporal)</option>
                 <option value="cliente_temp">Cliente (temporal, con usuario y contraseña propios)</option>
+                <option value="digitador_fijo">Digitador fijo (cuenta compartida: varios equipos y eventos)</option>
                 {% endif %}
                 {% if can_temp_coordinator %}<option value="coordinador_temp">Coordinador (temporal, solo este evento)</option>{% endif %}
               </select>

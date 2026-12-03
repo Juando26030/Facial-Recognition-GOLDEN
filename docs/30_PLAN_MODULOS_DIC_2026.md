@@ -131,7 +131,7 @@ Los módulos del kiosco (bingo, asamblea) siguen el estilo de sus vecinos del ki
 | Fase | Estado | Commit |
 |---|---|---|
 | 1 Asignación + notificaciones | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
-| 2 Digitador fijo | pendiente | |
+| 2 Digitador fijo | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
 | 3 Contable | pendiente | |
 | 4 Gastos y tablero | pendiente | |
 | 5 Voz + Bingo | pendiente | |

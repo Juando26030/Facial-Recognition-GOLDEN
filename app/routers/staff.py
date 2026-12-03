@@ -411,9 +411,11 @@ def reset_staff_password(
         raise HTTPException(status_code=403, detail=f"No puedes restablecer la contraseña de una cuenta '{target.role}'")
     _assert_can_manage(db, staff, target)          # P1: el coordinador solo con digitadores de eventos a los que tiene acceso
     generated = None
-    if data.get("generate") and getattr(target, "client_temp", False):
+    if data.get("generate") and (getattr(target, "client_temp", False) or getattr(target, "shared_account", False)):
         generated = temp_client.new_password(target.username)          # cliente temporal (12-nov-2026): contraseña aleatoria nueva, se muestra UNA vez a quien la restablece; no vence
         new_password, must_change = generated, False
+    elif data.get("use_username") and target.role == "digitador" and getattr(target, "shared_account", False):
+        raise HTTPException(status_code=400, detail="La cuenta fija no usa la cédula: genera una contraseña nueva")
     elif data.get("use_username") and target.role == "digitador" and getattr(target, "client_temp", False):
         raise HTTPException(status_code=400, detail="El cliente temporal no usa la cédula: genera una contraseña nueva")
     elif data.get("use_username") and target.role == "digitador":

@@ -140,6 +140,7 @@ app = FastAPI(
 )
 
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
+_ALLOWED_WHEN_NEED_PERSON = ("/quien-usa", "/logout", "/static/", "/login", "/health", "/gw-push-sw.js", "/manifest.webmanifest")
 _ALLOWED_WHEN_MUST_CHANGE = ("/cambiar-contrasena", "/logout", "/static/", "/login", "/api/password-policy")
 
 
@@ -167,6 +168,10 @@ async def csrf_and_password_gate(request, call_next):
         if request.method == "GET" and "text/html" in request.headers.get("accept", "text/html"):
             return RedirectResponse("/cambiar-contrasena", status_code=302)
         return JSONResponse({"detail": "Debes cambiar tu contraseña antes de continuar"}, status_code=403)
+    if request.scope.get("session") and request.session.get("need_person") and not request.url.path.startswith(_ALLOWED_WHEN_NEED_PERSON):          # 0175: cuenta fija sin el nombre de quien la usa
+        if request.method == "GET" and "text/html" in request.headers.get("accept", "text/html"):
+            return RedirectResponse("/quien-usa", status_code=302)
+        return JSONResponse({"detail": "Escribe tu nombre para usar esta cuenta"}, status_code=403)
     return await call_next(request)
 
 

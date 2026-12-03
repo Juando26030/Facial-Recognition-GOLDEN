@@ -71,6 +71,9 @@ def complete_login(request: Request, db: Session, staff: StaffUser, prev_sid=Non
     request.session["staff_name"] = staff.full_name or staff.username
     request.session["staff_username"] = staff.username
     request.session["tours_off"] = bool(staff.tours_auto_off)   # preferencia de la CUENTA: vale igual en cualquier dispositivo
+    if getattr(staff, "shared_account", False):
+        request.session["need_person"] = True          # 0175: cuenta fija (compartida): antes de usarla, la persona escribe su nombre (main.py la lleva a /quien-usa)
+        request.session["staff_shared"] = True
     idle.start(request.session, db, staff)           # inactividad: marca la última actividad (y exime a los puestos de impresión)
     if staff.must_change_password and staff.role != "digitador" and not localmode.is_local_server():       # en un servidor local la contraseña no se cambia (solo en la nube): no se obliga       # el digitador temporal nunca cambia contraseña (Fase 4)
         request.session["must_change_password"] = True
@@ -255,6 +258,39 @@ def reset_submit(
     db.commit()
     security.clear_events(db, "login_fail", staff.username)
     return _page(request, "done", message="Listo, tu contraseña quedó cambiada. Ya puedes ingresar.")
+
+
+@router.get("/quien-usa")
+def who_form(request: Request):
+    """Cuenta fija (digitador compartido, 0175): quien entra escribe su nombre; queda en la sesión de ESE equipo y en la auditoría (quién usó la cuenta, cuándo y desde qué tipo de equipo)."""
+    if not request.session.get("staff_user_id"):
+        return RedirectResponse("/login", status_code=302)
+    if not request.session.get("staff_shared"):
+        return RedirectResponse("/", status_code=302)
+    return _page(request, "who")
+
+
+@router.post("/quien-usa")
+def who_submit(request: Request, person: str = Form(""), db: Session = Depends(get_db)):
+    staff_id = request.session.get("staff_user_id")
+    if not staff_id:
+        return RedirectResponse("/login", status_code=302)
+    if not request.session.get("staff_shared"):
+        return RedirectResponse("/", status_code=302)
+    name = " ".join((person or "").split())[:80]
+    if len(name) < 3 or any(c in name for c in "<>\"{}"):
+        return _page(request, "who", error="Escribe tu nombre y apellido", status_code=400)
+    staff = db.query(StaffUser).filter(StaffUser.id == staff_id, StaffUser.is_active == True).first()  # noqa: E712
+    if staff is None:
+        return RedirectResponse("/login", status_code=302)
+    from app import audit_actions
+    device, browser = sessions.client_info(request)
+    audit_actions.record(db, staff, "shared_login", "staff_user", staff.id, staff.username, f"la usa: {name} · {device}, {browser}")
+    db.commit()
+    request.session.pop("need_person", None)
+    request.session["shared_person"] = name
+    request.session["staff_name"] = f"{name} · cuenta fija {staff.username}"
+    return RedirectResponse("/", status_code=303)
 
 
 @router.get("/cambiar-contrasena")

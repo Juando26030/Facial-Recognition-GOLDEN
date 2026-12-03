@@ -49,6 +49,7 @@ def list_cities(country: str, staff: StaffUser = Depends(require_role("coordinad
 class EventStaffIn(BaseModel):
     username: Optional[str] = None  # cédula, para digitador; vacío si `client` (el servidor genera el usuario)
     temp_coordinator: bool = False  # 16-nov-2026: coordinador temporal (app/event_only.py): permisos de coordinador SOLO sobre este evento; usuario `ct-…` y contraseña aleatoria, sin correo. Lo crea una comercial, un admin o el super admin
+    fixed: bool = False  # 0175 (docs/30 fase 2): «digitador fijo» = cuenta compartida (varios equipos y eventos a la vez); el usuario lo elige quien la crea y la contraseña se genera y se muestra UNA vez
     client: bool = False  # 12-nov-2026: cliente temporal (app/temp_client.py): mismos permisos que el digitador, usuario y contraseña aleatorios, sin autorización del coordinador
     password: Optional[str] = None      # 6-nov-2026: el digitador temporal entra con su cédula como usuario Y contraseña; solo se manda una si alguien quiere otra distinta (esa sí pasa la política estricta)
     full_name: Optional[str] = None
@@ -65,7 +66,7 @@ class AssignExistingIn(BaseModel):
 
 
 def _serialize_staff(s: StaffUser) -> dict:
-    return {"id": s.id, "username": s.username, "full_name": s.full_name, "role": s.role, "is_active": s.is_active, "has_email": bool((s.email or "").strip()), "client_temp": bool(getattr(s, "client_temp", False)), "event_only": bool(getattr(s, "event_only", False))}
+    return {"id": s.id, "username": s.username, "full_name": s.full_name, "role": s.role, "is_active": s.is_active, "has_email": bool((s.email or "").strip()), "client_temp": bool(getattr(s, "client_temp", False)), "shared": bool(getattr(s, "shared_account", False)), "event_only": bool(getattr(s, "event_only", False))}
 
 
 # Código del evento (orden del 21-oct-2026). Va en direcciones públicas: /aceptar/<código>, el QR del cartel y los enlaces personales ya enviados por correo.
@@ -883,6 +884,26 @@ def create_event_staff(
     if not data.username:
         raise HTTPException(status_code=400, detail="Escribe el usuario (la cédula)")
     existing = db.query(StaffUser).filter(StaffUser.username == data.username).first()
+    if data.fixed:          # 0175: digitador fijo. Si la cuenta fija ya existe solo se asigna a este evento (sirve en varios a la vez); si no, se crea con contraseña aleatoria que se muestra UNA vez
+        if existing is not None:
+            if not existing.shared_account or existing.archived_at is not None:
+                raise HTTPException(status_code=400, detail="Ya existe una cuenta con ese usuario y no es una cuenta fija: elige otro usuario")
+            existing.is_active = True
+            already = db.query(EventStaffAuthorization).filter_by(event_id=event_id, staff_user_id=existing.id).first() is not None
+            if not already:
+                db.add(EventStaffAuthorization(event_id=event_id, staff_user_id=existing.id, authorized_by_id=staff.id, login_approved_at=utcnow()))
+            db.commit()
+            return {**_serialize_staff(existing), "existing": True, "already": already, "credentials_mail": "disabled"}
+        if data.username.isdigit():
+            raise HTTPException(status_code=400, detail="El usuario de una cuenta fija no puede ser solo números (parecería una cédula). Ejemplo: apoyo1")
+        password = temp_client.new_password(data.username)
+        new_user = StaffUser(username=data.username, password_hash=hash_password(password), full_name=(data.full_name or "").strip() or f"Cuenta fija {data.username}", role="digitador",
+                             shared_account=True, tenant_id=event.tenant_id, created_by_id=staff.id, must_change_password=False)
+        db.add(new_user)
+        db.flush()
+        db.add(EventStaffAuthorization(event_id=event_id, staff_user_id=new_user.id, authorized_by_id=staff.id, login_approved_at=utcnow()))
+        db.commit()
+        return {**_serialize_staff(new_user), "credentials": {"username": data.username, "password": password}, "credentials_mail": "disabled"}
     if existing is not None:
         # 27-nov-2026 (Juan David): un digitador es UNA cuenta por cédula y puede estar en cualquier evento de cualquier cliente. Si ya existe, se asigna a este evento (no se duplica, no se le cambia
         # el cliente ni la contraseña). Una cédula que es otra cosa (admin, coordinador…) o un digitador archivado sigue sin poder asignarse aquí.
@@ -1145,10 +1166,10 @@ def _delete_event_accounts(db: Session, actor: StaffUser, event: Event, ids: lis
         db.query(PrintDevice).filter_by(event_id=event.id, staff_user_id=sid).delete()
         db.query(PrintRoute).filter_by(event_id=event.id, staff_user_id=sid).delete()
         db.query(PrintRoute).filter_by(event_id=event.id, printer_staff_id=sid).update({"printer_staff_id": None})
-        if elsewhere:
+        target = db.get(StaffUser, sid)
+        if elsewhere or (target is not None and target.shared_account):          # 0175: una cuenta fija nunca se borra con los temporales del evento: solo se quita de este
             only_unassigned += 1
             continue
-        target = db.get(StaffUser, sid)
         if target is None:
             continue
         db.query(EventStaffAuthorization).filter(EventStaffAuthorization.authorized_by_id == sid).update({"authorized_by_id": None})
