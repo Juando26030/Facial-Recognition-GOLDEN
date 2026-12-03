@@ -41,7 +41,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import assembly_core as core
-from app import audit_actions, event_archive, jobs, pay_core, publicurl, testperson
+from app import audit_actions, display_rest, event_archive, jobs, pay_core, publicurl, testperson
 from app.auth import get_event_for_staff, require_role
 from app.crm.pdfdoc import MARGIN, PAGE_W, Doc, text_width
 from app.database import get_db
@@ -741,6 +741,8 @@ def acta(event_id: int, request: Request, db: Session = Depends(get_db), staff: 
 
 
 # ------------------------------------------------------------------ pantallas públicas (copia en memoria del proceso)
+_IDLE = display_rest.IdleClock(time.monotonic)          # por evento: hace cuánto no hay una votación abierta (para el reposo de las pantallas)
+_FRESH: dict = {}         # event_id -> último «consulta ya» atendido (tope: uno cada 5 s por evento)
 _SNAP: dict = {}          # event_id -> (vence, datos compartidos)
 _TOKENS: dict = {}        # (tipo, token) -> (vence, datos)
 _MINE: dict = {}          # token de votante -> (vence, {pregunta: ya votó})
@@ -751,8 +753,11 @@ def _forget(event_id: int) -> None:
     _SNAP.pop(event_id, None)
 
 
-def _snapshot(db: Session, event_id: int) -> Optional[dict]:
+def _snapshot(db: Session, event_id: int, fresh: bool = False) -> Optional[dict]:
     now = time.monotonic()
+    if fresh and now - _FRESH.get(event_id, 0.0) > 5.0:          # alguien tocó una pantalla en reposo: se lee la base ya (como mucho una vez cada 5 s por evento)
+        _FRESH[event_id] = now
+        _SNAP.pop(event_id, None)
     hit = _SNAP.get(event_id)
     if hit and hit[0] > now:
         return hit[1]
@@ -769,8 +774,9 @@ def _snapshot(db: Session, event_id: int) -> Optional[dict]:
     shown = [question_json(q, votes[q.id], quorum, public=True) for q in questions]
     live = any(q["status"] == "open" for q in shown)
     data = {"event_name": event.name, "quorum": {k: quorum[k] for k in ("weight_percent", "people_percent", "present_people", "total_people", "reached", "required", "basis")},
-            "questions": shown, "geo": settings["geo"]["enabled"], "poll": 2 if live else 12, "holders": {v.id: where[v.id] for v in voters}}
-    _SNAP[event_id] = (now + (SNAP_LIVE if live else SNAP_IDLE), data)
+            "questions": shown, "geo": settings["geo"]["enabled"], "holders": {v.id: where[v.id] for v in voters}, "live": live, "event_status": event.status}
+    rest = display_rest.cadence(live=live, event_status=event.status, idle_seconds=_IDLE.seconds_idle(event_id, live))["rest"]
+    _SNAP[event_id] = (now + (SNAP_LIVE if live else (display_rest.REST if rest else SNAP_IDLE)), data)
     if len(_SNAP) > 500:
         for k in [k for k, v in _SNAP.items() if v[0] <= now]:
             _SNAP.pop(k, None)
@@ -799,8 +805,9 @@ def _token(db: Session, token: str, kind: str) -> dict:
     return data
 
 
-def _public(snap: dict) -> dict:
-    return {k: v for k, v in snap.items() if k != "holders"}
+def _public(snap: dict, event_id: int) -> dict:
+    pace = display_rest.cadence(live=snap["live"], event_status=snap["event_status"], idle_seconds=_IDLE.seconds_idle(event_id, snap["live"]))
+    return {**{k: v for k, v in snap.items() if k not in ("holders", "live", "event_status")}, "poll": pace["poll"], "rest": pace["rest"]}
 
 
 def _page(request: Request, name: str, context: dict) -> HTMLResponse:
@@ -811,9 +818,9 @@ def _page(request: Request, name: str, context: dict) -> HTMLResponse:
 _GONE = "<h3 style='font-family:sans-serif;text-align:center;margin-top:20vh'>Pantalla no disponible</h3>"
 
 
-def _voter_view(db: Session, token: str) -> tuple:
+def _voter_view(db: Session, token: str, fresh: bool = False) -> tuple:
     info = _token(db, token, "voter")
-    snap = _snapshot(db, info["event_id"])
+    snap = _snapshot(db, info["event_id"], fresh)
     if snap is None:
         raise HTTPException(status_code=404, detail="No disponible")
     now = time.monotonic()
@@ -846,9 +853,9 @@ def voter_page(token: str, request: Request, db: Session = Depends(get_db)):
 
 
 @public_router.get("/asamblea/v/{token}/state")
-def voter_state(token: str, db: Session = Depends(get_db)):
-    _info, snap, mine = _voter_view(db, token)
-    return JSONResponse({**_public(snap), "me": {k: v for k, v in mine.items() if k != "open"}}, headers={"Cache-Control": "no-store"})
+def voter_state(token: str, fresh: bool = False, db: Session = Depends(get_db)):
+    info, snap, mine = _voter_view(db, token, fresh)
+    return JSONResponse({**_public(snap, info["event_id"]), "me": {k: v for k, v in mine.items() if k != "open"}}, headers={"Cache-Control": "no-store"})
 
 
 class VoteIn(BaseModel):
@@ -872,10 +879,10 @@ def voter_vote(token: str, body: VoteIn, db: Session = Depends(get_db)):
     geo = _settings(db.query(AssemblyConfig).filter_by(event_id=event.id).first())["geo"]
     ok, reason = core.inside_area(geo, body.lat, body.lng, body.accuracy)
     made = cast(db, event, q, me, body.options, via="phone", geo_ok=ok, geo_reason=reason, lat=body.lat if geo["enabled"] else None, lng=body.lng if geo["enabled"] else None)
-    _info, snap, mine = _voter_view(db, token)
+    info, snap, mine = _voter_view(db, token)
     msg = ("Tu voto quedó ANULADO: " + ("no pudimos saber dónde estás." if reason == "sin ubicación" else "estás fuera del área de la asamblea.")) if not ok else \
         ("Voto registrado" + (f" (y {made['proxies']} por poder)" if made["proxies"] else "") + ".")
-    return JSONResponse({**_public(snap), "me": {k: v for k, v in mine.items() if k != "open"}, "cast": made, "message": msg}, headers={"Cache-Control": "no-store"})
+    return JSONResponse({**_public(snap, info["event_id"]), "me": {k: v for k, v in mine.items() if k != "open"}, "cast": made, "message": msg}, headers={"Cache-Control": "no-store"})
 
 
 @public_router.get("/asamblea/{token}", response_class=HTMLResponse)
@@ -890,8 +897,9 @@ def display_page(token: str, request: Request, db: Session = Depends(get_db)):
 
 
 @public_router.get("/asamblea/{token}/state")
-def display_state(token: str, db: Session = Depends(get_db)):
-    snap = _snapshot(db, _token(db, token, "display")["event_id"])
+def display_state(token: str, fresh: bool = False, db: Session = Depends(get_db)):
+    event_id = _token(db, token, "display")["event_id"]
+    snap = _snapshot(db, event_id, fresh)
     if snap is None:
         raise HTTPException(status_code=404, detail="Pantalla no disponible")
-    return JSONResponse(_public(snap), headers={"Cache-Control": "no-store"})
+    return JSONResponse(_public(snap, event_id), headers={"Cache-Control": "no-store"})

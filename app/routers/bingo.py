@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import audit_actions, bingo_core as core, event_archive, publicurl, testperson
+from app import audit_actions, bingo_core as core, display_rest, event_archive, publicurl, testperson
 from app.auth import get_event_for_staff, require_role
 from app.crm.pdfdoc import PAGE_H, PAGE_W, Doc, text_width
 from app.database import get_db
@@ -597,6 +597,8 @@ def game_action(event_id: int, game_id: int, action: str, request: Request, body
 
 
 # ------------------------------------------------------------------ pantallas públicas (copia en memoria: la base no se lee por cada celular)
+_IDLE = display_rest.IdleClock(time.monotonic)          # por evento: hace cuánto no hay un juego en curso (para el reposo de las pantallas)
+_FRESH: dict = {}         # event_id -> último «consulta ya» atendido (tope: uno cada 5 s por evento)
 _SNAP: dict = {}          # event_id -> (vence, datos)
 _TOKENS: dict = {}        # token de pantalla o de cartón -> (vence, datos)
 SNAP_LIVE, SNAP_IDLE, TOKEN_TTL = 2.0, 10.0, 300.0
@@ -606,8 +608,11 @@ def _forget(event_id: int) -> None:
     _SNAP.pop(event_id, None)
 
 
-def _snapshot(db: Session, event_id: int) -> Optional[dict]:
+def _snapshot(db: Session, event_id: int, fresh: bool = False) -> Optional[dict]:
     now = time.monotonic()
+    if fresh and now - _FRESH.get(event_id, 0.0) > 5.0:          # alguien tocó una pantalla en reposo: se lee la base ya (como mucho una vez cada 5 s por evento)
+        _FRESH[event_id] = now
+        _SNAP.pop(event_id, None)
     hit = _SNAP.get(event_id)
     if hit and hit[0] > now:
         return hit[1]
@@ -619,23 +624,25 @@ def _snapshot(db: Session, event_id: int) -> Optional[dict]:
     g = _current(db, event_id)
     if g is not None:
         db.expunge(g)          # la copia vive fuera de la sesión: su avance se calcula con el reloj
-    data = {"event_name": event.name, "voice": _settings(cfg)["voice"], "game": g}
+    data = {"event_name": event.name, "voice": _settings(cfg)["voice"], "game": g, "event_status": event.status}
     live = g is not None and g.status in LIVE and not progress(g)["finished"]
-    _SNAP[event_id] = (now + (SNAP_LIVE if live else SNAP_IDLE), data)
+    rest = display_rest.cadence(live=live, event_status=event.status, idle_seconds=_IDLE.seconds_idle(event_id, live))["rest"]
+    _SNAP[event_id] = (now + (SNAP_LIVE if live else (display_rest.REST if rest else SNAP_IDLE)), data)
     if len(_SNAP) > 500:
         for k in [k for k, v in _SNAP.items() if v[0] <= now]:
             _SNAP.pop(k, None)
     return data
 
 
-def _public_state(db: Session, event_id: int) -> dict:
-    snap = _snapshot(db, event_id)
+def _public_state(db: Session, event_id: int, fresh: bool = False) -> dict:
+    snap = _snapshot(db, event_id, fresh)
     if snap is None:
         raise HTTPException(status_code=404, detail="Pantalla no disponible")
     g = snap["game"]
     game = game_json(g) if g is not None else None
     live = bool(game and game["status"] in LIVE)
-    return {"event_name": snap["event_name"], "voice": snap["voice"], "game": game, "poll": 2 if live else 12}
+    pace = display_rest.cadence(live=live, event_status=snap["event_status"], idle_seconds=_IDLE.seconds_idle(event_id, live))
+    return {"event_name": snap["event_name"], "voice": snap["voice"], "game": game, "poll": pace["poll"], "rest": pace["rest"]}
 
 
 def _token(db: Session, token: str, kind: str) -> dict:
@@ -681,9 +688,9 @@ def card_page(token: str, request: Request, db: Session = Depends(get_db)):
 
 
 @public_router.get("/bingo/c/{token}/state")
-def card_state(token: str, db: Session = Depends(get_db)):
+def card_state(token: str, fresh: bool = False, db: Session = Depends(get_db)):
     card = _token(db, token, "card")
-    state = _public_state(db, card["event_id"])
+    state = _public_state(db, card["event_id"], fresh)
     g, done_at = state["game"], None
     if g and g["balls"]:
         snap = _snapshot(db, card["event_id"])
@@ -703,5 +710,5 @@ def display_page(token: str, request: Request, db: Session = Depends(get_db)):
 
 
 @public_router.get("/bingo/{token}/state")
-def display_state(token: str, db: Session = Depends(get_db)):
-    return JSONResponse(_public_state(db, _token(db, token, "display")["event_id"]), headers={"Cache-Control": "no-store"})
+def display_state(token: str, fresh: bool = False, db: Session = Depends(get_db)):
+    return JSONResponse(_public_state(db, _token(db, token, "display")["event_id"], fresh), headers={"Cache-Control": "no-store"})

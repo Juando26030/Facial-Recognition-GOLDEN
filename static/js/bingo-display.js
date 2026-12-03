@@ -8,7 +8,7 @@
   const letter = (n) => LETTERS[Math.floor((n - 1) / 15)];
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const board = $('bgBoard'), ball = $('bgBall'), statusEl = $('bgStatus');
-  let looping = false, gameId = null, shown = 0, queue = [], busy = false, voiceOn = false, voiceWanted = false, celebrated = null, timer = 0, spinning = false, live = false;
+  let resting = false, looping = false, gameId = null, shown = 0, queue = [], busy = false, voiceOn = false, voiceWanted = false, celebrated = null, timer = 0, spinning = false, live = false;
 
   // tablero
   for (let r = 0; r < 5; r++) {
@@ -91,14 +91,15 @@
       show();
     }
   }
-  async function tick() {
+  async function tick(fresh) {
     clearTimeout(timer);
     if (document.hidden) return;
     let wait = 12;
-    try { const res = await fetch(`/bingo/${token}/state`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); paint(d); wait = d.poll || 12; } else if (res.status === 404) { statusEl.textContent = 'Pantalla no disponible'; return; } } catch (e) { wait = 5; }
+    try { const res = await fetch(`/bingo/${token}/state${fresh === true ? '?fresh=1' : ''}`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); paint(d); wait = d.poll || 12; resting = !!d.rest; if (resting) statusEl.textContent = 'Pantalla en reposo. Tócala para reanudar.'; } else if (res.status === 404) { statusEl.textContent = 'Pantalla no disponible'; return; } } catch (e) { wait = 5; }
     timer = setTimeout(tick, wait * 1000);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if (live && !looping) requestAnimationFrame(drum); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(resting); if (live && !looping) requestAnimationFrame(drum); } });
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (resting) tick(true); }, { passive: true }));          // en reposo: tocar la pantalla consulta al instante
   requestAnimationFrame(drum);
   tick();
 })();

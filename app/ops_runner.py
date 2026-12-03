@@ -160,6 +160,12 @@ def purge() -> str:
         r["mail_log_rows"] = acceptmail.purge_log(db)       # registro de envíos de enlaces personales (misma retención que lo biométrico)
         r["session_audit_rows"] = sessions.purge_audit(db)     # auditoría de sesiones cerradas/rechazadas/forzadas: 90 días (Ley 1581)
         r["sensitive_rows"] = formsvc.purge_sensitive(db)      # respuestas sensibles del compromiso del digitador: FORM_PLEDGE_HEALTH_RETENTION_DAYS (30) después de finalizado el evento
+        try:                                                   # docs/30 fase 8: avisos leídos viejos y trabajos de avisos ya hechos (solo ocupan espacio); un fallo aquí no tumba la purga biométrica
+            from app import notifications
+            r["old_rows"] = notifications.purge_old(db)
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            log.warning("limpieza de avisos viejos: %s", _reason(e))
     finally:
         db.close()
     log.info("purga biométrica: %s", json.dumps(r))

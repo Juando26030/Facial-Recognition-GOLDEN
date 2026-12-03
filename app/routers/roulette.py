@@ -744,7 +744,7 @@ def display_state(token: str, after: Optional[int] = None, db: Session = Depends
     event = db.query(Event).filter(Event.id == cfg.event_id).first()
     last = db.query(RouletteDraw).filter_by(event_id=cfg.event_id).order_by(RouletteDraw.id.desc()).first()
     auth = _authorization(cfg)
-    out = {"style": _style(cfg), "event_name": event.name, "latest_id": last.id if last else 0, "draw": None,
+    out = {"style": _style(cfg), "event_name": event.name, "event_status": event.status, "latest_id": last.id if last else 0, "draw": None,
            "authorized": bool(auth), "authorized_label": auth["label"] if auth else "", "authorized_next": _next_info(cfg, auth)}
     if last and after is not None and last.id > after:
         names = [p["name"] for p in candidates(db, event)]

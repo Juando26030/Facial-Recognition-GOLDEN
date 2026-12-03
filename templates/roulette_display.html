@@ -34,6 +34,7 @@ const assetUrl = (p) => `${base}/asset/${p}`;
 let style = null, stage = null, lastSeen = null, busy = false, authorized = false, authLabel = "", idleNames = [];
 let freeStop = null;          // giro libre (Fase 10, C): mientras gira sin parar, aquí está la función que lo frena (el clic en «Detener»)
 const manual = () => !!style && style.spin_mode === 'manual';
+let eventStatus = '';          // estado del evento (lo manda /state): mientras está «en proceso» la pantalla nunca entra en reposo
 let nextInfo = null, autoTimer = null, autoLeft = 0;     // fila de sorteos (11-nov-2026): cómo arranca el paso que toca («click» o solo tras una pausa) y la cuenta atrás
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,7 +69,7 @@ async function poll() {
         const url = `${base}/state` + (lastSeen === null ? '' : `?after=${lastSeen}`);
         const st = await (await fetch(url)).json();
         if (!style || JSON.stringify(st.style) !== JSON.stringify(style)) paintStyle(st.style);
-        authorized = !!st.authorized; authLabel = st.authorized_label || ''; nextInfo = st.authorized_next || null;
+        authorized = !!st.authorized; authLabel = st.authorized_label || ''; nextInfo = st.authorized_next || null; eventStatus = st.event_status || '';
         if (!authorized) cancelAuto();
         if (lastSeen === null) { lastSeen = st.latest_id; }          // lo que ya estaba: no se re-anima
         else if (st.draw && !busy) { lastSeen = st.draw.id; run(st.draw); }   // otro giro (p. ej. desde otra pantalla)
@@ -137,7 +138,23 @@ async function doSpin() {
     } catch (e) { busy = false; paintButton(); }
 }
 
-poll(); setInterval(poll, 1500);
+// Ritmo del sondeo (docs/30 fase 8, costo de nube): con un giro autorizado o reciente, cada 1,5 s; sin nada, cada 4 s; con la pestaña oculta NO consulta. Si el evento no está «en proceso»
+// y la pantalla lleva 30 min sin sorteos entra en reposo (consulta cada 15 min) hasta que alguien la toque: una pestaña de proyector olvidada ya no mantiene despierta la base.
+const HINT_TEXT = $('hint').textContent;
+let pollTimer = null, lastLive = Date.now(), resting = false;
+async function pollLoop() {
+    clearTimeout(pollTimer);
+    if (document.hidden) return;
+    await poll();
+    if (authorized || busy) lastLive = Date.now();
+    const idle = Date.now() - lastLive;
+    resting = eventStatus !== 'en_proceso' && idle > 1800000;
+    $('hint').textContent = resting ? 'Pantalla en reposo · tócala para reanudar' : HINT_TEXT;
+    pollTimer = setTimeout(pollLoop, resting ? 900000 : (authorized || busy || idle < 120000 ? 1500 : 4000));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollLoop(); });
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (resting) { lastLive = Date.now(); pollLoop(); } }));
+pollLoop();
 </script>
 </body>
 </html>

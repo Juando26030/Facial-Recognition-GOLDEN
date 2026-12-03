@@ -8,6 +8,13 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 8 del bloque de diciembre: revisión de costos de Neon y Cloud (sin migración; **Rama**: pruebas con base solo en GitHub)
+Informe completo: `docs/31_REVISION_COSTOS_DIC_2026.md` (qué estaba bien, qué se cambió y qué se recomienda sin haberlo tocado). No se midió la factura: son cambios por cómo funciona cada cosa.
+- **Pantalla del sorteo de la ruleta:** ya no consulta con la pestaña oculta; a 1,5 s solo con un giro autorizado o reciente (si no, a 4 s); fuera de un evento en proceso entra en reposo tras 30 min sin sorteos (consulta cada 15 min) hasta que alguien toque la pantalla. Antes una pestaña de proyector olvidada mantenía despierta la base las 24 horas.
+- **Regla única de ritmo y reposo para las pantallas públicas** (`app/display_rest.py`): bingo, cartón virtual, asamblea y enlace del votante. Nunca entran en reposo durante un evento en proceso.
+- La escarapela digital solo pide códigos QR nuevos con la página a la vista.
+- La purga diaria borra los avisos leídos de más de 180 días y los trabajos terminados de avisos y recordatorios de más de 45 días.
+
 ## 2026-12-03 — Fase 7 del bloque de diciembre: polla de pronósticos (migración `0180_polla`; **Rama**: pruebas con base solo en GitHub)
 - **Nueva opción del menú «Pollas»** (`/pollas`; coordinador en adelante; no existe para el coordinador temporal, empresas externas ni en el servidor local), con su tarjeta y su escena animada en el portal de inicio.
 - **Sirve para cualquier deporte o concurso:** enfrentamientos «A contra B» con marcador, preguntas especiales (campeón, goleador…) y trivia con su puntaje; fases con bono por acertar todos sus resultados.

@@ -119,7 +119,7 @@ function qrTick() {
     if (!cur) { if (!qrCodes.length) return; }
     else if (cur.code !== qrShown) { qrShown = cur.code; try { renderQr(cur.code); } catch (e) { /* sin QR, la escarapela sigue */ } }
     if (cur) { const left = qrStep - ((now - cur.from_ms) / 1000); const bar = document.getElementById('qrBar'); if (bar) bar.style.width = `${Math.max(0, Math.min(100, (left / qrStep) * 100))}%`; }
-    if (ahead < 2) fetchQr();
+    if (ahead < 2 && !document.hidden) fetchQr();          // con la pantalla oculta o bloqueada no se piden más códigos (docs/30 fase 8); al volver, el siguiente tic los pide
 }
 function startDynamicQr() { fetchQr().then(qrTick); setInterval(qrTick, 500); }
 

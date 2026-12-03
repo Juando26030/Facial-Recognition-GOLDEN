@@ -187,3 +187,22 @@ def run_mail(payload: dict) -> None:
 
 def serialize(n: Notification) -> dict:
     return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "url": n.url, "event_id": n.event_id, "created_at": n.created_at.isoformat() + "Z", "read": n.read_at is not None}
+
+
+# ------------------------------------------------------------------ limpieza (docs/30, fase 8)
+OLD_NOTIFICATION_DAYS = 180
+OLD_JOB_DAYS = 45
+PRUNABLE_JOB_KINDS = ("notification_push", "notification_mail", "reminder_fire", "assembly_link_mail", "pool_link_mail")
+
+
+def purge_old(db: Session) -> dict:
+    """Borra lo que ya no sirve y solo hace crecer la base: avisos LEÍDOS de hace más de 180 días y trabajos TERMINADOS de avisos y recordatorios de hace más de 45 días (los demás tipos de
+    trabajo se conservan: algunos usan su llave para no repetirse nunca). La llama la purga diaria del Job de operaciones, cuando la base ya está despierta. Confirma sola."""
+    from datetime import timedelta
+
+    from app.models import Job
+    now = utcnow()
+    notes = db.query(Notification).filter(Notification.read_at.isnot(None), Notification.created_at < now - timedelta(days=OLD_NOTIFICATION_DAYS)).delete(synchronize_session=False)
+    old_jobs = db.query(Job).filter(Job.kind.in_(PRUNABLE_JOB_KINDS), Job.status == "done", Job.finished_at < now - timedelta(days=OLD_JOB_DAYS)).delete(synchronize_session=False)
+    db.commit()
+    return {"notifications": int(notes or 0), "jobs": int(old_jobs or 0)}

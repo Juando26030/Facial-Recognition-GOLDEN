@@ -137,4 +137,4 @@ Los módulos del kiosco (bingo, asamblea) siguen el estilo de sus vecinos del ki
 | 5 Voz + Bingo | construida, en pruebas de GitHub; falta staging. La pantalla pública es `/bingo/<código>`; el orden de balotas se arma al empezar el juego | (ver CHANGELOG 2026-12-03) |
 | 6 Asamblea | construida, en pruebas de GitHub; falta staging. El área es centro + radio (sin mapa) y el acta tiene formato fijo | (ver CHANGELOG 2026-12-03) |
 | 7 Polla | construida, en pruebas de GitHub; falta staging. El participante entra con su enlace personal (no con un código por correo) y el pago se confirma consultando a Wompi | (ver CHANGELOG 2026-12-03) |
-| 8 Costos | pendiente | |
+| 8 Costos | hecha la revisión del código; informe en `docs/31_REVISION_COSTOS_DIC_2026.md`. Falta medir la factura después de un mes | (ver CHANGELOG 2026-12-03) |

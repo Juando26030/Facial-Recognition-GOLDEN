@@ -6,7 +6,7 @@
   const LETTERS = 'BINGO';
   const letter = (n) => LETTERS[Math.floor((n - 1) / 15)];
   const grid = $('bcGrid');
-  let built = false, timer = 0, vibrated = null;
+  let built = false, timer = 0, vibrated = null, resting = false;
   function build(card) {
     grid.innerHTML = card.cells.map((v, i) => i === 12 ? '<span class="bg-cell" data-free="1" data-on="1">LIBRE</span>' : `<span class="bg-cell" data-n="${v}">${v}</span>`).join('');
     $('bcNumber').textContent = 'Cartón ' + card.number; $('bcHolder').textContent = card.holder || '';
@@ -27,13 +27,14 @@
     $('bcBingo').hidden = !won;
     if (won && gm && vibrated !== gm.id) { vibrated = gm.id; try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]); } catch (e) { /* sin vibración */ } }
   }
-  async function tick() {
+  async function tick(fresh) {
     clearTimeout(timer);
     if (document.hidden) return;
     let wait = 12;
-    try { const res = await fetch(`/bingo/c/${token}/state`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); paint(d); wait = d.poll || 12; } else if (res.status === 404) { $('bcGame').textContent = 'Este cartón ya no está disponible'; return; } } catch (e) { wait = 6; }
+    try { const res = await fetch(`/bingo/c/${token}/state${fresh === true ? '?fresh=1' : ''}`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); paint(d); wait = d.poll || 12; resting = !!d.rest; if (resting) $('bcGame').textContent = 'En reposo. Toca la pantalla cuando empiece el juego.'; } else if (res.status === 404) { $('bcGame').textContent = 'Este cartón ya no está disponible'; return; } } catch (e) { wait = 6; }
     timer = setTimeout(tick, wait * 1000);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(resting); });
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (resting) tick(true); }, { passive: true }));          // en reposo: tocar la pantalla consulta al instante
   tick();
 })();

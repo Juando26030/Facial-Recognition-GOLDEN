@@ -7,7 +7,7 @@
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v) => Number(v || 0).toLocaleString('es-CO', { maximumFractionDigits: 4 });
   const box = $('avQuestions'), msg = $('avMsg');
-  let state = null, timer = 0, sending = false, picked = {}, askNoGeo = null;
+  let state = null, timer = 0, sending = false, picked = {}, askNoGeo = null, resting = false;
   const say = (text, kind) => { msg.textContent = text; msg.dataset.kind = kind || ''; msg.hidden = !text; };
 
   function paint(d) {
@@ -18,7 +18,7 @@
       (reps.length ? `<ul>${reps.map((r) => `<li>También votas por poder de ${esc(r.name || r.unit)}${r.unit && r.name ? ' (' + esc(r.unit) + ')' : ''}: pesa ${num(r.weight)}</li>`).join('')}</ul>` : '') +
       (me.gave_proxy_to ? `<p>Le diste poder a ${esc(me.gave_proxy_to)}.</p>` : '');
     const open = d.questions.filter((q) => q.status === 'open');
-    if (!open.length) { box.innerHTML = '<p class="as-idle">No hay ninguna votación abierta en este momento. Deja esta página abierta: aparecerá aquí cuando empiece.</p>'; return; }
+    if (!open.length) { box.innerHTML = `<p class="as-idle">${d.rest ? 'No hay ninguna votación abierta. Cuando empiece, toca la pantalla para verla.' : 'No hay ninguna votación abierta en este momento. Deja esta página abierta: aparecerá aquí cuando empiece.'}</p>`; return; }
     box.innerHTML = open.map((q) => {
       if (me.voted.includes(q.id)) return `<section class="as-card"><h2>${esc(q.text)}</h2><p class="as-done">Ya votaste en esta pregunta. Gracias.</p></section>`;
       const type = q.kind === 'multiple' ? 'checkbox' : 'radio';
@@ -65,15 +65,16 @@
     if (e.target.closest('[data-retry]')) { askNoGeo = null; if (options.length) vote(Number(f.dataset.q), options, false); else paint(state); }
     else if (e.target.closest('[data-force]')) { if (options.length) vote(Number(f.dataset.q), options, true); }
   });
-  async function tick() {
+  async function tick(fresh) {
     clearTimeout(timer);
     if (document.hidden) return;
     let wait = 12;
     if (!sending) {
-      try { const res = await fetch(`/asamblea/v/${token}/state`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); const typing = box.querySelector('input:checked') || askNoGeo; wait = d.poll || 12; if (!typing || JSON.stringify(d.questions.map((q) => [q.id, q.status, q.options.length])) !== JSON.stringify((state ? state.questions : []).map((q) => [q.id, q.status, q.options.length])) || JSON.stringify(d.me.voted) !== JSON.stringify(state ? state.me.voted : [])) paint(d); else state = d; } else if (res.status === 404) { box.innerHTML = '<p class="as-idle">Este enlace ya no está disponible.</p>'; return; } } catch (e) { wait = 6; }
+      try { const res = await fetch(`/asamblea/v/${token}/state${fresh === true ? '?fresh=1' : ''}`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); resting = !!d.rest; const typing = box.querySelector('input:checked') || askNoGeo; wait = d.poll || 12; if (!typing || JSON.stringify(d.questions.map((q) => [q.id, q.status, q.options.length])) !== JSON.stringify((state ? state.questions : []).map((q) => [q.id, q.status, q.options.length])) || JSON.stringify(d.me.voted) !== JSON.stringify(state ? state.me.voted : [])) paint(d); else state = d; } else if (res.status === 404) { box.innerHTML = '<p class="as-idle">Este enlace ya no está disponible.</p>'; return; } } catch (e) { wait = 6; }
     }
     timer = setTimeout(tick, wait * 1000);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(resting); });
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (resting) tick(true); }, { passive: true }));          // en reposo: tocar la pantalla consulta al instante
   tick();
 })();

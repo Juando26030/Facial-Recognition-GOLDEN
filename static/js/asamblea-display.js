@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v) => Number(v || 0).toLocaleString('es-CO', { maximumFractionDigits: 2 });
-  let timer = 0;
+  let timer = 0, resting = false;
   function paint(d) {
     const q = d.quorum;
     $('asQuorum').innerHTML = `<p data-ok="${q.reached ? 1 : 0}"><span>Quórum ${q.reached ? 'alcanzado' : 'pendiente'}</span><strong>${num(q.basis === 'weight' ? q.weight_percent : q.people_percent)} %</strong></p>` +
@@ -27,13 +27,14 @@
     document.querySelectorAll('[data-w]').forEach((el) => { el.style.width = el.dataset.w + '%'; });
     $('asFoot').textContent = `${closed.length} votación(es) cerrada(s)${open.length > 1 ? ` · ${open.length} abiertas` : ''}`;
   }
-  async function tick() {
+  async function tick(fresh) {
     clearTimeout(timer);
     if (document.hidden) return;
     let wait = 12;
-    try { const res = await fetch(`/asamblea/${token}/state`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); paint(d); wait = d.poll || 12; } else if (res.status === 404) { $('asMain').innerHTML = '<p class="as-wait">Pantalla no disponible</p>'; return; } } catch (e) { wait = 5; }
+    try { const res = await fetch(`/asamblea/${token}/state${fresh === true ? '?fresh=1' : ''}`, { cache: 'no-store' }); if (res.ok) { const d = await res.json(); paint(d); wait = d.poll || 12; resting = !!d.rest; if (resting) $('asFoot').textContent = 'Pantalla en reposo. Tócala para reanudar.'; } else if (res.status === 404) { $('asMain').innerHTML = '<p class="as-wait">Pantalla no disponible</p>'; return; } } catch (e) { wait = 5; }
     timer = setTimeout(tick, wait * 1000);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(resting); });
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { if (resting) tick(true); }, { passive: true }));          // en reposo: tocar la pantalla consulta al instante
   tick();
 })();
