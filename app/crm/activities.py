@@ -61,6 +61,16 @@ def _resolve_links(db: Session, fields: dict) -> None:
     fields["account_id"] = account_id
 
 
+def _after_change(db: Session, staff: StaffUser, a: CrmActivity, owner_before) -> None:
+    """docs/30 (fase 1): programa los recordatorios de la actividad (una tarea con su hora; nada consulta por su cuenta) y avisa al dueño si otra persona se la asignó."""
+    from app import notify_hooks, reminders
+    if a.status != "planned":
+        return
+    reminders.schedule_activity(db, a)
+    if a.owner_staff_id and a.owner_staff_id != staff.id and a.owner_staff_id != owner_before:
+        notify_hooks.crm_activity_assigned(db, a, staff)
+
+
 def create_activity(db: Session, staff: StaffUser, data: dict) -> CrmActivity:
     fields = clean_activity(data, creating=True)
     check_attached(fields.get("account_id"), fields.get("contact_id"), fields.get("lead_id"), fields.get("opportunity_id"))
@@ -74,6 +84,7 @@ def create_activity(db: Session, staff: StaffUser, data: dict) -> CrmActivity:
     db.add(a)
     db.flush()
     refresh_next(db, a.opportunity_id)
+    _after_change(db, staff, a, None)
     return a
 
 
@@ -89,11 +100,13 @@ def update_activity(db: Session, staff: StaffUser, a: CrmActivity, data: dict, e
         due, remind = fields.get("due_at", a.due_at), fields.get("remind_at", a.remind_at)
         if due and remind and remind > due:
             raise CrmError("El recordatorio debe ser antes de la fecha de la actividad.")
+    owner_before = a.owner_staff_id
     for key, value in fields.items():
         setattr(a, key, value)
     a.updated_at = utcnow()
     db.flush()
     refresh_next(db, a.opportunity_id)
+    _after_change(db, staff, a, owner_before)
     return a
 
 

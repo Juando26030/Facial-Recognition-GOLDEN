@@ -20,6 +20,7 @@ from app.crm.sqlfold import fold
 from app.crm.pipeline_rules import BOARD_PAGE, board_paging, clean_opportunity, effective_probability, move_effects
 from app.models import CrmAccount, CrmContact, CrmOpportunity, CrmStage, Event, StaffUser
 from app.timeutil import utcnow
+from app import notify_hooks
 
 CLOSED_DAYS = 90          # en el tablero, ganadas y perdidas se muestran si cerraron en los últimos N días (la lista las trae todas)
 TEXT_MAX = 200
@@ -75,6 +76,8 @@ def create_opportunity(db: Session, staff: StaffUser, data: dict) -> CrmOpportun
     o = CrmOpportunity(code=next_code(db, "event"), account_id=account.id, pipeline_id=pipeline_id, stage_id=stage_id, created_by_id=staff.id, stage_entered_at=utcnow(), **fields)
     db.add(o)
     db.flush()
+    if o.owner_staff_id != staff.id:
+        notify_hooks.crm_opportunity_assigned(db, o, staff)          # docs/30: aviso al dueño cuando otra persona se la asigna
     return o
 
 
@@ -88,11 +91,14 @@ def update_opportunity(db: Session, staff: StaffUser, o: CrmOpportunity, data: d
     if "primary_contact_id" in fields:
         _check_contact(db, o.account_id, fields["primary_contact_id"])
     before = history.snapshot(o, "opportunity")
+    owner_before = o.owner_staff_id
     for key, value in fields.items():
         setattr(o, key, value)
     if history.record(db, o, "opportunity", before, staff_id=staff.id):
         o.updated_at = utcnow()
     db.flush()
+    if o.owner_staff_id and o.owner_staff_id != owner_before:
+        notify_hooks.crm_opportunity_assigned(db, o, staff)
     return o
 
 
@@ -132,6 +138,8 @@ def move_stage(db: Session, staff: StaffUser, o: CrmOpportunity, stage_id: int, 
     db.flush()
     if stage["kind"] == "won":
         on_won(db, o, staff)
+    if o.owner_staff_id and o.owner_staff_id != staff.id:
+        notify_hooks.crm_opportunity_moved(db, o, stage.get("name") or "otra etapa", staff)
     return o
 
 

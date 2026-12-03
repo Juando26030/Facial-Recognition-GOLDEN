@@ -100,6 +100,13 @@ def list_coordinators(db: Session = Depends(get_db), staff: StaffUser = Depends(
     return [{"id": c.id, "username": c.username, "full_name": c.full_name, "roles": sorted(effective_roles(c))} for c in coords]
 
 
+@router.get("/staff/event-roles")
+def list_event_roles(db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
+    """Cuentas que se pueden asignar a un evento como contable (rol contabilidad) y como responsable de inventario (rol almacén): {accounting: [{id, name}], inventory: [...]} (docs/30, fase 1)."""
+    from app import event_roles
+    return event_roles.options(db, staff)
+
+
 @router.get("/staff/commercials")
 def list_commercials(db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("comercial"))):
     """Sprint 2.4 Fase 5 (2026-09-16): mismo patrón que /staff/coordinators — poblar el selector

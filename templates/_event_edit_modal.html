@@ -81,6 +81,10 @@
               <div class="gw-field"><label class="gw-label" for="eeCommercial">Comercial asignada</label><input class="gw-input" type="text" id="eeCommercial" name="commercial_label" list="modalCommercialList" autocomplete="off"></div>
               {% endif %}
             </div>
+            <div class="gw-fields-row gw-fields-row--2">{# 0174 (docs/30): contable e inventario del evento; opcionales. Reciben los avisos del evento #}
+              <div class="gw-field"><label class="gw-label" for="eeAccounting">Contable asignado (opcional)</label><select class="gw-select" id="eeAccounting" name="accounting_staff_id"><option value="">Sin asignar</option></select></div>
+              <div class="gw-field"><label class="gw-label" for="eeInventoryStaff">Responsable de inventario (opcional)</label><select class="gw-select" id="eeInventoryStaff" name="inventory_staff_id"><option value="">Sin asignar</option></select></div>
+            </div>
           </div>
         </details>
 
@@ -344,6 +348,14 @@
       coordinatorsByLabel[label] = c.id; coordinatorsById[c.id] = label;
       return `<option value="${esc(label)}">`;
     }).join('');
+    try {
+      const rr = await fetch('/api/staff/event-roles');
+      const roles = rr.ok ? await rr.json() : {};
+      [['eeAccounting', roles.accounting], ['eeInventoryStaff', roles.inventory]].forEach(([id, rows]) => {
+        const sel = document.getElementById(id);
+        if (sel) { sel.insertAdjacentHTML('beforeend', (rows || []).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')); sel.dataset.loaded = '1'; }
+      });
+    } catch (e) { /* sin lista: los desplegables quedan en «Sin asignar» y no se envían */ }
     if (['comercial', 'admin', 'super_admin'].includes(ROLE)) {
       const res2 = await fetch('/api/staff/commercials');
       const commercials = res2.ok ? await res2.json() : [];
@@ -799,6 +811,11 @@
     form.review_detail.checked = !!ev.review_detail;
     form.coordinator_label.value = ev.coordinator_staff_id ? (coordinatorsById[ev.coordinator_staff_id] || '') : '';
     if (form.commercial_label) form.commercial_label.value = ev.commercial_staff_id ? (commercialsById[ev.commercial_staff_id] || '') : '';
+    [['accounting_staff_id', ev.accounting_staff_id, ev.accounting_name], ['inventory_staff_id', ev.inventory_staff_id, ev.inventory_name]].forEach(([name, id, label]) => {
+      const sel = form[name]; if (!sel) return;
+      if (id && !sel.querySelector(`option[value="${id}"]`)) sel.insertAdjacentHTML('beforeend', `<option value="${id}">${esc(label || 'Cuenta ' + id)}</option>`);          // quien ya estaba asignado se conserva aunque hoy no salga en la lista
+      sel.value = id ? String(id) : '';
+    });
     await paintState(ev);
     await paintEventType(ev);
     form.bandana_color.value = ev.bandana_color || DEFAULT_BANDANA;
@@ -850,6 +867,11 @@
     payload.super_event_id = payload.super_event_id ? parseInt(payload.super_event_id, 10) : null;
     if (typeSel.dataset.loaded) payload.event_type_id = payload.event_type_id ? parseInt(payload.event_type_id, 10) : null; else delete payload.event_type_id;
 
+    ['accounting_staff_id', 'inventory_staff_id'].forEach((name) => {
+      const sel = form[name];
+      if (!sel || !sel.dataset.loaded) { delete payload[name]; return; }          // la lista no cargó: no se toca lo que tenía
+      payload[name] = sel.value ? parseInt(sel.value, 10) : null;
+    });
     if (payload.coordinator_label) {
       const id = coordinatorsByLabel[payload.coordinator_label];
       if (!id) { showToast('Selecciona un coordinador válido de la lista.', 'error'); return; }

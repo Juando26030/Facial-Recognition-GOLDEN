@@ -20,7 +20,7 @@ Si el código y este documento no coinciden, se corrige el que esté mal y se an
 - Cada fase: pruebas (`tests/`), `ruff`, `node --check`, CHANGELOG, commit + push a `hotfix/codigo-obligatorio-2026-11-25`, comando de staging para Juan David. Producción solo con su autorización.
 
 ### 0.3 Lo que hace Juan David en la nube (y nada más)
-- Fase 1: crear el par de llaves VAPID de notificaciones al celular en Secret Manager (`WEBPUSH_VAPID_PRIVATE`, `WEBPUSH_VAPID_PUBLIC`, `WEBPUSH_SUBJECT`); se le da el comando exacto. La cola de Cloud Tasks ya existe.
+- Fase 1: crear UNA llave de notificaciones al celular en Secret Manager con `deploy/gcp/webpush_secret.sh staging|production` (secreto `webpush-vapid-key` → variable `WEBPUSH_VAPID_KEY`; la pública se deriva). La cola de Cloud Tasks ya existe.
 
 ## Fase 1 — Asignación de contable e inventario + notificaciones de todo
 
@@ -107,6 +107,11 @@ Para asambleas de copropiedad o de cualquier grupo que decide algo.
 
 Revisar toda la aplicación buscando lo que despierta Neon o gasta Cloud Run sin necesidad, sin dañar nada: Job horario de operaciones (qué pasos pueden ser diarios), sondeos que queden en pantallas viejas, precalentamiento, mínimo de instancias, tamaños de CPU/memoria, cachés, consultas pesadas, crecimiento de tablas (auditoría, colas), almacenamiento y su clase. Informe con lo que se cambió y cuánto se espera ahorrar.
 
+## Coherencia visual del portal de inicio (pedido del 3-dic-2026)
+Todo lo que quede «al nivel de inicio» (una opción nueva del menú lateral: Polla, Contabilidad, etc.) lleva su tarjeta en el portal `/inicio` con su escena animada 3D en `static/js/portal-escenas.js`
+(mismo motor y estilo de las demás; fondo en z positivo) y su entrada en `app/portal.py` con las mismas condiciones del menú (`tests/test_portal_inicio.py` falla si el menú y el portal no coinciden).
+Los módulos del kiosco (bingo, asamblea) siguen el estilo de sus vecinos del kiosco (ruleta).
+
 ## Cómo se arranca (cuando Juan David diga «empieza»)
 1. Leer esta guía y la fase que toca. 2. Si es la fase 1, partir de la rama `borrador/fase1-notificaciones` (unirla a la rama de trabajo y terminarla).
 3. Al cerrar cada fase: pruebas, CHANGELOG, commit + push, comando de staging y marcar aquí el estado. 4. No empezar la siguiente sin que Juan David revise la anterior en staging, salvo que él diga seguir de corrido.
@@ -125,7 +130,7 @@ Revisar toda la aplicación buscando lo que despierta Neon o gasta Cloud Run sin
 
 | Fase | Estado | Commit |
 |---|---|---|
-| 1 Asignación + notificaciones | pendiente (hay borrador en la rama `borrador/fase1-notificaciones`: migración 0174, modelos, `app/webpush.py`; revisar antes de usar) | |
+| 1 Asignación + notificaciones | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
 | 2 Digitador fijo | pendiente | |
 | 3 Contable | pendiente | |
 | 4 Gastos y tablero | pendiente | |

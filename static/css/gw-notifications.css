@@ -1,8 +1,20 @@
 /* Campana de notificaciones (static/js/notifications.js). Solo tokens --gw-*. */
-.gw-bell { position: fixed; right: var(--gw-sp-4); bottom: var(--gw-sp-4); z-index: 60; }
-.gw-bell__btn { position: relative; min-height: var(--gw-tap); min-width: var(--gw-tap); border-radius: var(--gw-radius-pill); box-shadow: var(--gw-shadow-md); }
+/* 3-dic-2026 (docs/30): la campana va ARRIBA A LA DERECHA. Dentro del encabezado (.gw-bell--inline) es un botón más de la barra; sin encabezado flota arriba a la derecha. El panel
+   es fijo bajo la barra para que ningún contenedor lo recorte. */
+.gw-bell { position: fixed; right: var(--gw-sp-4); top: var(--gw-sp-3); z-index: 80; }
+.gw-bell--inline { position: relative; right: auto; top: auto; flex: 0 0 auto; }
+.gw-bell__btn { position: relative; min-height: var(--gw-tap); min-width: var(--gw-tap); padding: 0; border-radius: var(--gw-radius-pill); box-shadow: var(--gw-shadow-sm); }
 .gw-bell__n { position: absolute; top: -0.35rem; right: -0.35rem; min-width: 1.4rem; padding: 0 var(--gw-sp-1); border-radius: var(--gw-radius-pill); background: var(--gw-danger); color: var(--gw-on-danger); font-size: 0.75rem; line-height: 1.4rem; text-align: center; }
-.gw-bell__panel { position: absolute; right: 0; bottom: calc(100% + var(--gw-sp-2)); width: min(24rem, calc(100vw - 2 * var(--gw-sp-4))); max-height: 60vh; overflow: auto; padding: var(--gw-sp-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); color: var(--gw-text); box-shadow: var(--gw-shadow-lg); }
+.gw-bell__panel { position: fixed; right: var(--gw-sp-4); top: 4.25rem; z-index: 90; width: min(26rem, calc(100vw - 2 * var(--gw-sp-4))); max-height: min(70vh, 40rem); overflow: auto; padding: var(--gw-sp-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); color: var(--gw-text); box-shadow: var(--gw-shadow-lg); text-align: left; white-space: normal; }
+.gw-bell__tools { display: inline-flex; align-items: center; gap: var(--gw-sp-1); }
+.gw-bell__gear { min-width: var(--gw-tap); padding: 0; }
+.gw-bell__push { margin-bottom: var(--gw-sp-3); padding: var(--gw-sp-2) var(--gw-sp-3); border-radius: var(--gw-radius-md); background: var(--gw-surface-2); }
+.gw-bell__push[hidden] { display: none; }
+.gw-bell__push p { margin: var(--gw-sp-1) 0 0; }
+.gw-bell__prefs { display: grid; gap: var(--gw-sp-2); margin: var(--gw-sp-2) 0 var(--gw-sp-3); }
+.gw-bell__pref { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--gw-sp-3); padding: var(--gw-sp-2) 0; border-bottom: 1px solid var(--gw-border); }
+.gw-bell__pref .gw-hint { display: block; }
+.gw-bell__pref .gw-check { min-height: 0; gap: var(--gw-sp-1); font-size: var(--gw-fs-sm); }
 .gw-bell__panel[hidden] { display: none; }
 .gw-bell__head { display: flex; align-items: center; justify-content: space-between; gap: var(--gw-sp-2); margin-bottom: var(--gw-sp-2); }
 .gw-bell__item { padding: var(--gw-sp-2) var(--gw-sp-3); border-bottom: 1px solid var(--gw-border); border-radius: var(--gw-radius-sm); cursor: pointer; overflow-wrap: anywhere; }

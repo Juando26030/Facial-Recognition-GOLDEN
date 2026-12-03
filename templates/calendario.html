@@ -166,6 +166,8 @@
       <div class="gw-field"><label class="gw-label" for="noteDateField">Fecha</label><input class="gw-input" type="date" id="noteDateField"></div>
       <div class="gw-field"><label class="gw-label" for="noteTextField">Mensaje</label>
         <textarea class="gw-textarea" id="noteTextField" rows="3" placeholder="Ej. Llamar al cliente para confirmar transporte"></textarea></div>
+      <div class="gw-field"><label class="gw-label" for="noteRemindField">Avisarme el (opcional)</label><input class="gw-input" type="datetime-local" id="noteRemindField">
+        <span class="gw-hint">A esa fecha y hora llega una notificación a la campana y al celular de los destinatarios (o de todo el equipo si no eliges ninguno).</span></div>
       <div class="gw-field note-combo">
         <label class="gw-label" for="noteTargetSearch">Destinatarios (opcional)</label>
         <input class="gw-input" type="text" id="noteTargetSearch" data-gw-clearable placeholder="Buscar usuario por nombre…" autocomplete="off" aria-controls="noteTargetDropdown" aria-expanded="false">
@@ -698,6 +700,7 @@ function openNoteModal(iso, opener) {
   noteOpener = opener || document.activeElement;
   noteDateField.value = iso;
   noteTextField.value = '';
+  document.getElementById('noteRemindField').value = '';
   noteTargetSearch.value = '';
   selectedNoteTargets = new Map();
   renderNoteTargetChips();
@@ -785,7 +788,7 @@ document.getElementById('noteModalSave').addEventListener('click', async (e) => 
     try {
       res = await fetch('/api/calendar/notes', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: iso, text, target_staff_ids: Array.from(selectedNoteTargets.keys()) }),
+        body: JSON.stringify({ date: iso, text, target_staff_ids: Array.from(selectedNoteTargets.keys()), remind_at: document.getElementById('noteRemindField').value || null }),
       });
     } catch (err) { showToast('Error de red: el recordatorio no se guardó', 'error'); return; }
     if (res.ok) {

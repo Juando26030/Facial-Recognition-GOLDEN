@@ -96,7 +96,7 @@ TABLES = [
 ]
 SPEC = {t["name"]: t for t in TABLES}
 PERSON_TABLES = ("event_attendees", "access_logs", "area_movements", "inventory_deliveries", "print_logs", "person_changes", "person_change_log", "audit_consent_logs", "web_acceptances")
-STAFF_EVENT_COLUMNS = ("coordinator_staff_id", "commercial_staff_id", "created_by_id", "billed_by_id", "final_db_uploaded_by_id")
+STAFF_EVENT_COLUMNS = ("coordinator_staff_id", "commercial_staff_id", "accounting_staff_id", "inventory_staff_id", "created_by_id", "billed_by_id", "final_db_uploaded_by_id")
 TABLE_NAMES = tuple(t["name"] for t in TABLES)
 
 

@@ -40,3 +40,12 @@ def find_coordinator(db: Session, staff_id) -> "StaffUser | None":
     if staff_id is None:
         return None
     return next((s for s in coordinator_candidates(db) if s.id == staff_id), None)
+
+
+def reviewer_ids(db: Session) -> list:
+    """A quién se le avisa que hay una legalización por revisar (docs/30): los directores de coordinadores; si no hay ninguno, los administradores."""
+    from app.auth import staff_with_role
+    ids = [s.id for s in staff_with_role(db, DIRECTOR_ROLE)]
+    if not ids:
+        ids = [r[0] for r in db.query(StaffUser.id).filter(StaffUser.role.in_(("admin", "super_admin")), StaffUser.is_active == True, StaffUser.archived_at.is_(None)).limit(50).all()]  # noqa: E712
+    return ids

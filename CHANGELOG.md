@@ -8,6 +8,16 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 1 del bloque de diciembre: contable e inventario del evento + notificaciones de todo (migración `0174_notif_push`; **Rama**: pruebas con base solo en GitHub)
+Guía del bloque: `docs/30_PLAN_MODULOS_DIC_2026.md`.
+- **Contable y responsable de inventario asignables al evento** (opcionales, como el comercial): `events.accounting_staff_id` / `events.inventory_staff_id`, en «Nuevo evento» y en «Editar evento»; quedan en el historial del evento (`app/event_roles.py`).
+- **Campana arriba a la derecha**, dentro del encabezado. Sigue sin sondeo: una petición al abrir la página; después se actualiza sola cuando el servidor empuja un aviso.
+- **Notificaciones al celular o al computador aunque Orum esté cerrado** (Web Push estándar, `app/webpush.py`, sin dependencias nuevas ni servicios de pago). Se activa por dispositivo desde la campana. En iPhone hace falta «Agregar a inicio» (regla de Apple). Requiere el secreto `webpush-vapid-key` (`deploy/gcp/webpush_secret.sh`, una vez por entorno); sin él todo lo demás funciona.
+- **Qué avisos recibo**: por grupo (eventos, me asignaron algo, inventario, CRM, recordatorios, legalizaciones, facturación, sistema), al celular y por correo. La campana recibe siempre.
+- **Avisos nuevos** (`app/notify_hooks.py`; nunca a quien hizo la acción, nunca con datos de asistentes): evento creado, te asignaron a un evento, cambio de estado, cambio de datos, base cargada, inventario listo / devuelto, oportunidad asignada o movida, tarea asignada, cotización enviada/aprobada/rechazada, recordatorio del calendario dirigido, legalización enviada/aprobada/devuelta.
+- **Recordatorios programados sin consultas periódicas** (`app/reminders.py`): tareas y llamadas del CRM (a la hora del «recordatorio» y a la hora de la actividad) y notas del calendario con «Avisarme el». Cada uno es UNA tarea de Cloud Tasks a su hora.
+- La cola se despierta sola al confirmar la transacción que creó el aviso (`notifications.kick_later`).
+
 ## 2026-12-01 — Portal de inicio animado según el rol (rama `feat/portal-inicio-0171`, sobre la línea con migraciones hasta 0171, sin desplegar; **Rama**: sin probar con base)
 
 - **Al entrar ya no se cae directo en «Clientes»:** se abre `/inicio`, con una tarjeta grande por cada opción del menú lateral y, en cada una, una escena 3D con personitas: el MISMO motor de animación del sitio web

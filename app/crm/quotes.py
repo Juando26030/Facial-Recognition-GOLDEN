@@ -333,6 +333,8 @@ def set_stage(db: Session, staff: StaffUser, q: CrmQuote, new_stage: str, expect
     history.record(db, q, "quote", before, staff_id=staff.id)
     q.updated_at = utcnow()
     db.flush()
+    from app import notify_hooks          # docs/30: aviso a quien la creó (y a los administradores si se aprobó)
+    notify_hooks.crm_quote_stage(db, q, new_stage, staff)
     return q
 
 

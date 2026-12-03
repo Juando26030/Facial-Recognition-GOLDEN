@@ -36,7 +36,7 @@ PAGE_MAX = 100
 
 # Columnas de texto/fecha de `events` que registra el historial (la clave es la de la plantilla de evento).
 SCALAR_KEYS = ("name", "country", "city", "location", "address", "start_date", "end_date", "event_time_start", "event_time_end", "setup_date", "setup_time_start", "setup_time_end", "notes")
-EXTRA_LABELS = {"state_id": "Estado", "bandana": "Color de pañoleta"}
+EXTRA_LABELS = {"state_id": "Estado", "bandana": "Color de pañoleta", "accounting_staff_id": "Contable asignado", "inventory_staff_id": "Responsable de inventario"}
 STATE_KEYS = ("state_id",)          # los que se registran con source «state»
 _TIME = re.compile(r"^(\d{1,2}):(\d{2})$")
 
@@ -120,6 +120,8 @@ def snapshot(db: Session, event: Event) -> dict:
     snap = {k: getattr(event, k, None) for k in SCALAR_KEYS}
     snap["coordinator_staff_id"] = _staff_name(db, event.coordinator_staff_id)
     snap["commercial_staff_id"] = _staff_name(db, event.commercial_staff_id)
+    snap["accounting_staff_id"] = _staff_name(db, getattr(event, "accounting_staff_id", None))          # 0174 (docs/30)
+    snap["inventory_staff_id"] = _staff_name(db, getattr(event, "inventory_staff_id", None))
     sup = db.get(SuperEvent, event.super_event_id) if event.super_event_id else None
     snap["super_event_id"] = sup.name if sup is not None else (f"#{event.super_event_id}" if event.super_event_id else None)
     etype = db.get(EventType, event.event_type_id) if event.event_type_id else None
@@ -150,6 +152,9 @@ def record(db: Session, event: Event, before: dict, staff: Optional[StaffUser], 
         rows.append(row)
     db.add_all(rows)
     db.flush()
+    if notify:
+        from app import notify_hooks          # docs/30: campana + celular a los involucrados (reasignación, estado, datos); los interruptores no avisan
+        notify_hooks.event_changed(db, event, staff, changes, source)
     key_rows = [r for r, c in zip(rows, changes) if c["required"]]
     if notify and key_rows:
         for rid in recipients(db, event, staff):

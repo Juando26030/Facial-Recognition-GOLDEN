@@ -26,7 +26,7 @@ from app.database import get_db
 from app.models import Event, EventStaffAuthorization, User, AccessLog, EventAttendee, PersonChange, PersonChangeLog, PrintLog, StaffUser, BulkJob
 from app.biometrics import BiometricEngine
 from app.reports import ReportManager
-from app import testperson, person_code, name_index
+from app import testperson, person_code, name_index, notify_hooks
 from app.auth import ROLE_HIERARCHY, effective_roles, get_current_staff, get_event_for_staff, require_event_in_progress, require_role, require_role_excluding, require_role_or_client
 from app import formsvc, status_changes, regtime, roster_append, biometric_setup, bulk_jobs, bulk_steps, crypto, event_rules, faces_version, minors, privacy, roster_columns, security, digital_badge, faces, heavy, legal_texts, uploads, safe_limits
 from app import consent as consent_mod
@@ -2440,6 +2440,7 @@ def _bulk_register_impl(
         if not has_excel:
             carried_ids, source_name = _carry_source_events(db, event, source_event_id, staff)
             event.roster_uploaded = True
+            notify_hooks.roster_loaded(db, event, len(carried_ids), staff)          # docs/30: solo el conteo, sin nombres
             db.commit()
             return {
                 "message": f"Se agregaron {len(carried_ids)} personas de: {source_name} (quedan como No registrado).",
@@ -2934,6 +2935,7 @@ def _bulk_register_impl(
         shown = ", ".join(str(n) for n in birth_bad_rows[:30]) + ("…" if len(birth_bad_rows) > 30 else "")
         errors.insert(0, f"⚠️ {len(birth_bad_rows)} fila(s) con fecha de nacimiento que no se pudo entender: fila(s) {shown}. Usa DD/MM/AAAA, AAAA-MM-DD o una fecha de Excel.")
     birth_summary = {"completed": birth_completed, "replaced": birth_replaced, "kept_rows": birth_kept_rows, "unreadable_rows": birth_bad_rows, "ignored_rows": birth_ignored_rows}
+    notify_hooks.roster_loaded(db, event, count + len(carried_ids), staff)          # docs/30: solo el conteo, sin nombres
     db.commit()
     message = f"Carga completa: {count} perfiles cargados."
     if carried_ids:

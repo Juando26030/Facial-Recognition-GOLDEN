@@ -3,14 +3,15 @@ eventos por rango de fechas, con los mismos filtros de pertenencia que /eventos
 (commercial_staff_id/coordinator_staff_id, ver events.py), más recordatorios libres sobre un día
 cualquiera (CalendarNote) para dejar anotaciones de equipo ("llamar al cliente X") sin tener que
 atarlas a un evento en particular."""
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app import audit_actions
+from app import audit_actions, notify_hooks, reminders
+from app.timeutil import local_to_utc, to_local, utcnow
 from app.auth import require_role, scope_events_query
 from app.database import get_db
 from app.models import CalendarNote, Event, StaffUser
@@ -70,6 +71,21 @@ class CalendarNoteIn(BaseModel):
     date: date
     text: str
     target_staff_ids: list = []
+    remind_at: Optional[str] = None          # 0174: «avisarme» en hora LOCAL («2026-12-24T08:00»); vacío = sin recordatorio programado
+
+
+def _remind_utc(raw: Optional[str]):
+    """Hora local escrita por la persona -> UTC (naive). 400 si no se entiende o ya pasó."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        when = local_to_utc(datetime.fromisoformat(raw[:16]))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="La fecha y hora del aviso no es válida")
+    if when <= utcnow():
+        raise HTTPException(status_code=400, detail="La fecha y hora del aviso ya pasó: elige una futura")
+    return when
 
 
 def _serialize_note(n: CalendarNote) -> dict:
@@ -79,6 +95,7 @@ def _serialize_note(n: CalendarNote) -> dict:
         "created_by_id": n.created_by_id,
         "created_by_name": (n.created_by.full_name or n.created_by.username) if n.created_by else None,
         "target_staff_ids": targets,
+        "remind_at": to_local(n.remind_at).strftime("%Y-%m-%dT%H:%M") if getattr(n, "remind_at", None) else None,
     }
 
 
@@ -123,7 +140,11 @@ def create_calendar_note(
 
     note = CalendarNote(date=data.date, text=text, created_by_id=staff.id)
     note.set_targets(target_ids)
+    note.remind_at = _remind_utc(data.remind_at)
     db.add(note)
+    db.flush()
+    notify_hooks.calendar_note(db, note, staff)          # docs/30: aviso a quienes se dirigió y recordatorio programado a su hora
+    reminders.schedule_note(db, note)
     db.commit()
     db.refresh(note)
     return _serialize_note(note)

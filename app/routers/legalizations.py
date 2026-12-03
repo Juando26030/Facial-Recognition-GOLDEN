@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import audit_actions, coordination, legalization_svc as svc, uploads
+from app import audit_actions, coordination, legalization_svc as svc, notify_hooks, uploads
 from app import legalization_xlsx as lx
 from app.auth import get_event_for_staff, require_role
 from app.database import get_db
@@ -332,6 +332,7 @@ def submit(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depe
     leg.status, leg.submitted_at, leg.submitted_by_id, leg.updated_at = "enviada", utcnow(), staff.id, utcnow()
     leg.reviewed_at, leg.reviewed_by_id, leg.review_note = None, None, None
     audit_actions.record(db, staff, "submit", "event_legalization", leg.id, event.event_code, f"evento {event.id}")
+    notify_hooks.legalization(db, event, "submitted", staff, reviewers=coordination.reviewer_ids(db))          # docs/30
     db.commit()
     return _view(db, event, leg, staff)
 
@@ -367,6 +368,7 @@ def approve(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Dep
             e.approved, e.approved_by_id, e.approved_at = True, staff.id, now
     leg.status, leg.reviewed_at, leg.reviewed_by_id, leg.updated_at = "aprobada", now, staff.id, now
     audit_actions.record(db, staff, "approve", "event_legalization", leg.id, event.event_code, f"evento {event.id}")
+    notify_hooks.legalization(db, event, "approved", staff, reviewers=[leg.submitted_by_id])
     db.commit()
     return _view(db, event, leg, staff)
 
@@ -382,6 +384,7 @@ def return_to_coordinator(event_id: int, body: NoteIn, db: Session = Depends(get
     now = utcnow()
     leg.status, leg.review_note, leg.reviewed_at, leg.reviewed_by_id, leg.updated_at = "devuelta", note, now, staff.id, now
     audit_actions.record(db, staff, "return", "event_legalization", leg.id, event.event_code, f"evento {event.id}")
+    notify_hooks.legalization(db, event, "returned", staff, note=note, reviewers=[leg.submitted_by_id])
     db.commit()
     return _view(db, event, leg, staff)
 

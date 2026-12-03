@@ -20,7 +20,7 @@ from app.database import get_db
 from app import event_archive, event_rules, formsvc, inventory_svc
 from app import event_codes, event_contacts, event_duplicate, event_transfer as et
 from app.crm import platform_link as crm_link
-from app import coordination, event_history, event_lease, public_slug, person_history
+from app import coordination, event_history, event_lease, event_roles, notify_hooks, public_slug, person_history
 from app import event_template as event_tpl
 from app import event_template_svc
 from app import pledge, testperson, workday
@@ -96,6 +96,8 @@ class EventIn(BaseModel):
     setup_time_start: Optional[str] = None
     setup_time_end: Optional[str] = None
     coordinator_staff_id: Optional[int] = None
+    accounting_staff_id: Optional[int] = None  # 0174 (docs/30): contable asignado (rol contabilidad), opcional
+    inventory_staff_id: Optional[int] = None   # 0174: responsable de inventario (rol almacén), opcional
     commercial_staff_id: Optional[int] = None  # Sprint 2.4 Fase 5: si no viene, se resuelve en create_event (self si el creador es comercial; si la plantilla lo exige, obligatorio elegir si es admin+)
     bandana_color: Optional[str] = None  # Sprint 2.4 Fase 12: "Color de pañoleta", hex #rrggbb
     bandana_color_name: Optional[str] = None  # nombre libre para ese color (ej. "Rojo Golden")
@@ -135,6 +137,8 @@ class EventUpdate(BaseModel):
     setup_time_end: Optional[str] = None
     coordinator_staff_id: Optional[int] = None
     commercial_staff_id: Optional[int] = None
+    accounting_staff_id: Optional[int] = None  # 0174: null explícito = quitar al contable asignado
+    inventory_staff_id: Optional[int] = None   # 0174: null explícito = quitar al responsable de inventario
     bandana_color: Optional[str] = None
     bandana_color_name: Optional[str] = None
     notes: Optional[str] = None
@@ -169,6 +173,8 @@ def _serialize(e: Event) -> dict:
         "coordinator_name": (e.coordinator.full_name or e.coordinator.username) if e.coordinator else None,
         "commercial_staff_id": e.commercial_staff_id,
         "commercial_name": (e.commercial.full_name or e.commercial.username) if e.commercial else None,
+        "accounting_staff_id": e.accounting_staff_id, "accounting_name": (e.accounting.full_name or e.accounting.username) if e.accounting else None,
+        "inventory_staff_id": e.inventory_staff_id, "inventory_name": (e.inventory_staff.full_name or e.inventory_staff.username) if e.inventory_staff else None,
         "bandana_color": e.bandana_color,
         "bandana_color_name": e.bandana_color_name,
         "created_at": e.created_at.isoformat() if e.created_at else None,
@@ -490,6 +496,8 @@ def create_event(
         if not coord or (staff_tenant_enforced(staff) and coord.tenant_id != staff.tenant_id):          # 23-nov-2026 (Fase 4): idem
             raise HTTPException(status_code=400, detail="El coordinador asignado no es válido")
 
+    event_roles.check(db, staff, "accounting", data.accounting_staff_id)
+    event_roles.check(db, staff, "inventory", data.inventory_staff_id)
     event_types_router.check_assignable(db, data.event_type_id)
     if data.super_event_id is not None:
         sup = db.query(SuperEvent).filter(SuperEvent.id == data.super_event_id).first()
@@ -524,6 +532,7 @@ def create_event(
     except event_contacts.ContactError as e:
         raise HTTPException(status_code=400, detail=str(e))
     crm_link.link_new_event(db, staff, event)          # CRM: el evento nace con su oportunidad ganada (y su cuenta, si faltaba); un fallo del CRM no impide crear el evento
+    notify_hooks.event_created(db, event, staff)          # docs/30: campana + celular a los asignados y a los administradores
     db.commit()
     db.refresh(event)
     return _serialize(event)
@@ -626,6 +635,10 @@ def update_event(
         if not commercial or (staff_tenant_enforced(staff) and commercial.tenant_id != staff.tenant_id):          # 23-nov-2026 (Fase 4): una cuenta de otra empresa no asigna personal de Golden
             raise HTTPException(status_code=400, detail="La comercial asignada no es válida")
 
+    sent = data.dict(exclude_unset=True)
+    for which, col in event_roles.COLUMN.items():          # 0174: solo se valida si lo mandan y cambia (null explícito = quitarlo)
+        if col in sent and sent[col] != getattr(event, col):
+            event_roles.check(db, staff, which, sent[col])
     event_types_router.check_assignable(db, data.event_type_id, event.event_type_id)
     if data.super_event_id is not None:
         sup = db.query(SuperEvent).filter(SuperEvent.id == data.super_event_id).first()

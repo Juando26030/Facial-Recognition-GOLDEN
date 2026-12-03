@@ -1051,6 +1051,22 @@ def contingency_enabled() -> bool:
     return os.getenv("CONTINGENCY_ENABLED", "1").strip().lower() in ("1", "true", "yes", "on")          # 25-nov-2026 (decisión de Juan David, docs/28): encendido por defecto; solo un valor explícito lo apaga
 
 
+@app.get("/gw-push-sw.js", include_in_schema=False)
+def push_service_worker():
+    """Service worker de las notificaciones al celular (static/js/gw-push-sw.js; docs/30 fase 1). Va en la raíz para que su alcance sea toda la aplicación. NO intercepta peticiones (no tiene `fetch`):
+    solo recibe el aviso que empuja el servidor, lo muestra y avisa a las pestañas abiertas. Convive con el del quiosco (/kiosk/sw.js), que sigue controlando sus páginas."""
+    source = open(os.path.join("static", "js", "gw-push-sw.js"), encoding="utf8").read()
+    return Response(source, media_type="application/javascript", headers={"Cache-Control": "no-cache, max-age=0", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest():
+    """Manifiesto de la aplicación: permite «Agregar a la pantalla de inicio» (en iPhone es requisito de Apple para recibir notificaciones). Sin datos; se guarda en caché un día."""
+    body = {"name": "Orum", "short_name": "Orum", "start_url": "/inicio", "scope": "/", "display": "standalone", "background_color": "#0b1437", "theme_color": "#0b1437", "lang": "es",
+            "icons": [{"src": "/static/img/orum-app-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/static/img/orum-app-512.png", "sizes": "512x512", "type": "image/png"}]}
+    return Response(json.dumps(body), media_type="application/manifest+json", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/kiosk/sw.js", include_in_schema=False)
 def kiosk_service_worker():
     """Service worker del quiosco (static/js/kiosk-sw.js): solo guarda el caparazón de `/kiosk/<id>/registro` y `/static/*` para recargar la página sin red; nunca la API ni el roster. Va en

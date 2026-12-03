@@ -56,6 +56,8 @@ def people(db: Session) -> dict:
             .order_by(StaffUser.full_name, StaffUser.username).limit(500).all())
     out["commercial"] = [{"id": r[0], "name": r[1] or r[2]} for r in rows]
     out["coordinator"] = [{"id": s.id, "name": s.full_name or s.username} for s in coordination.coordinator_candidates(db)]
+    from app import event_roles          # 0174 (docs/30): contable e inventario asignables al evento
+    out.update(event_roles.options(db))
     return out
 
 

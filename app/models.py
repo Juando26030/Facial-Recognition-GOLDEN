@@ -403,6 +403,8 @@ class Event(Base):
     created_by = relationship("StaffUser", foreign_keys=[created_by_id])
     coordinator = relationship("StaffUser", foreign_keys=[coordinator_staff_id])
     commercial = relationship("StaffUser", foreign_keys=[commercial_staff_id])
+    accounting = relationship("StaffUser", foreign_keys=[accounting_staff_id])
+    inventory_staff = relationship("StaffUser", foreign_keys=[inventory_staff_id])
     billed_by = relationship("StaffUser", foreign_keys=[billed_by_id])
     local_by = relationship("StaffUser", foreign_keys=[local_by_id])
     final_db_uploaded_by = relationship("StaffUser", foreign_keys=[final_db_uploaded_by_id])

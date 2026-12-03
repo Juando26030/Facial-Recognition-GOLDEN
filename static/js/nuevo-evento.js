@@ -63,7 +63,7 @@
       return '<section class="gw-wizard__panel" data-gw-wizard-panel aria-labelledby="neT' + i + '"' + (i ? ' hidden' : '') + '>' +
         '<h3 class="gw-nuevo__panel-title" id="neT' + i + '" tabindex="-1">' + esc(s.title) + '</h3>' +
         '<div class="gw-fields-row gw-fields-row--2 gw-nuevo__cols3">' + s.keys.map((k) => EF.renderField(fields[k], { ctx: ctx })).join('') + '</div>' +
-        (last ? '<div id="neContactsWrap"><h4 class="gw-nuevo__section">Contactos del cliente</h4><p class="gw-hint">Por defecto entra el contacto principal del cliente en el CRM; puedes elegir otros, agregar uno a mano o poner varios. El principal recibe el informe final y la encuesta.</p><div id="neContacts"></div></div><div id="neInvWrap"><h4 class="gw-nuevo__section">Inventario</h4><p class="gw-hint">Productos del catálogo que pide este evento. Almacén registra después lo que sale, vuelve y se consume.</p><div id="neInventory"></div></div><h4 class="gw-nuevo__section">Resumen</h4><div class="gw-nuevo__summary" id="neSummary" aria-live="polite"></div>' : '') +
+        (last ? rolesBlock() + '<div id="neContactsWrap"><h4 class="gw-nuevo__section">Contactos del cliente</h4><p class="gw-hint">Por defecto entra el contacto principal del cliente en el CRM; puedes elegir otros, agregar uno a mano o poner varios. El principal recibe el informe final y la encuesta.</p><div id="neContacts"></div></div><div id="neInvWrap"><h4 class="gw-nuevo__section">Inventario</h4><p class="gw-hint">Productos del catálogo que pide este evento. Almacén registra después lo que sale, vuelve y se consume.</p><div id="neInventory"></div></div><h4 class="gw-nuevo__section">Resumen</h4><div class="gw-nuevo__summary" id="neSummary" aria-live="polite"></div>' : '') +
         '</section>';
     }).join('');
     const mounted = EF.afterMount(form, { loadCities: citiesFor, geoUrl: root.dataset.geoUrl, fields: fields });          // país/ciudad con la lista fija de la plataforma (GWGeo); si no carga, sugerencias del servidor
@@ -77,6 +77,15 @@
     nextBtn.disabled = false;
     if (window.GW && GW.wizard) GW.wizard.go(form, 0);
     document.dispatchEvent(new CustomEvent('gw:newevent-rendered', { detail: { form: form, template: tpl, enhanced: mounted } }));
+  }
+  // Contable e inventario del evento (0174, docs/30): opcionales; reciben los avisos del evento. Solo aparecen si hay cuentas con esos roles.
+  function rolesBlock() {
+    const people = (ctx && ctx.people) || {}, acc = people.accounting || [], inv = people.inventory || [];
+    if (!acc.length && !inv.length) return '';
+    const sel = (id, label, rows) => rows.length ? '<div class="gw-field"><label class="gw-label" for="' + id + '">' + label + '</label><select class="gw-select" id="' + id + '"><option value="">Sin asignar</option>' +
+      rows.map((p) => '<option value="' + p.id + '">' + esc(p.name) + '</option>').join('') + '</select></div>' : '';
+    return '<div id="neRolesWrap"><h4 class="gw-nuevo__section">Contable e inventario</h4><p class="gw-hint">Opcional. Quien elijas recibe las notificaciones de este evento.</p>' +
+      '<div class="gw-fields-row gw-fields-row--2">' + sel('neAccounting', 'Contable asignado', acc) + sel('neInventoryStaff', 'Responsable de inventario', inv) + '</div></div>';
   }
   // Inventario (Fase 5): los productos activos del catálogo se piden aquí como cantidades; se guardan justo después de crear el evento (PUT /api/events/<id>/inventory-plan).
   let invCtrl = null;
@@ -259,6 +268,7 @@
       payload[key] = v;
     }));
     if (Object.keys(extra).length) payload.extra = extra;
+    [['neAccounting', 'accounting_staff_id'], ['neInventoryStaff', 'inventory_staff_id']].forEach((pair) => { const el = document.getElementById(pair[0]); if (el && el.value) payload[pair[1]] = Number(el.value); });
     const contacts = contactsCtrl ? contactsCtrl.value() : null;          // null = no cargaron: el servidor pone el contacto principal del CRM
     if (contacts) payload.contacts = contacts;
     return payload;

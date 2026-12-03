@@ -34,7 +34,7 @@ SECTIONS = ("evento", "campos", "zonas", "inventario", "escarapelas")
 MAX_ASSET_BYTES = 8 * 1024 * 1024
 EVENT_EXCLUDE = frozenset({
     "id", "tenant_id", "event_code", "status", "state_id", "event_type_id", "super_event_id", "created_at", "created_by_id",
-    "coordinator_staff_id", "commercial_staff_id", "certificates_token", "accept_mail_run", "biometrics_locked", "roster_uploaded", "faces_version",
+    "coordinator_staff_id", "commercial_staff_id", "accounting_staff_id", "inventory_staff_id", "certificates_token", "accept_mail_run", "biometrics_locked", "roster_uploaded", "faces_version",
     "archived_at", "archived_by_id", "data_archived_at", "finalized_at", "biometrics_purged_at", "report_pdf_path", "report_uploaded_at", "logo_path",
     "billed_at", "billed_by_id", "final_db_key", "final_db_name", "final_db_uploaded_at", "final_db_uploaded_by_id", "public_slug",
     "precalculo_garantia", "precalculo_autorizado", "precalculo_anexo_ref", "precalculo_anexo_fecha",

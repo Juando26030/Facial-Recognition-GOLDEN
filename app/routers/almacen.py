@@ -12,6 +12,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app import almacen, almacen_label, almacen_moves as moves, almacen_novelties as nov, almacen_photos, audit_actions, inventory, inventory_svc
+from app import notify_hooks
 from app.auth import require_role_or_any
 from app.database import get_db
 from app.models import AppSetting, AuditAction, Event, EventChecklistRow, EventInventoryItem, InventoryMovement, InventoryNovelty, InventoryProduct, InventoryUnit, StaffUser
@@ -449,6 +450,7 @@ def move(data: dict, db: Session = Depends(get_db), staff: StaffUser = Depends(M
     db.flush()
     title = almacen.unit_title(product.name, unit.number) if unit is not None else product.name
     audit_actions.record(db, staff, "create", "almacen_movement", event.id, event.name, f"{mode}: {title}" + (f" x{qty}" if unit is None else "") + (" (Plan B)" if plan_b else "") + (" (con razón)" if reason else ""))
+    notify_hooks.inventory_progress(db, event, mode, staff)          # docs/30: «inventario listo» / «devuelto» una sola vez
     db.commit()
     extras = db.query(func.coalesce(func.sum(InventoryMovement.extra), 0)).filter(InventoryMovement.event_id == event.id, InventoryMovement.product_id == product.id,
                                                                                 InventoryMovement.kind == "salida", InventoryMovement.voided_at.is_(None)).scalar() or 0
