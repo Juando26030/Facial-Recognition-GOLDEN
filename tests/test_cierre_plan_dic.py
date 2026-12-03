@@ -313,7 +313,7 @@ def test_new_screens_use_the_common_tabs_and_the_single_save_bar():
                                 ("contabilidad.html", "contabilidad", "contabilidad.js", None)):
         page, code = read("templates", tpl), read("static", "js", js)
         assert f'id="paramsRoot" data-tabs-key="{key}"' in page and '{% include "_gw_savebar.html" %}' in page and "js/params-save.js" in page, tpl
-        assert page.index("js/params-save.js") < page.index(f"js/{js}") and 'aria-orientation="vertical"' in page, tpl          # el motor se carga antes que la pantalla
+        assert page.index("path='js/params-save.js'") < page.index(f"path='js/{js}'") and 'aria-orientation="vertical"' in page, tpl          # el motor se carga antes que la pantalla
         assert "Guardar ajustes" not in page and "gw:tabshow" in code and "t.setAttribute('aria-selected'" not in code, tpl          # ni botón propio de guardar ni pestañas propias
         if psave:
             assert f'data-psave="{psave}"' in page and f"GWParams.register({{ key: '{psave}'" in code and "$('paramsSaveBtn').click()" in code, tpl

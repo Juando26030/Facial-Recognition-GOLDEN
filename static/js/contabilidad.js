@@ -296,6 +296,6 @@
   loaders.eventos = () => { if (!cur) loadEvents(); };
   loaders.resultado = loadResult; loaders.liquidacion = loadPayroll; loaders.digitadores = loadDir; loaders.tipos = loadTypes;
   const wanted = new URLSearchParams(location.search).get('evento');
-  document.addEventListener('DOMContentLoaded', () => { const h = (location.hash || '').replace('#', ''); if (h) showTab(h); });          // un enlace con #pestaña manda sobre la última recordada
+  document.addEventListener('DOMContentLoaded', () => { const h = (location.hash || '').replace('#', ''); if (wanted) showTab('eventos'); else if (h) showTab(h); });          // un enlace con #pestaña manda sobre la última recordada
   if (wanted && /^\d+$/.test(wanted)) openEvent(wanted);
 })();
