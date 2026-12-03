@@ -204,6 +204,7 @@ class CalendarNote(Base):
     text = Column(String, nullable=False)
     created_by_id = Column(Integer, ForeignKey('staff_users.id'), nullable=False)
     target_staff_ids = Column(Text, nullable=True)
+    remind_at = Column(DateTime, nullable=True)   # 0174: «avisarme» (UTC); lo programa app/reminders.py
     created_at = Column(DateTime, default=utcnow)
 
     created_by = relationship("StaffUser")
@@ -272,6 +273,8 @@ class Event(Base):
     notes = Column(Text)
     status = Column(String, default='creado', nullable=False)  # creado | en_proceso | finalizado
     coordinator_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)
+    accounting_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)  # 0174 (dic-2026, docs/30): contable asignado al evento (rol contabilidad, opcional)
+    inventory_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)   # 0174: responsable de inventario/almacén asignado al evento (opcional)
     commercial_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)  # Sprint 2.4 Fase 5 (2026-09-16): quién es "el comercial dueño" del evento — nullable porque eventos viejos no tienen uno; para eventos nuevos es obligatorio a nivel de API (ver routers/events.py: create_event), no a nivel de columna, mismo criterio que coordinator_staff_id
     bandana_color = Column(String, nullable=True)  # "Color de pañoleta" (Sprint 2.4 Fase 12, 2026-09-17, pedido explícito) — hex (#rrggbb) elegido con <input type="color"> (gotero incluido); identifica el evento en el Calendario en vez del color por estado
     bandana_color_name = Column(String, nullable=True)  # nombre libre que el cliente/equipo le da a ese color (ej. "Rojo Golden") — el hex por sí solo no dice nada si el equipo usa sus propios nombres
@@ -1373,6 +1376,31 @@ class Notification(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
     read_at = Column(DateTime, nullable=True)
     __table_args__ = (UniqueConstraint('staff_user_id', 'dedupe_key', name='uq_notification_dedupe'), Index('ix_notifications_user_unread', 'staff_user_id', 'read_at'))
+
+
+class PushSubscription(Base):
+    """Un celular/navegador de una cuenta que recibe notificaciones aunque la página esté cerrada (Web Push con VAPID, app/webpush.py; 0174). Se borra solo cuando el servicio de push dice que ya no existe (404/410)."""
+    __tablename__ = 'push_subscriptions'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    staff_user_id = Column(Integer, ForeignKey('staff_users.id', ondelete='CASCADE'), nullable=False, index=True)
+    endpoint = Column(Text, nullable=False, unique=True)
+    p256dh = Column(String(200), nullable=False)
+    auth = Column(String(100), nullable=False)
+    user_agent = Column(String(200), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    last_ok_at = Column(DateTime, nullable=True)
+    fail_count = Column(Integer, nullable=False, default=0, server_default='0')
+
+
+class NotificationPref(Base):
+    """Preferencia de una cuenta por grupo de aviso (app/notifications.GROUPS): al celular y por correo. Sin fila = lo de por defecto del grupo. La campana siempre recibe (0174)."""
+    __tablename__ = 'notification_prefs'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    staff_user_id = Column(Integer, ForeignKey('staff_users.id', ondelete='CASCADE'), nullable=False)
+    grp = Column(String(20), nullable=False)
+    push = Column(Boolean, nullable=False, default=True, server_default=text('true'))
+    mail = Column(Boolean, nullable=False, default=True, server_default=text('true'))
+    __table_args__ = (UniqueConstraint('staff_user_id', 'grp', name='uq_notif_pref'),)
 
 
 class EventInventoryItem(Base):
