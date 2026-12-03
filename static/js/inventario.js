@@ -71,7 +71,7 @@
   async function ensureFresh(id) { if (id && !knows(id)) await refreshUsers('hard'); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshUsers(false); });
   window.addEventListener('focus', () => refreshUsers(false));
-  setInterval(() => { if (!document.hidden) refreshUsers(false); }, 60000);
+  { const tick = () => { if (!document.hidden) refreshUsers(false); }; if (window.GW && window.GW.poll) window.GW.poll(tick, 60000); else setInterval(tick, 60000); }          // 3-dic-2026: por la puerta de inactividad (toast.js, GW.idle): sin uso 60 s no consulta la base
 
   async function loadItems() {
     const box = $('itemsList');

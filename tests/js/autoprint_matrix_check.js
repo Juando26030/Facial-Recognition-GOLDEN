@@ -64,7 +64,7 @@ global.window = {
 };
 const body = new El('body');
 global.document = { getElementById: (id) => (id === 'gwSearchHint' ? els.hint : els[id] || null), createElement: (t) => (t === 'div' ? new Modal() : new El(t)), visibilityState: 'visible', head: new El('head'), body, addEventListener() {} };
-global.FormData = class { constructor() { this.m = {}; } append(k, v) { this.m[k] = v; } get(k) { return this.m[k]; } entries() { return Object.entries(this.m); } };
+global.FormData = class { constructor() { this.m = {}; } append(k, v) { this.m[k] = v; } get(k) { return this.m[k]; } has(k) { return k in this.m; } set(k, v) { this.m[k] = v; } entries() { return Object.entries(this.m); } };
 global.setInterval = () => 1;
 let now = 9_000_000, timers = [];
 global.setTimeout = (f, ms) => { const t = { f, at: now + ms }; timers.push(t); return t; };

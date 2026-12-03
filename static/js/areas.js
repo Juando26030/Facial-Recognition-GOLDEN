@@ -284,7 +284,7 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshUsers(false); });
   window.addEventListener('focus', () => refreshUsers(false));
-  setInterval(() => { if (!document.hidden) refreshUsers(false); }, 60000);
+  { const tick = () => { if (!document.hidden) refreshUsers(false); }; if (window.GW && window.GW.poll) window.GW.poll(tick, 60000); else setInterval(tick, 60000); }          // 3-dic-2026: por la puerta de inactividad (toast.js, GW.idle): sin uso 60 s no consulta la base
 
   // Buscador único (static/js/person-finder.js): cédula, nombre o empresa con coincidencias en vivo; QR propio, vCard (de Golden o ajena), dinámico y lector de mano. Elegir de la lista o Enter con un solo resultado exacto registra.
   const finder = PersonFinder.attach({
