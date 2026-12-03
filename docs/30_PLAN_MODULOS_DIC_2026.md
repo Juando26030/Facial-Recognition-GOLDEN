@@ -126,6 +126,16 @@ Los módulos del kiosco (bingo, asamblea) siguen el estilo de sus vecinos del ki
 - Asamblea: módulo del kiosco; voto por QR de la escarapela o enlace personal, y por el operador para quien no tenga celular; tope de poderes configurable; área delimitada opcional y, si está encendida, el voto fuera del área o sin ubicación SE ANULA sin revisión manual.
 - Orden: el de este documento (no hay evento próximo que obligue a adelantar nada). Al final, la revisión de costos de Neon y Cloud como máxima prioridad.
 
+## Cómo quedó frente al plan (3-dic-2026): diferencias y pendientes
+Lo construido sigue este documento salvo en esto (cada punto está también en el CHANGELOG):
+- **Fase 3:** el «documento de cobro» que genera Orum tiene un formato fijo; **falta** el tipo de documento «Factura» en el diseñador de PDF del CRM. Las jornadas quedaron en su propia pestaña de «Usuarios del evento» (no dentro del Llamado).
+- **Fase 4:** los gastos con proveedores van en `event_costs` (el nombre `event_expenses` ya era de las legalizaciones). El tablero quedó en Contabilidad › Resultado (no en el panel de Gastos). La infraestructura por evento usa el reparto por actividad que ya existía en `app/infra_costs.py`; **no** se creó `event_usage_daily` (un medidor por petición costaría más nube de la que ahorra saber el dato).
+- **Fase 5:** la pantalla pública es `/bingo/<código>` (`/b/` ya era la escarapela digital). El cartón virtual se abre con su enlace (se copia desde «Cartones»); **falta** ponerlo como botón en la escarapela digital. La voz de la ruleta se enciende en Ruleta › Diseño visual. Los juegos de un servidor local **no** suben a la nube al sincronizar.
+- **Fase 6:** el área delimitada es centro + radio («Tomar mi ubicación»), **sin** dibujarla en un mapa. El acta tiene formato fijo (**falta** el diseñador del CRM). El voto es por enlace personal (copiado o por correo); **falta** el QR en la escarapela.
+- **Fase 7:** el participante entra con su enlace personal (se lo damos en pantalla y por correo), no con un código por correo. El pago por Wompi se confirma consultando la referencia cuando la persona vuelve o pulsa «Ya pagué» (**sin** aviso automático de Wompi).
+- **Fase 8:** se revisó el código; **falta** medir la factura real después de un mes (`docs/31_REVISION_COSTOS_DIC_2026.md`).
+- **Nada de las fases 3 a 8 se ha visto en una pantalla ni en un celular real:** solo pasó las pruebas automáticas de GitHub. La primera prueba real es en staging.
+
 ## Estado
 
 | Fase | Estado | Commit |
