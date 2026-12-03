@@ -20,7 +20,7 @@ else
   head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' | gcloud secrets versions add "$S" --data-file=- >/dev/null
   echo "✓ $S creado."
 fi
-for sa in "$SA_APP" "$SA_OPS" "$SA_SVC_WEB" "$SA_SVC_PUBLICO"; do
-  gcloud secrets add-iam-policy-binding "$S" --member "serviceAccount:$(sa_email "$sa")" --role roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 || true
+for sa in "$SA_APP" "$SA_OPS" "$SA_SVC_WEB" "$SA_SVC_PUBLICO" "$SA_SVC_BIOMETRIA"; do
+  gcloud secrets add-iam-policy-binding "$S" --member "serviceAccount:$(sa_email "$sa")" --role roles/secretmanager.secretAccessor --quiet >/dev/null || echo "⚠ no se pudo dar permiso a $sa" >&2
 done
 echo "== LISTO ($GOLDEN_ENV): el próximo despliegue conecta la llave sola (WEBPUSH_VAPID_KEY)."
