@@ -688,11 +688,9 @@ def apply_wompi_event(db: Session, txn: dict, account_id: Optional[int], env: st
     s = settings_of(pool)
     if not s["fee"]["enabled"] or (s["fee"]["account_id"] or None) != (account_id or None):
         return {"ok": True, "ignored": "cuenta distinta a la del pago"}
-    cfg = payment_accounts.cfg_for(db, s["fee"]["account_id"], env == "test")
-    if not cfg:
-        return {"ok": True, "ignored": "ambiente distinto al del pago"}
-    if env == "test" and payment_accounts.cfg_for(db, s["fee"]["account_id"], False):          # con llaves reales configuradas, un aviso de pruebas no aprueba nada
-        return {"ok": True, "ignored": "ambiente distinto al del pago"}
+    cfg = payment_accounts.cfg_for(db, s["fee"]["account_id"], False) or payment_accounts.cfg_for(db, s["fee"]["account_id"], True)          # las mismas llaves con las que se armó el pago (`_checkout`)
+    if not cfg or (env == "test") != bool(cfg.get("test")):
+        return {"ok": True, "ignored": "ambiente distinto al del pago"}          # un aviso de pruebas no aprueba un pago real (ni al revés)
     if int(txn.get("amount_in_cents") or -1) != int(s["fee"]["amount"]) * 100 or txn.get("currency") != "COP":
         return {"ok": True, "ignored": "monto distinto al esperado"}
     if str(txn.get("status") or "").upper() == "APPROVED" and not p.paid:

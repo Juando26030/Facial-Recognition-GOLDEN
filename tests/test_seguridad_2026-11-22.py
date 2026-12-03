@@ -54,7 +54,7 @@ PUBLIC_ROUTES = {
     ("bingo.py", "GET", "/bingo/{token}"), ("bingo.py", "GET", "/bingo/{token}/state"), ("bingo.py", "GET", "/bingo/c/{token}"), ("bingo.py", "GET", "/bingo/c/{token}/state"),          # pantalla y cartón del bingo: solo balotas que ya salieron y el cartón de ese enlace
     ("assembly.py", "GET", "/asamblea/{token}"), ("assembly.py", "GET", "/asamblea/{token}/state"), ("assembly.py", "GET", "/asamblea/v/{token}"), ("assembly.py", "GET", "/asamblea/v/{token}/state"),
     ("assembly.py", "POST", "/asamblea/v/{token}/vote"),          # asamblea: proyector y enlace PERSONAL del votante (el código secreto es la credencial)
-    ("pools.py", "GET", "/polla/{token}"), ("pools.py", "GET", "/polla/{token}/info"), ("pools.py", "POST", "/polla/{token}/join"), ("pools.py", "POST", "/polla/{token}/recover"),
+    ("pools.py", "GET", "/polla/{token}"), ("pools.py", "GET", "/polla/{token}/info"), ("pools.py", "POST", "/polla/{token}/join"), ("pools.py", "POST", "/polla/{token}/recover"), ("pools.py", "POST", "/polla/{token}/login-code"), ("pools.py", "POST", "/polla/{token}/login"),
     ("pools.py", "GET", "/polla/p/{ptoken}"), ("pools.py", "GET", "/polla/p/{ptoken}/state"), ("pools.py", "POST", "/polla/p/{ptoken}/predict"), ("pools.py", "POST", "/polla/p/{ptoken}/check-payment"),          # polla: página pública y enlace PERSONAL del participante (con límites por IP en inscribirse, recuperar y consultar pago)
     ("roulette.py", "GET", "/r/{token}"), ("roulette.py", "GET", "/r/{token}/state"), ("roulette.py", "POST", "/r/{token}/spin"), ("roulette.py", "GET", "/r/{token}/asset/{tenant_id}/{filename}"),
     ("server_keys.py", "POST", "/node/key/claim"),

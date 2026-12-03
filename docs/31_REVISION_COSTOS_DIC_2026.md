@@ -47,3 +47,11 @@ el efecto esperado por cómo funciona cada cosa, no una cifra medida. Las cifras
 - Una pantalla del personal que refresque sola usa `GW.poll`.
 - Lo que deba pasar «a una hora» es UNA tarea de la cola con su hora (`notifications.kick_later`), no una revisión periódica.
 - Los totales que se muestran mucho (tabla de la polla, resultados cerrados de la asamblea) se guardan cuando cambia el dato, no se recalculan al mostrarlos.
+
+
+## Añadido al cerrar el bloque (3-dic-2026): medidor de consumo por evento
+`app/usage_meter.py` mide cuánto servidor gasta cada evento para repartir la factura. Su propio costo se cuidó con la misma regla de este documento:
+- contar es sumar en memoria; no hay consulta ni escritura por petición;
+- se guarda como mucho cada 5 minutos, y solo al terminar una petición de un evento (esa petición ya tenía la base despierta): una sentencia por evento con tráfico;
+- sin tráfico no se guarda nada, así que nunca despierta a Neon; las pantallas públicas por código (bingo, asamblea, escarapela) no se miden;
+- se apaga con `USAGE_METER=0` si algún día se quiere descartar.

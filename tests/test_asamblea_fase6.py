@@ -196,7 +196,7 @@ def test_delimited_area_annuls_votes_outside_or_without_location(client, factory
     p0, p1, p2 = (who[f"Persona{i} Prueba"] for i in range(3))
     assert client.put(f"{api}/settings", json={"geo_enabled": True}).status_code == 400                                           # sin centro no se enciende
     s = client.put(f"{api}/settings", json={"geo_enabled": True, "geo_lat": 4.65, "geo_lng": -74.05, "geo_radius_m": 100}).json()["settings"]
-    assert s["geo"] == {"enabled": True, "lat": 4.65, "lng": -74.05, "radius_m": 100}
+    assert s["geo"] == {"enabled": True, "lat": 4.65, "lng": -74.05, "radius_m": 100, "polygon": []}
     q = client.post(f"{api}/questions", json={"text": "¿Sí?", "kind": "yes_no"}).json()["questions"][0]
     client.post(f"{api}/questions/{q['id']}/open")
     inside = client.post(f"/asamblea/v/{_token(p0)}/vote", json={"question_id": q["id"], "options": ["yes"], "lat": 4.6502, "lng": -74.05, "accuracy": 10}).json()

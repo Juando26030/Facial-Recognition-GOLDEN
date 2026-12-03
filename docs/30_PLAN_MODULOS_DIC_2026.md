@@ -126,14 +126,15 @@ Los módulos del kiosco (bingo, asamblea) siguen el estilo de sus vecinos del ki
 - Asamblea: módulo del kiosco; voto por QR de la escarapela o enlace personal, y por el operador para quien no tenga celular; tope de poderes configurable; área delimitada opcional y, si está encendida, el voto fuera del área o sin ubicación SE ANULA sin revisión manual.
 - Orden: el de este documento (no hay evento próximo que obligue a adelantar nada). Al final, la revisión de costos de Neon y Cloud como máxima prioridad.
 
-## Cómo quedó frente al plan (3-dic-2026): diferencias y pendientes
-Lo construido sigue este documento salvo en esto (cada punto está también en el CHANGELOG):
-- **Fase 3:** el «documento de cobro» que genera Orum tiene un formato fijo; **falta** el tipo de documento «Factura» en el diseñador de PDF del CRM. Las jornadas quedaron en su propia pestaña de «Usuarios del evento» (no dentro del Llamado).
-- **Fase 4:** los gastos con proveedores van en `event_costs` (el nombre `event_expenses` ya era de las legalizaciones). El tablero quedó en Contabilidad › Resultado (no en el panel de Gastos). La infraestructura por evento usa el reparto por actividad que ya existía en `app/infra_costs.py`; **no** se creó `event_usage_daily` (un medidor por petición costaría más nube de la que ahorra saber el dato).
-- **Fase 5:** la pantalla pública es `/bingo/<código>` (`/b/` ya era la escarapela digital). El cartón virtual se abre con su enlace (se copia desde «Cartones»); **falta** ponerlo como botón en la escarapela digital. La voz de la ruleta se enciende en Ruleta › Diseño visual. Los juegos de un servidor local **no** suben a la nube al sincronizar.
-- **Fase 6:** el área delimitada es centro + radio («Tomar mi ubicación»), **sin** dibujarla en un mapa. El acta tiene formato fijo (**falta** el diseñador del CRM). El voto es por enlace personal (copiado o por correo); **falta** el QR en la escarapela.
-- **Fase 7:** el participante entra con su enlace personal (se lo damos en pantalla y por correo), no con un código por correo. El pago por Wompi se confirma consultando la referencia cuando la persona vuelve o pulsa «Ya pagué» (**sin** aviso automático de Wompi).
-- **Fase 8:** se revisó el código; **falta** medir la factura real después de un mes (`docs/31_REVISION_COSTOS_DIC_2026.md`).
+## Cómo quedó frente al plan (3-dic-2026)
+Lo que había quedado distinto se cerró el mismo 3-dic-2026 (CHANGELOG «Cierre del bloque de diciembre», migración `0181_consumo_y_bingo_sync`, `tests/test_cierre_plan_dic.py`):
+- **Fase 3:** tipo de plantilla «Factura (documento de cobro)» en el diseñador de PDF del CRM; el documento que genera Contabilidad sale con ella. Las jornadas quedaron en su propia pestaña de «Usuarios del evento».
+- **Fase 4:** medidor de consumo por evento (`event_usage_daily`, `app/usage_meter.py`) y reparto de los costos variables por ese consumo. Los gastos con proveedores van en `event_costs` (el nombre `event_expenses` ya era de las legalizaciones) y el tablero está en Contabilidad › Resultado. Los digitadores no se cuentan dos veces (jornadas + rubro de la legalización).
+- **Fase 5:** la pantalla pública es `/bingo/<código>` (`/b/` ya era la escarapela digital). El cartón virtual tiene botón en la escarapela digital. Los juegos terminados en un servidor local suben a la nube. La voz de la ruleta se enciende en Ruleta › Diseño visual.
+- **Fase 6:** el área se dibuja en el mapa (o centro + radio). El acta sale con la plantilla «Acta de asamblea» del diseñador del CRM. El voto tiene botón en la escarapela digital.
+- **Fase 7:** el participante entra con un código que llega a su correo (y conserva su enlace personal). El pago por Wompi se confirma con el aviso automático (y «Ya pagué» como respaldo).
+- **Decisiones tomadas al cerrar (para no volver a discutirlas):** la inscripción NUEVA a la polla entrega el enlace en pantalla sin pedir código (la persona acaba de escribir sus datos; el código es para volver a entrar); el código no se guarda en la base (firma de 10 minutos); del bingo local sube el resultado, no los cartones; con jornadas valoradas el rubro «Digitadores» de la legalización no se suma.
+- **Pendiente que no es código:** medir la factura real de Neon y Google después de un mes (`docs/31_REVISION_COSTOS_DIC_2026.md`).
 - **Nada de las fases 3 a 8 se ha visto en una pantalla ni en un celular real:** solo pasó las pruebas automáticas de GitHub. La primera prueba real es en staging.
 
 ## Estado
@@ -142,9 +143,9 @@ Lo construido sigue este documento salvo en esto (cada punto está también en e
 |---|---|---|
 | 1 Asignación + notificaciones | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
 | 2 Digitador fijo | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
-| 3 Contable | construida, en pruebas de GitHub; falta staging. Pendiente: documento de cobro con las plantillas del diseñador del CRM | (ver CHANGELOG 2026-12-03) |
-| 4 Gastos y tablero | construida, en pruebas de GitHub; falta staging. El tablero quedó en Contabilidad › Resultado; la infraestructura usa el reparto por actividad que ya existía (sin medidor nuevo) | (ver CHANGELOG 2026-12-03) |
+| 3 Contable | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
+| 4 Gastos y tablero | construida, en pruebas de GitHub; falta staging. El tablero quedó en Contabilidad › Resultado; la infraestructura se reparte por consumo medido (0181) | (ver CHANGELOG 2026-12-03) |
 | 5 Voz + Bingo | construida, en pruebas de GitHub; falta staging. La pantalla pública es `/bingo/<código>`; el orden de balotas se arma al empezar el juego | (ver CHANGELOG 2026-12-03) |
-| 6 Asamblea | construida, en pruebas de GitHub; falta staging. El área es centro + radio (sin mapa) y el acta tiene formato fijo | (ver CHANGELOG 2026-12-03) |
-| 7 Polla | construida, en pruebas de GitHub; falta staging. El participante entra con su enlace personal (no con un código por correo) y el pago se confirma consultando a Wompi | (ver CHANGELOG 2026-12-03) |
+| 6 Asamblea | construida, en pruebas de GitHub; falta staging. El área se dibuja en el mapa y el acta usa el diseñador del CRM | (ver CHANGELOG 2026-12-03) |
+| 7 Polla | construida, en pruebas de GitHub; falta staging. Entra con código por correo o con su enlace; el pago lo confirma el aviso de Wompi | (ver CHANGELOG 2026-12-03) |
 | 8 Costos | hecha la revisión del código; informe en `docs/31_REVISION_COSTOS_DIC_2026.md`. Falta medir la factura después de un mes | (ver CHANGELOG 2026-12-03) |
