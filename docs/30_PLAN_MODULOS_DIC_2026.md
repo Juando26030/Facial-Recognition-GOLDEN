@@ -107,11 +107,25 @@ Para asambleas de copropiedad o de cualquier grupo que decide algo.
 
 Revisar toda la aplicación buscando lo que despierta Neon o gasta Cloud Run sin necesidad, sin dañar nada: Job horario de operaciones (qué pasos pueden ser diarios), sondeos que queden en pantallas viejas, precalentamiento, mínimo de instancias, tamaños de CPU/memoria, cachés, consultas pesadas, crecimiento de tablas (auditoría, colas), almacenamiento y su clase. Informe con lo que se cambió y cuánto se espera ahorrar.
 
+## Cómo se arranca (cuando Juan David diga «empieza»)
+1. Leer esta guía y la fase que toca. 2. Si es la fase 1, partir de la rama `borrador/fase1-notificaciones` (unirla a la rama de trabajo y terminarla).
+3. Al cerrar cada fase: pruebas, CHANGELOG, commit + push, comando de staging y marcar aquí el estado. 4. No empezar la siguiente sin que Juan David revise la anterior en staging, salvo que él diga seguir de corrido.
+
+## Decisiones tomadas con Juan David (3-dic-2026) que no hay que volver a preguntar
+- Bingo: 75 balotas; los tres tipos de cartón (virtual, impreso por Orum en PDF numerado, externo ya hecho) se habilitan desde Configuración; todos los modos de la ruleta; ritmo automático o manual; voz opcional en Parámetros (también en la ruleta). Sin aviso de Coljuegos: es para gestión interna de empresas, sin dinero.
+- Polla: ambas formas de participar y ambas de cobro; todo configurable, no solo fútbol.
+- Digitador fijo: sin fecha de vencimiento.
+- Notificaciones: campana arriba a la derecha + celular (Web Push) + correo para lo importante; envío al instante cuando pasa la acción, sin consultas periódicas; recordatorios por Cloud Tasks programadas (nada que despierte la base a cada rato).
+- Contable: factura adjunta o hecha con el diseñador de PDF del CRM; descuento por llegar tarde decidido por evento; la jornada y la asistencia las marca el coordinador.
+- Gastos: infraestructura repartida por consumo medido de cada evento (no en partes iguales); se incluyen las legalizaciones aprobadas.
+- Asamblea: módulo del kiosco; voto por QR de la escarapela o enlace personal, y por el operador para quien no tenga celular; tope de poderes configurable; área delimitada opcional y, si está encendida, el voto fuera del área o sin ubicación SE ANULA sin revisión manual.
+- Orden: el de este documento (no hay evento próximo que obligue a adelantar nada). Al final, la revisión de costos de Neon y Cloud como máxima prioridad.
+
 ## Estado
 
 | Fase | Estado | Commit |
 |---|---|---|
-| 1 Asignación + notificaciones | en curso | |
+| 1 Asignación + notificaciones | pendiente (hay borrador en la rama `borrador/fase1-notificaciones`: migración 0174, modelos, `app/webpush.py`; revisar antes de usar) | |
 | 2 Digitador fijo | pendiente | |
 | 3 Contable | pendiente | |
 | 4 Gastos y tablero | pendiente | |
