@@ -30,18 +30,21 @@ ROOT = Path(__file__).resolve().parent.parent
 # solo CSS del compromiso; los formularios públicos no cambian). Huella renovada.
 # 24-nov-2026, HOTFIX con orden expresa de Juan David (eventos 14 y 15: varias personas inscritas desde el mismo celular se perdían): form_public.html renueva la clave
 # de envío cada vez que una inscripción queda confirmada. Mismo flujo y mismos textos. Huella renovada.
+# 3-dic-2026, pedidos de Juan David del bloque de diciembre (docs/30): roulette_display.html gana la voz opcional que lee al ganador (fase 5) y deja de consultar con la pestaña
+# oculta o sin sorteos (fase 8, costo de Neon); digital_badge.html gana los botones «Mi cartón de bingo» y «Votar en la asamblea» y solo pide códigos QR con la página a la vista.
+# Sin cambios en textos legales, en el QR de entrada ni en la impresión. Huellas renovadas.
 FROZEN = {
     "templates/form_public.html": "1559922e5543d5b50c6a2484fe9f644b5783b6a92ebc8ffca3c7312598143517",
     "templates/aceptar.html": "a5331fff1d3c6a4056db7474136ec3133fdd0bf8620875664b489ca402af567d",
     "templates/aceptar_no_disponible.html": "a8de359cc787156269fb23be9d91729a0e1cf977168d1a4c7b5ee2131b2b01e4",
-    "templates/digital_badge.html": "2bd1688a415cc438b66c98ee67a5c379725136d356eb9675d3dfd1674206d3e9",
+    "templates/digital_badge.html": "959311de7e8552f48166d87aad93918ae57d3914b92bfc5f6e480295b2bdf15d",
     "templates/certificate_public.html": "bfdbb50504e97fdfe29cfa80e1a1236314f7d24ed75debc063026f1b1f8b3b49",
     "templates/legal_base.html": "eca4219b9674cf30801589c1c370c211ba9eab3f452415dd825acc44b55b2f85",
     "templates/legal_privacidad.html": "04482353406d3bbe8df4d3929bb0e0c774d65656de3db0662608740a62b9f4a4",
     "templates/legal_privacidad_v11.html": "4367004251dd59ae1e27c9b27bcfbb7038e9f7ccce156a0ee490af5bc6e12076",
     "templates/legal_reembolsos.html": "215b6d5f98c0d835bd78a48238a3c7ccf5e5f2e44ea3f5162291e4e035f5b9aa",
     "templates/legal_terminos.html": "ff29dbd98775aaa06a957d3500431a33efcfd425d5c09eb097229e09b1deb9c2",
-    "templates/roulette_display.html": "612069f48456b6e92d0ad9ea0dceca426545b75d09c7aea9e5b22bd350eb7ba4",
+    "templates/roulette_display.html": "70d8ecf95a473e86e5c19e3bbaeaaa0b2c018030cef9dc2e815c806f6a3519b3",
     "templates/badge_print.html": "d060d26f520e350a42bea112e18803c409e069d1af3f1422eb030c3e07cc6d9a",
     # 6-nov-2026, ORDEN EXPRESA de Juan David: sin asteriscos de cara al público; «(opcional)» en lo no obligatorio y aviso «Tienes que llenar este campo».
     "static/js/form-render.js": "38371803e18350b8f34843ef900dd4e6a139b9c006a620b2695236dbd00c83c7",
