@@ -26,16 +26,9 @@
   const fail = (e) => toast(e.message, 'error');
 
   /* ---------- pestañas ---------- */
-  const tabs = Array.from(root.querySelectorAll('[data-as-tab]'));
-  function showTab(name) {
-    const tab = tabs.find((t) => t.dataset.asTab === name) || tabs[0];
-    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; });
-    if (tab.dataset.asTab === 'votantes') loadVoters();
-  }
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => showTab(t.dataset.asTab));
-    t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const n = tabs[(to + tabs.length) % tabs.length]; showTab(n.dataset.asTab); n.focus(); });
-  });
+  /* Las pestañas las maneja el motor común (static/js/params-save.js: recuerda la última, teclado y barra de guardado única); aquí solo se carga lo de la pestaña que se abre. */
+  const showTab = (name) => { const t = root.querySelector('[role="tab"][data-tab="' + name + '"]'); if (t) t.click(); };
+  root.addEventListener('gw:tabshow', (e) => { const name = e.target.dataset.tab; if (name === 'votantes') loadVoters(); if (name === 'ajustes' && mapOpen) window.AsMap.resize(); });
 
   /* ---------- quórum y preguntas ---------- */
   function quorumHtml(q) {
@@ -191,16 +184,18 @@
   });
 
   /* ---------- ajustes ---------- */
-  $('asSettings').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  /* Guardado único de la pantalla (barra «Guardar cambios», static/js/params-save.js). */
+  $('asSettings').addEventListener('submit', (e) => { e.preventDefault(); $('paramsSaveBtn').click(); });
+  window.GWParams.register({ key: 'asamblea', label: 'Ajustes de la asamblea', save: async () => {
     const lat = $('asLat').value.trim().replace(',', '.'), lng = $('asLng').value.trim().replace(',', '.');
     const body = { quorum_basis: $('asBasis').value, quorum_percent: Number($('asQPercent').value) || 0, max_proxies: Number($('asMaxProxies').value) || 0, geo_enabled: $('asGeo').checked, geo_radius_m: Number($('asRadius').value) || 150 };
     if (mapOpen) body.geo_polygon = window.AsMap.value();          // sin abrir el mapa el dibujo guardado no se toca
     if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) { body.geo_lat = Number(lat); body.geo_lng = Number(lng); }
-    try { const d = await send(`${API}/settings`, 'PUT', body); geoSaved = d.settings.geo; paint(d); toast('Ajustes guardados', 'success'); } catch (err) { fail(err); }
-  });
+    const d = await send(`${API}/settings`, 'PUT', body); geoSaved = d.settings.geo; paint(d);
+  } });
   /* El área en el mapa (static/js/asamblea-mapa.js): se carga solo cuando se pide. */
-  function mapState(n) { $('asMapState').textContent = n >= 3 ? `Área dibujada con ${n} puntos. Pulsa «Guardar ajustes».` : n ? `Van ${n} punto(s): faltan ${3 - n} para cerrar el área.` : 'Sin dibujo: vale el círculo de centro y radio.'; }
+  const samePolygon = () => JSON.stringify(mapOpen ? window.AsMap.value() : geoSaved.polygon || []) === JSON.stringify(geoSaved.polygon || []);
+  function mapState(n) { if (mapOpen && !samePolygon()) window.GWParams.markDirty('asamblea'); $('asMapState').textContent = n >= 3 ? `Área dibujada con ${n} puntos. Pulsa «Guardar cambios».` : n ? `Van ${n} punto(s): faltan ${3 - n} para cerrar el área.` : 'Sin dibujo: vale el círculo de centro y radio.'; }
   function geoNow() { const lat = Number($('asLat').value.trim().replace(',', '.')), lng = Number($('asLng').value.trim().replace(',', '.')); const ok = $('asLat').value.trim() && $('asLng').value.trim() && !isNaN(lat) && !isNaN(lng); return { polygon: geoSaved.polygon || [], lat: ok ? lat : null, lng: ok ? lng : null, radius_m: Number($('asRadius').value) || 150 }; }
   $('asMapOpen').addEventListener('click', async () => {
     if (mapOpen) { $('asMapBox').hidden = !$('asMapBox').hidden; $('asMapOpen').setAttribute('aria-expanded', $('asMapBox').hidden ? 'false' : 'true'); window.AsMap.resize(); return; }
@@ -214,7 +209,7 @@
   ['asLat', 'asLng', 'asRadius'].forEach((id) => $(id).addEventListener('change', () => { if (mapOpen) { const g = geoNow(); window.AsMap.circle(g.lat, g.lng, g.radius_m); if (g.lat != null) window.AsMap.center(g.lat, g.lng); } }));
   $('asHere').addEventListener('click', () => {
     if (!('geolocation' in navigator)) { toast('Este equipo no puede dar su ubicación', 'error'); return; }
-    navigator.geolocation.getCurrentPosition((p) => { $('asLat').value = p.coords.latitude.toFixed(6); $('asLng').value = p.coords.longitude.toFixed(6); toast(`Ubicación tomada (precisión de ${Math.round(p.coords.accuracy)} m). Guarda los ajustes.`, 'success'); if (mapOpen) { window.AsMap.circle(p.coords.latitude, p.coords.longitude, Number($('asRadius').value) || 150); window.AsMap.center(p.coords.latitude, p.coords.longitude); } },
+    navigator.geolocation.getCurrentPosition((p) => { $('asLat').value = p.coords.latitude.toFixed(6); $('asLng').value = p.coords.longitude.toFixed(6); toast(`Ubicación tomada (precisión de ${Math.round(p.coords.accuracy)} m). Pulsa «Guardar cambios».`, 'success'); window.GWParams.markDirty('asamblea'); if (mapOpen) { window.AsMap.circle(p.coords.latitude, p.coords.longitude, Number($('asRadius').value) || 150); window.AsMap.center(p.coords.latitude, p.coords.longitude); } },
       () => toast('No se pudo tomar la ubicación. Revisa el permiso de ubicación del navegador.', 'error'), { enableHighAccuracy: true, timeout: 15000 });
   });
   $('asLinkMake').addEventListener('click', async () => { try { await api(`${API}/display-link`, { method: 'POST' }); paint(await api(API)); toast('Enlace listo', 'success'); } catch (e) { fail(e); } });

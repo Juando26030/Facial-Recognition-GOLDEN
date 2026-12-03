@@ -60,6 +60,7 @@ SECTIONS = [
     ("entregas", "Entregas (inventario)"),
     ("turnos", "Turnos y filas"),
     ("datos", "Datos de la persona y código"),
+    ("actividades", "Bingo y asamblea"),
 ]
 
 SEARCH_OPTS = [("id_first", "Primero la cédula y luego el código"), ("code_first", "Primero el código y luego la cédula"),
@@ -218,6 +219,19 @@ QUESTIONS = [
     _search_question("buscaregistro", "code_search_registro", "Registro", {"codigo": ["si"]}),
     _search_question("buscainv", "code_search_inventario", "Control de inventario", {"codigo": ["si"], "repartir": ["si"]}),
     _search_question("buscazonas", "code_search_zonas", "Control de zonas", {"codigo": ["si"], "zonas": ["si"]}),
+
+    # ---------------------------------------------------------------- bingo y asamblea (3-dic-2026): no mueven interruptores; dejan «Requiere acción» con el enlace al módulo
+    q("bingo", "actividades", "¿Vas a jugar bingo en el evento?", yes_no(on_ops=[state("bingo_cards", True)], off_ops=[state("bingo_cards", False)]),
+      help="El bingo se maneja desde el menú del evento › Bingo: cartones, juegos y la pantalla del proyector."),
+    q("bingocarton", "actividades", "¿Con qué cartones se juega?",
+      [opt("virtual", "En el celular de cada persona", hint="Cada persona ve su cartón en el celular y las balotas se marcan solas."),
+       opt("impreso", "Impresos por Orum", hint="Orum arma un PDF con los cartones numerados para imprimir."),
+       opt("comprado", "Comprados ya hechos", hint="Orum solo saca las balotas; el cartón lo revisa quien canta.")], when={"bingo": ["si"]}),
+    q("asamblea", "actividades", "¿Habrá una asamblea con votaciones?", yes_no(on_ops=[state("assembly_voters", True)], off_ops=[state("assembly_voters", False)]),
+      help="La asamblea se maneja desde el menú del evento › Asamblea: votantes con su peso, poderes, preguntas y resultados en vivo."),
+    q("asambleaarea", "actividades", "¿Solo vale el voto de quien esté en el lugar?",
+      yes_no(on_ops=[state("assembly_geo", True)], off_ops=[state("assembly_geo", False)], yes_hint="El voto por celular fuera del área o sin ubicación queda anulado."),
+      when={"asamblea": ["si"]}),
 ]
 BY_ID = {x["id"]: x for x in QUESTIONS}
 
@@ -312,6 +326,14 @@ ACTIONS = [
        "Cargar la base de dependientes", "Carga la base de dependientes (Adjuntar base de datos › Base de dependientes) y elige su columna de producto.", "/kiosk/{eid}/roster"),
     _a("fields", {"datosextra": ["si"]}, lambda s: s["optional_fields"], "qzFieldsItem", "Crear los datos adicionales",
        "Agrega cada dato (empresa, cargo, talla…) con «Agregar campo opcional»."),
+    _a("bingo_cards", {"bingo": ["si"], "bingocarton": ["virtual", "impreso"]}, lambda s: s.get("bingo_cards", 0) > 0, "qzActivitiesItem", "Generar los cartones del bingo",
+       "Abre Bingo › Cartones y genera los cartones (uno por persona o sueltos).", "/kiosk/{eid}/bingo"),
+    _a("assembly_voters", {"asamblea": ["si"]}, lambda s: s.get("assembly_voters", 0) > 0, "qzActivitiesItem", "Traer a los votantes de la asamblea",
+       "Abre Asamblea › Votantes y trae a las personas del evento con su peso.", "/kiosk/{eid}/asamblea"),
+    _a("assembly_questions", {"asamblea": ["si"]}, lambda s: s.get("assembly_questions", 0) > 0, "qzActivitiesItem", "Escribir las preguntas de la asamblea",
+       "Abre Asamblea › Votación y agrega las preguntas que se van a votar.", "/kiosk/{eid}/asamblea"),
+    _a("assembly_area", {"asamblea": ["si"], "asambleaarea": ["si"]}, lambda s: bool(s.get("assembly_geo")), "qzActivitiesItem", "Delimitar el área de la asamblea",
+       "Abre Asamblea › Ajustes, dibuja el área en el mapa (o toma tu ubicación en el salón) y enciende «Área delimitada».", "/kiosk/{eid}/asamblea"),
     _a("person_form", {"formpersona": ["si"]}, lambda s: s["person_form"], "personFormCard", "Diseñar el formulario de persona",
        "Ordena los campos y los grupos del formulario y guarda."),
 ]
@@ -350,7 +372,8 @@ def actions(answers: dict, st: dict, event_id: int) -> list:
 def state_flags(st: dict) -> dict:
     """Lo que el navegador usa para reconocer las respuestas que ya corresponden al evento (opciones con `state`)."""
     return {"forms": st["forms"] > 0, "badge_designed": bool(st["badge_designed"]), "categories": len(st["categories"]) > 0,
-            "dependents": st["dependents"] > 0, "optional_fields": bool(st["optional_fields"]), "person_form": bool(st["person_form"])}
+            "dependents": st["dependents"] > 0, "optional_fields": bool(st["optional_fields"]), "person_form": bool(st["person_form"]),
+            "bingo_cards": st.get("bingo_cards", 0) > 0, "assembly_voters": st.get("assembly_voters", 0) > 0, "assembly_geo": bool(st.get("assembly_geo"))}
 
 
 # ------------------------------------------------------------------ base de datos
@@ -425,4 +448,22 @@ def collect_state(db, event) -> dict:
         "dependents": db.query(EventDependent.id).filter(EventDependent.event_id == event.id).count(),
         "optional_fields": bool(labels),
         "person_form": bool(pf),
+        **_activities_state(db, event),
     }
+
+
+def _activities_state(db, event) -> dict:
+    """Bingo y asamblea (3-dic-2026): solo conteos. Si las tablas aún no existen en este entorno, todo en cero (el cuestionario no se cae)."""
+    from app.models import AssemblyConfig, AssemblyQuestion, AssemblyVoter, BingoCard
+    try:
+        cfg = db.query(AssemblyConfig).filter(AssemblyConfig.event_id == event.id).first()
+        try:
+            geo = bool(((json.loads(cfg.settings_json) if cfg and cfg.settings_json else {}).get("geo") or {}).get("enabled"))
+        except ValueError:
+            geo = False
+        return {"bingo_cards": db.query(BingoCard.id).filter(BingoCard.event_id == event.id).count(),
+                "assembly_voters": db.query(AssemblyVoter.id).filter(AssemblyVoter.event_id == event.id).count(),
+                "assembly_questions": db.query(AssemblyQuestion.id).filter(AssemblyQuestion.event_id == event.id).count(), "assembly_geo": geo}
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        return {"bingo_cards": 0, "assembly_voters": 0, "assembly_questions": 0, "assembly_geo": False}

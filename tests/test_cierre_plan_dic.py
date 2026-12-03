@@ -304,3 +304,52 @@ def test_migration_is_additive_and_new_public_routes_are_listed():
     assert '"/polla/{token}/login-code"' in sec and '"/polla/{token}/login"' in sec
     from app import jobs
     assert "pool_code_mail" in jobs.GENERAL_KINDS and jobs.HANDLER_MODULES["pool_code_mail"] == "app.pool_mail"
+
+
+# ------------------------------------------------------------------ misma forma de usar que el resto de la app (3-dic-2026)
+def test_new_screens_use_the_common_tabs_and_the_single_save_bar():
+    """Bingo, Asamblea, Pollas y Contabilidad usan el motor común (static/js/params-save.js): pestañas que recuerdan la última y UNA barra «Guardar cambios» por pantalla."""
+    for tpl, key, js, psave in (("kiosk_bingo.html", "bingo", "bingo.js", "bingo"), ("kiosk_asamblea.html", "asamblea", "asamblea.js", "asamblea"), ("pollas.html", "pollas", "pollas.js", "polla"),
+                                ("contabilidad.html", "contabilidad", "contabilidad.js", None)):
+        page, code = read("templates", tpl), read("static", "js", js)
+        assert f'id="paramsRoot" data-tabs-key="{key}"' in page and '{% include "_gw_savebar.html" %}' in page and "js/params-save.js" in page, tpl
+        assert page.index("js/params-save.js") < page.index(f"js/{js}") and 'aria-orientation="vertical"' in page, tpl          # el motor se carga antes que la pantalla
+        assert "Guardar ajustes" not in page and "gw:tabshow" in code and "t.setAttribute('aria-selected'" not in code, tpl          # ni botón propio de guardar ni pestañas propias
+        if psave:
+            assert f'data-psave="{psave}"' in page and f"GWParams.register({{ key: '{psave}'" in code and "$('paramsSaveBtn').click()" in code, tpl
+    assert "GWParams.markDirty('asamblea')" in read("static", "js", "asamblea.js") and "GWParams.hasDirty()" in read("static", "js", "pollas.js")
+
+
+def test_setup_quiz_covers_bingo_and_assembly():
+    from app import setup_quiz as sq
+    assert ("actividades", "Bingo y asamblea") in sq.SECTIONS and {"bingo", "bingocarton", "asamblea", "asambleaarea"} <= set(sq.BY_ID)
+    assert not sq.visible("bingocarton", {"bingo": "no"}) and sq.visible("bingocarton", {"bingo": "si"}) and not sq.visible("asambleaarea", {})
+    ans = {"bingo": "si", "bingocarton": "virtual", "asamblea": "si", "asambleaarea": "si"}
+    acts = {a["id"]: a for a in sq.actions(ans, {}, 7)}
+    assert set(acts) == {"bingo_cards", "assembly_voters", "assembly_questions", "assembly_area"} and not any(a["done"] for a in acts.values())
+    assert acts["bingo_cards"]["link"] == "/kiosk/7/bingo" and acts["assembly_area"]["link"] == "/kiosk/7/asamblea" and acts["bingo_cards"]["target"] == "qzActivitiesItem"
+    done = {a["id"]: a["done"] for a in sq.actions(ans, {"bingo_cards": 5, "assembly_voters": 3, "assembly_questions": 1, "assembly_geo": True}, 7)}
+    assert all(done.values())
+    assert "bingo_cards" not in {a["id"] for a in sq.actions({**ans, "bingocarton": "comprado"}, {}, 7)}                           # con cartones comprados no hay nada que generar
+    assert sq.actions({"bingo": "no", "asamblea": "no"}, {}, 7) == [] and 'id="qzActivitiesItem"' in read("templates", "kiosk_parametros.html")
+
+
+def test_quiz_state_counts_bingo_and_assembly_and_pool_event_is_chosen_from_a_list(client, factory, db):
+    from app import setup_quiz as sq
+    from app.models import AssemblyConfig, AssemblyVoter, BingoCard
+    from tests.conftest import login
+    coord = factory.staff("coordinador", "coord")
+    ev = factory.event("en_proceso", coordinator=coord)
+    st = sq.collect_state(db, ev)
+    assert (st["bingo_cards"], st["assembly_voters"], st["assembly_questions"], st["assembly_geo"]) == (0, 0, 0, False)
+    db.add(BingoCard(event_id=ev.id, number=1, kind="printed", cells_json="0"))
+    db.add(AssemblyVoter(event_id=ev.id, user_id="1001", name="Ana", token="tok-quiz"))
+    db.add(AssemblyConfig(event_id=ev.id, settings_json=json.dumps({"geo": {"enabled": True, "lat": 4.6, "lng": -74.0}})))
+    db.commit()
+    st = sq.collect_state(db, ev)
+    assert (st["bingo_cards"], st["assembly_voters"], st["assembly_geo"]) == (1, 1, True) and sq.state_flags(st)["bingo_cards"] is True
+    login(client, "coord")
+    opts = client.get("/api/pools/event-options")
+    assert opts.status_code == 200 and {"id": ev.id, "name": ev.name} in opts.json()["events"]
+    page = read("templates", "pollas.html")
+    assert '<select class="gw-select" id="plEvent">' in page and "/kiosk/NÚMERO" not in read("static", "js", "pollas.js")

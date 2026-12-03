@@ -13,6 +13,7 @@
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/params-save.js') }}"></script>
     <script src="{{ url_for('static', path='js/bingo.js') }}" defer></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
@@ -53,11 +54,11 @@
         <a class="gw-btn gw-btn--secondary gw-btn--sm" id="bgOpenDisplay" href="#" target="_blank" rel="noopener" hidden>{{ ic('link', 'gw-icon--sm') }} Abrir la pantalla pública</a>
       </div>
     </div>
-    <div class="gw-tabs">
-      <div class="gw-tablist" role="tablist" aria-label="Secciones del bingo">
-        <button type="button" class="gw-tab" role="tab" id="bgTabJuego" data-bg-tab="juego" aria-controls="bgJuego" aria-selected="true">{{ ic('bingo', 'gw-tab__icon') }}<span class="gw-tab__name">Juego</span><span class="gw-tab__sum" id="bgTabJuegoSum">Preparar y sacar balotas</span></button>
-        <button type="button" class="gw-tab" role="tab" id="bgTabCartones" data-bg-tab="cartones" aria-controls="bgCartones" aria-selected="false" tabindex="-1">{{ ic('sheet', 'gw-tab__icon') }}<span class="gw-tab__name">Cartones</span><span class="gw-tab__sum" id="bgTabCartonesSum">Virtuales, impresos y comprados</span></button>
-        <button type="button" class="gw-tab" role="tab" id="bgTabAjustes" data-bg-tab="ajustes" aria-controls="bgAjustes" aria-selected="false" tabindex="-1">{{ ic('settings', 'gw-tab__icon') }}<span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Voz, tipos de cartón y pantalla</span></button>
+    <div class="gw-tabs" id="paramsRoot" data-tabs-key="bingo">
+      <div class="gw-tablist" role="tablist" aria-orientation="vertical" aria-label="Secciones del bingo">
+        <button type="button" class="gw-tab" role="tab" id="bgTabJuego" data-tab="juego" aria-controls="bgJuego" aria-selected="true">{{ ic('bingo', 'gw-tab__icon') }}<span class="gw-tab__name">Juego</span><span class="gw-tab__sum" id="bgTabJuegoSum">Preparar y sacar balotas</span></button>
+        <button type="button" class="gw-tab" role="tab" id="bgTabCartones" data-tab="cartones" aria-controls="bgCartones" aria-selected="false" tabindex="-1">{{ ic('sheet', 'gw-tab__icon') }}<span class="gw-tab__name">Cartones</span><span class="gw-tab__sum" id="bgTabCartonesSum">Virtuales, impresos y comprados</span></button>
+        <button type="button" class="gw-tab" role="tab" id="bgTabAjustes" data-tab="ajustes" aria-controls="bgAjustes" aria-selected="false" tabindex="-1">{{ ic('settings', 'gw-tab__icon') }}<span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Voz, tipos de cartón y pantalla</span></button>
       </div>
 
       <section class="gw-tabpanel" role="tabpanel" id="bgJuego" aria-labelledby="bgTabJuego">
@@ -113,7 +114,7 @@
       </section>
 
       <section class="gw-tabpanel" role="tabpanel" id="bgAjustes" aria-labelledby="bgTabAjustes" hidden>
-        <form class="gw-card gw-bg__form" id="bgSettings" autocomplete="off">
+        <form class="gw-card gw-bg__form" id="bgSettings" data-psave="bingo" autocomplete="off">
           <h2 class="gw-card__title">Ajustes del bingo</h2>
           <label class="gw-check"><input type="checkbox" id="bgVoice"> <span>La pantalla pública canta cada balota en voz alta (voz del navegador; en la pantalla hay que pulsar «Activar la voz» una vez)</span></label>
           <fieldset class="gw-bg__set"><legend class="gw-label">Tipos de cartón que se usan en este evento</legend>
@@ -121,7 +122,7 @@
             <label class="gw-check"><input type="checkbox" id="bgKindPrinted"> <span>Impresos por Orum: un PDF con cada cartón numerado</span></label>
             <label class="gw-check"><input type="checkbox" id="bgKindExternal"> <span>Externos: cartones comprados ya hechos (Orum solo saca las balotas)</span></label>
           </fieldset>
-          <div><button type="submit" class="gw-btn gw-btn--primary">Guardar ajustes</button></div>
+          <p class="gw-hint">Lo que cambies aquí queda pendiente hasta pulsar «Guardar cambios», abajo.</p>
         </form>
         <div class="gw-card gw-bg__form">
           <h2 class="gw-card__title">Pantalla pública (proyector)</h2>
@@ -131,6 +132,7 @@
         </div>
       </section>
     </div>
+    {% include "_gw_savebar.html" %}
   </div>
 </main>
 </body>

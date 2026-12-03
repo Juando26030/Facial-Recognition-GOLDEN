@@ -37,15 +37,14 @@
   const open = async (id) => { try { paint(await api('/api/pools/' + id)); } catch (e) { fail(e); } };
   $('plPools').addEventListener('click', (e) => { const r = e.target.closest('[data-pool]'); if (r) open(r.dataset.pool); });
   $('plPools').addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target.closest('[data-pool]'); if (r) { e.preventDefault(); open(r.dataset.pool); } });
-  $('plBack').addEventListener('click', () => { cur = null; settingsFor = null; $('plDetail').hidden = true; $('plList').hidden = false; loadList(); });
+  $('plBack').addEventListener('click', async () => {
+    if (window.GWParams.hasDirty() && !(await window.showConfirm('Tienes cambios sin guardar en los ajustes de esta polla. Si sales ahora se pierden.', { confirmLabel: 'Salir sin guardar' }))) return;
+    window.GWParams.markClean('polla'); cur = null; settingsFor = null; $('plDetail').hidden = true; $('plList').hidden = false; loadList(); });
 
   /* ---------- pestañas ---------- */
-  const tabs = Array.from(root.querySelectorAll('[data-pl-tab]'));
-  function showTab(name) { const tab = tabs.find((t) => t.dataset.plTab === name) || tabs[0]; tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; }); }
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => showTab(t.dataset.plTab));
-    t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const n = tabs[(to + tabs.length) % tabs.length]; showTab(n.dataset.plTab); n.focus(); });
-  });
+  /* Las pestañas las maneja el motor común (static/js/params-save.js: recuerda la última, teclado y barra de guardado única); aquí solo se carga lo de la pestaña que se abre. */
+  const showTab = (name) => { const t = root.querySelector('[role="tab"][data-tab="' + name + '"]'); if (t) t.click(); };
+  root.addEventListener('gw:tabshow', (e) => { const name = e.target.dataset.tab; void name; });
 
   /* ---------- detalle ---------- */
   function matchRow(m, phases) {
@@ -86,9 +85,22 @@
       $('plTie').value = s.tiebreak.join(','); if (!$('plTie').value) $('plTie').value = 'exact,hits,first';
       $('plFee').checked = s.fee.enabled; $('plFeeAmount').value = s.fee.amount || '';
       $('plFeeAccount').innerHTML = '<option value="">La cuenta de Golden</option>' + d.accounts.map((a) => `<option value="${a.id}"${s.fee.account_id === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
-      $('plEvent').value = d.event ? d.event.id : ''; $('plEventHint').textContent = d.event ? `Ligada a: ${d.event.name}` : 'Es el número que sale en la dirección del evento (/kiosk/NÚMERO).';
+      fillEvents(d.event);
       showTab('partidos');
     }
+  }
+  /* El evento ligado se elige de una lista (los eventos de esta persona), no escribiendo su número. La lista se pide una vez. */
+  let eventOptions = null;
+  async function fillEvents(current) {
+    const sel = $('plEvent');
+    const draw = () => {
+      const list = (eventOptions || []).slice();
+      if (current && !list.some((e) => e.id === current.id)) list.unshift(current);
+      sel.innerHTML = '<option value="">Ninguno</option>' + list.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+      sel.value = current ? String(current.id) : '';
+    };
+    draw();
+    if (eventOptions === null) { try { eventOptions = (await api('/api/pools/event-options')).events; } catch (e) { eventOptions = []; } draw(); }
   }
   function paintKind() { const versus = $('plKind').value === 'versus'; $('plVersusBox').hidden = !versus; $('plOptionsBox').hidden = versus; }
   $('plKind').addEventListener('change', paintKind);
@@ -103,13 +115,16 @@
   });
   $('plPhaseNew').addEventListener('submit', async (e) => { e.preventDefault(); try { paint(await send(P() + '/phases', 'POST', { name: $('plPhaseName').value, bonus_points: Number($('plPhaseBonus').value) || 0 })); $('plPhaseName').value = ''; toast('Fase agregada', 'success'); } catch (err) { fail(err); } });
   $('plGroupNew').addEventListener('submit', async (e) => { e.preventDefault(); try { paint(await send(P() + '/groups', 'POST', { name: $('plGroupName').value })); $('plGroupName').value = ''; toast('Subgrupo creado', 'success'); } catch (err) { fail(err); } });
-  $('plSettings').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  /* Guardado único de la pantalla (barra «Guardar cambios», static/js/params-save.js). */
+  $('plSettings').addEventListener('submit', (e) => { e.preventDefault(); $('paramsSaveBtn').click(); });
+  window.GWParams.register({ key: 'polla', label: 'Ajustes de la polla', save: async () => {
+    if (!cur) return;
     const body = { name: $('plName').value, status: $('plStatus').value, description: $('plDesc').value, prize: $('plPrize').value, points_exact: Number($('plExact').value) || 0, points_diff: Number($('plDiff').value) || 0, points_winner: Number($('plWinner').value) || 0,
       close_minutes: Number($('plClose').value) || 0, joker: $('plJoker').checked, public_join: $('plPublic').checked, tiebreak: $('plTie').value.split(','), fee_enabled: $('plFee').checked, fee_amount: Number($('plFeeAmount').value) || 0,
       fee_account_id: $('plFeeAccount').value ? Number($('plFeeAccount').value) : null, event_id: $('plEvent').value ? Number($('plEvent').value) : null };
-    try { settingsFor = null; const tab = 'ajustes'; paint(await send(P(), 'PUT', body)); showTab(tab); toast('Ajustes guardados', 'success'); } catch (err) { settingsFor = cur.id; fail(err); }
-  });
+    const d = await send(P(), 'PUT', body);
+    settingsFor = null; paint(d); showTab('ajustes');
+  } });
   $('plArchive').addEventListener('click', async () => {
     if (!(await window.showConfirm(`¿Archivar la polla «${esc(cur.name)}»? Sus enlaces dejan de funcionar.`, { confirmLabel: 'Sí, archivar' }))) return;
     try { await api(P(), { method: 'DELETE' }); toast('Polla archivada', 'success'); $('plBack').click(); } catch (err) { fail(err); }

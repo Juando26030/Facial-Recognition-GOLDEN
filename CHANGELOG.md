@@ -8,6 +8,12 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Lo nuevo se usa igual que el resto: guardado único, pestañas comunes y cuestionario (sin migración; **Rama**: pruebas con base solo en GitHub)
+Revisión completa y lo que queda por decidir: `docs/32_REVISION_USO_Y_ESTETICA_DIC_2026.md`.
+- Bingo, Asamblea, Pollas y Contabilidad usan las pestañas comunes (recuerdan la última) y **una sola barra «Guardar cambios»** por pantalla; desaparecen los botones «Guardar ajustes» propios.
+- Asamblea: dibujar el área o tomar la ubicación marca «Cambios sin guardar». Pollas: avisa antes de salir con cambios a medias, y el evento ligado se elige de una lista por nombre (ya no se escribe su número; un evento ajeno no se puede ligar).
+- **Cuestionario de configuración:** sección «Bingo y asamblea» con sus pendientes y enlaces; bloque «Sorteos, bingo y asamblea» en Parámetros › Registro.
+
 ## 2026-12-03 — Cierre del bloque de diciembre: lo que había quedado distinto del plan (migración `0181_consumo_y_bingo_sync`; **Rama**: pruebas con base solo en GitHub)
 Pedido de Juan David: «implementa todas esas cosas que faltan». Pruebas: `tests/test_cierre_plan_dic.py`.
 - **Factura y acta con el diseñador de PDF del CRM.** Dos tipos de plantilla nuevos en CRM › Productos › Plantillas: «Factura (documento de cobro)» y «Acta de asamblea» (`quote_layout.KINDS`). El documento de cobro que genera Contabilidad y el acta de la asamblea salen con la plantilla predeterminada de su tipo (logo, encabezado, colores, textos); sin plantilla, con el formato sencillo de antes. El acta tiene un bloque propio, «Cuerpo del acta» (quórum, preguntas, resultados y votos nominales: `assembly_core.acta_body`). Una factura parcial (anticipo) lleva un solo renglón con su concepto: nunca una tabla que sume distinto de lo que se cobra.

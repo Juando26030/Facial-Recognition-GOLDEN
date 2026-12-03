@@ -136,6 +136,12 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
             <p class="gw-hint">Los formularios web para que las personas se inscriban antes del evento. <a href="/kiosk/{{ event.id }}/formularios">Ir a Formularios</a></p>
           </div>
 
+          <!-- 3-dic-2026: ruleta, bingo y asamblea (aquí solo el enlace; el cuestionario marca lo que falta en cada uno). -->
+          <div class="gw-group__item" id="qzActivitiesItem">
+            <div class="gw-item-head"><h4>Sorteos, bingo y asamblea</h4></div>
+            <p class="gw-hint">Cada uno se prepara y se maneja en su propia pantalla del menú del evento: <a href="/kiosk/{{ event.id }}/ruleta">Ruleta</a> · <a href="/kiosk/{{ event.id }}/bingo">Bingo</a> · <a href="/kiosk/{{ event.id }}/asamblea">Asamblea</a></p>
+          </div>
+
           <!-- Plan 7: quién ve el engranaje «Configuración del registro» (solo visual; app/registro_gear.py). -->
           <div class="gw-group__item" data-psave="reggear">
             <div class="gw-item-head"><h4>Configuración del registro</h4>{% call ayuda('ay_gear', 'Engranaje del registro') %}<b>Qué es:</b> el engranaje de la pantalla de Registro (impresora, autoregistro e impresión automática). <b>Si la activas:</b> el digitador abre y cambia esa configuración. <b>Si la dejas apagada</b> (así viene): el digitador VE el engranaje, pero al tocarlo le pide la <b>contraseña de desbloqueo</b> del evento (pestaña Zonas e inventario › Bloquear la configuración del digitador). <b>Qué NO hace:</b> no frena al coordinador ni a los administradores, y lo ya configurado se conserva.{% endcall %}</div>

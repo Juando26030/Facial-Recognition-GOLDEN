@@ -13,6 +13,7 @@
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
     {% if not gw_side %}<link rel="stylesheet" href="{{ url_for('static', path='css/gw-notifications.css') }}">
     <script src="{{ url_for('static', path='js/notifications.js') }}" defer></script>{% endif %}
+    <script src="{{ url_for('static', path='js/params-save.js') }}"></script>
     <script src="{{ url_for('static', path='js/contabilidad.js') }}" data-icons="{{ url_for('static', path='img/icons.svg') }}" defer></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
@@ -44,13 +45,13 @@
         <p class="gw-page-head__sub">Lo que se factura y se cobra de cada evento, y lo que se le paga a cada digitador por sus jornadas.</p>
       </div>
     </div>
-    <div class="gw-tabs">
-      <div class="gw-tablist" role="tablist" aria-label="Secciones de contabilidad">
-        <button type="button" class="gw-tab" role="tab" id="ctTabEventos" data-ct-tab="eventos" aria-controls="ctEventos" aria-selected="true"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-calendar"/></svg><span class="gw-tab__name">Eventos</span><span class="gw-tab__sum">Facturas y cobros</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabRes" data-ct-tab="resultado" aria-controls="ctRes" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-chart"/></svg><span class="gw-tab__name">Resultado</span><span class="gw-tab__sum">Lo que entra frente a lo que cuesta</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabLiq" data-ct-tab="liquidacion" aria-controls="ctLiq" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-sheet"/></svg><span class="gw-tab__name">Liquidación</span><span class="gw-tab__sum">Qué se le debe a cada uno</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabDir" data-ct-tab="digitadores" aria-controls="ctDir" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-users"/></svg><span class="gw-tab__name">Digitadores</span><span class="gw-tab__sum">Tarifas y datos de pago</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabTipos" data-ct-tab="tipos" aria-controls="ctTipos" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-settings"/></svg><span class="gw-tab__name">Tipos de jornada</span><span class="gw-tab__sum">Cuánto vale cada una</span></button>
+    <div class="gw-tabs" id="paramsRoot" data-tabs-key="contabilidad">
+      <div class="gw-tablist" role="tablist" aria-orientation="vertical" aria-label="Secciones de contabilidad">
+        <button type="button" class="gw-tab" role="tab" id="ctTabEventos" data-tab="eventos" aria-controls="ctEventos" aria-selected="true"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-calendar"/></svg><span class="gw-tab__name">Eventos</span><span class="gw-tab__sum">Facturas y cobros</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabRes" data-tab="resultado" aria-controls="ctRes" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-chart"/></svg><span class="gw-tab__name">Resultado</span><span class="gw-tab__sum">Lo que entra frente a lo que cuesta</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabLiq" data-tab="liquidacion" aria-controls="ctLiq" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-sheet"/></svg><span class="gw-tab__name">Liquidación</span><span class="gw-tab__sum">Qué se le debe a cada uno</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabDir" data-tab="digitadores" aria-controls="ctDir" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-users"/></svg><span class="gw-tab__name">Digitadores</span><span class="gw-tab__sum">Tarifas y datos de pago</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabTipos" data-tab="tipos" aria-controls="ctTipos" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-settings"/></svg><span class="gw-tab__name">Tipos de jornada</span><span class="gw-tab__sum">Cuánto vale cada una</span></button>
       </div>
 
       <section class="gw-tabpanel" role="tabpanel" id="ctEventos" aria-labelledby="ctTabEventos">
@@ -114,6 +115,7 @@
         </form>
       </section>
     </div>
+    {% include "_gw_savebar.html" %}
   </div>
 </main>
 <div class="gw-modal-backdrop" id="ctModal" data-open="false"><form class="gw-modal" role="dialog" aria-modal="true" aria-labelledby="ctModalTitle" autocomplete="off" novalidate>

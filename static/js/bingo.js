@@ -27,16 +27,9 @@
   const fail = (e) => toast(e.message, 'error');
 
   /* ---------- pestañas ---------- */
-  const tabs = Array.from(root.querySelectorAll('[data-bg-tab]'));
-  function showTab(name) {
-    const tab = tabs.find((t) => t.dataset.bgTab === name) || tabs[0];
-    tabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; });
-    if (tab.dataset.bgTab === 'cartones') loadCards();
-  }
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => showTab(t.dataset.bgTab));
-    t.addEventListener('keydown', (e) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const n = tabs[(to + tabs.length) % tabs.length]; showTab(n.dataset.bgTab); n.focus(); });
-  });
+  /* Las pestañas las maneja el motor común (static/js/params-save.js: recuerda la última, teclado y barra de guardado única); aquí solo se carga lo de la pestaña que se abre. */
+  const showTab = (name) => { const t = root.querySelector('[role="tab"][data-tab="' + name + '"]'); if (t) t.click(); };
+  root.addEventListener('gw:tabshow', (e) => { const name = e.target.dataset.tab; if (name === 'cartones') loadCards(); });
 
   /* ---------- pintar ---------- */
   function boardHtml(balls) {
@@ -196,10 +189,11 @@
   });
 
   /* ---------- ajustes ---------- */
-  $('bgSettings').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try { paint(await send(`${API}/settings`, 'PUT', { voice: $('bgVoice').checked, kinds: { virtual: $('bgKindVirtual').checked, printed: $('bgKindPrinted').checked, external: $('bgKindExternal').checked } }), true); toast('Ajustes guardados', 'success'); } catch (err) { fail(err); }
-  });
+  /* Guardado único de la pantalla (barra «Guardar cambios», static/js/params-save.js). */
+  window.GWParams.register({ key: 'bingo', label: 'Ajustes del bingo', save: async () => {
+    paint(await send(`${API}/settings`, 'PUT', { voice: $('bgVoice').checked, kinds: { virtual: $('bgKindVirtual').checked, printed: $('bgKindPrinted').checked, external: $('bgKindExternal').checked } }), true);
+  } });
+  $('bgSettings').addEventListener('submit', (e) => { e.preventDefault(); $('paramsSaveBtn').click(); });
   async function makeLink(regenerate) {
     try { await api(`${API}/display-link${regenerate ? '?regenerate=true' : ''}`, { method: 'POST' }); paint(await api(API), true); toast('Enlace listo', 'success'); } catch (err) { fail(err); }
   }

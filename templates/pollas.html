@@ -11,6 +11,7 @@
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/params-save.js') }}"></script>
     <script src="{{ url_for('static', path='js/pollas.js') }}" data-icons="{{ url_for('static', path='img/icons.svg') }}" defer></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
@@ -57,12 +58,12 @@
         </div>
         <div class="gw-page-head__actions" id="plHeadActions"></div>
       </div>
-      <div class="gw-tabs">
-        <div class="gw-tablist" role="tablist" aria-label="Secciones de la polla">
-          <button type="button" class="gw-tab" role="tab" id="plTabPart" data-pl-tab="partidos" aria-controls="plPart" aria-selected="true"><span class="gw-tab__name">Enfrentamientos</span><span class="gw-tab__sum" id="plTabPartSum">Partidos, preguntas y resultados</span></button>
-          <button type="button" class="gw-tab" role="tab" id="plTabGente" data-pl-tab="gente" aria-controls="plGente" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Participantes</span><span class="gw-tab__sum" id="plTabGenteSum">Inscritos, pagos y enlaces</span></button>
-          <button type="button" class="gw-tab" role="tab" id="plTabTabla" data-pl-tab="tabla" aria-controls="plTabla" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Tabla</span><span class="gw-tab__sum">Posiciones</span></button>
-          <button type="button" class="gw-tab" role="tab" id="plTabAj" data-pl-tab="ajustes" aria-controls="plAj" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Puntos, cierre, cobro y grupos</span></button>
+      <div class="gw-tabs" id="paramsRoot" data-tabs-key="pollas">
+        <div class="gw-tablist" role="tablist" aria-orientation="vertical" aria-label="Secciones de la polla">
+          <button type="button" class="gw-tab" role="tab" id="plTabPart" data-tab="partidos" aria-controls="plPart" aria-selected="true"><span class="gw-tab__name">Enfrentamientos</span><span class="gw-tab__sum" id="plTabPartSum">Partidos, preguntas y resultados</span></button>
+          <button type="button" class="gw-tab" role="tab" id="plTabGente" data-tab="gente" aria-controls="plGente" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Participantes</span><span class="gw-tab__sum" id="plTabGenteSum">Inscritos, pagos y enlaces</span></button>
+          <button type="button" class="gw-tab" role="tab" id="plTabTabla" data-tab="tabla" aria-controls="plTabla" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Tabla</span><span class="gw-tab__sum">Posiciones</span></button>
+          <button type="button" class="gw-tab" role="tab" id="plTabAj" data-tab="ajustes" aria-controls="plAj" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Puntos, cierre, cobro y grupos</span></button>
         </div>
         <section class="gw-tabpanel" role="tabpanel" id="plPart" aria-labelledby="plTabPart">
           <div id="plMatches"></div>
@@ -99,7 +100,7 @@
         </section>
         <section class="gw-tabpanel" role="tabpanel" id="plTabla" aria-labelledby="plTabTabla" hidden><div id="plTable"></div></section>
         <section class="gw-tabpanel" role="tabpanel" id="plAj" aria-labelledby="plTabAj" hidden>
-          <form class="gw-card gw-pl__form" id="plSettings" autocomplete="off">
+          <form class="gw-card gw-pl__form" id="plSettings" data-psave="polla" autocomplete="off">
             <h2 class="gw-card__title">Datos y reglas</h2>
             <div class="gw-pl__two">
               <div class="gw-field"><label class="gw-label" for="plName">Nombre</label><input class="gw-input" id="plName" maxlength="160"></div>
@@ -123,8 +124,8 @@
               <div class="gw-field"><label class="gw-label" for="plFeeAccount">Cuenta que recibe el dinero</label><select class="gw-select" id="plFeeAccount"></select></div>
             </div>
             <h2 class="gw-card__title">Evento ligado</h2>
-            <div class="gw-field"><label class="gw-label" for="plEvent">Número del evento</label><input class="gw-input" id="plEvent" type="number" min="1" placeholder="Opcional: para inscribir a sus asistentes"><p class="gw-hint" id="plEventHint">Es el número que sale en la dirección del evento (/kiosk/NÚMERO).</p></div>
-            <div><button type="submit" class="gw-btn gw-btn--primary">Guardar ajustes</button></div>
+            <div class="gw-field"><label class="gw-label" for="plEvent">Evento</label><select class="gw-select" id="plEvent"><option value="">Ninguno</option></select><p class="gw-hint" id="plEventHint">Opcional: elige un evento para inscribir a sus asistentes.</p></div>
+          <p class="gw-hint">Lo que cambies aquí queda pendiente hasta pulsar «Guardar cambios», abajo.</p>
           </form>
           <form class="gw-pl__bar" id="plGroupNew" autocomplete="off">
             <div class="gw-field gw-pl__grow"><label class="gw-label" for="plGroupName">Nuevo subgrupo privado</label><input class="gw-input" id="plGroupName" maxlength="120" placeholder="Por ejemplo: Área de ventas"></div>
@@ -135,6 +136,7 @@
         </section>
       </div>
     </div>
+    {% include "_gw_savebar.html" %}
   </div>
 </main>
 </body>

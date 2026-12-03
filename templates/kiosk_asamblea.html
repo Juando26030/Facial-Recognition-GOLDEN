@@ -15,6 +15,7 @@
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
     <script src="{{ url_for('static', path='js/gw-map.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/asamblea-mapa.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/params-save.js') }}"></script>
     <script src="{{ url_for('static', path='js/asamblea.js') }}" defer></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
@@ -57,11 +58,11 @@
       </div>
     </div>
     <div class="gw-as__stats" id="asQuorum" aria-live="polite"></div>
-    <div class="gw-tabs">
-      <div class="gw-tablist" role="tablist" aria-label="Secciones de la asamblea">
-        <button type="button" class="gw-tab" role="tab" id="asTabVot" data-as-tab="votacion" aria-controls="asVot" aria-selected="true">{{ ic('hand', 'gw-tab__icon') }}<span class="gw-tab__name">Votación</span><span class="gw-tab__sum" id="asTabVotSum">Preguntas y resultados</span></button>
-        <button type="button" class="gw-tab" role="tab" id="asTabPer" data-as-tab="votantes" aria-controls="asPer" aria-selected="false" tabindex="-1">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Votantes</span><span class="gw-tab__sum" id="asTabPerSum">Peso, poderes y enlaces</span></button>
-        <button type="button" class="gw-tab" role="tab" id="asTabAj" data-as-tab="ajustes" aria-controls="asAj" aria-selected="false" tabindex="-1">{{ ic('settings', 'gw-tab__icon') }}<span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Quórum, poderes, área y pantalla</span></button>
+    <div class="gw-tabs" id="paramsRoot" data-tabs-key="asamblea">
+      <div class="gw-tablist" role="tablist" aria-orientation="vertical" aria-label="Secciones de la asamblea">
+        <button type="button" class="gw-tab" role="tab" id="asTabVot" data-tab="votacion" aria-controls="asVot" aria-selected="true">{{ ic('hand', 'gw-tab__icon') }}<span class="gw-tab__name">Votación</span><span class="gw-tab__sum" id="asTabVotSum">Preguntas y resultados</span></button>
+        <button type="button" class="gw-tab" role="tab" id="asTabPer" data-tab="votantes" aria-controls="asPer" aria-selected="false" tabindex="-1">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Votantes</span><span class="gw-tab__sum" id="asTabPerSum">Peso, poderes y enlaces</span></button>
+        <button type="button" class="gw-tab" role="tab" id="asTabAj" data-tab="ajustes" aria-controls="asAj" aria-selected="false" tabindex="-1">{{ ic('settings', 'gw-tab__icon') }}<span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Quórum, poderes, área y pantalla</span></button>
       </div>
 
       <section class="gw-tabpanel" role="tabpanel" id="asVot" aria-labelledby="asTabVot">
@@ -96,7 +97,7 @@
       </section>
 
       <section class="gw-tabpanel" role="tabpanel" id="asAj" aria-labelledby="asTabAj" hidden>
-        <form class="gw-card gw-as__form" id="asSettings" autocomplete="off">
+        <form class="gw-card gw-as__form" id="asSettings" data-psave="asamblea" autocomplete="off">
           <h2 class="gw-card__title">Quórum y poderes</h2>
           <div class="gw-as__two">
             <div class="gw-field"><label class="gw-label" for="asBasis">El quórum se mide por</label><select class="gw-select" id="asBasis"><option value="weight">Coeficientes (peso)</option><option value="people">Número de personas</option></select></div>
@@ -125,7 +126,7 @@
             </div>
             <p class="gw-hint">Párate en el salón y pulsa «Tomar mi ubicación», o dibuja el área en el mapa. Deja margen (un radio de 150 m o más, o un dibujo holgado): el GPS bajo techo puede fallar varias decenas de metros. El voto que digita el operador no pide ubicación.</p>
           </fieldset>
-          <div><button type="submit" class="gw-btn gw-btn--primary">Guardar ajustes</button></div>
+          <p class="gw-hint">Lo que cambies aquí queda pendiente hasta pulsar «Guardar cambios», abajo.</p>
           <p class="gw-hint">El acta en PDF sale con la plantilla «Acta de asamblea» que un administrador diseña en CRM › Productos › Plantillas (logo, encabezado y textos). Sin plantilla sale con un formato sencillo.</p>
         </form>
         <div class="gw-card gw-as__form">
@@ -136,6 +137,7 @@
         </div>
       </section>
     </div>
+    {% include "_gw_savebar.html" %}
   </div>
 </main>
 </body>

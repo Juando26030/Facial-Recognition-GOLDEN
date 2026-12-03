@@ -40,7 +40,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import audit_actions, jobs, payment_accounts, pool_core as core, pool_mail, publicurl, secretkey, security, testperson, wompi
-from app.auth import require_platform_role
+from app.auth import require_platform_role, scope_events_query
 from app.database import get_db
 from app.models import Event, EventAttendee, PaymentAccount, Pool, PoolGroup, PoolMatch, PoolParticipant, PoolPhase, PoolPrediction, StaffUser, User
 from app.timeutil import local_to_utc, to_local, utcnow
@@ -257,6 +257,13 @@ def create_pool(body: PoolIn, request: Request, db: Session = Depends(get_db), s
     return _json(_detail(db, pool, request))
 
 
+@router.get("/pools/event-options")
+def event_options(db: Session = Depends(get_db), staff: StaffUser = Depends(STAFF)):
+    """Los eventos que esta persona puede ligar a una polla (para elegirlo de una lista en vez de escribir su número): los suyos según `scope_events_query`, sin archivados, los más recientes primero."""
+    rows = scope_events_query(db.query(Event.id, Event.name).filter(Event.archived_at.is_(None)), staff).order_by(Event.id.desc()).limit(200).all()
+    return _json({"events": [{"id": i, "name": n} for i, n in rows]})
+
+
 @router.get("/pools/{pool_id}")
 def get_pool(pool_id: int, request: Request, db: Session = Depends(get_db), staff: StaffUser = Depends(STAFF)):
     return _json(_detail(db, _pool(db, pool_id), request))
@@ -265,6 +272,8 @@ def get_pool(pool_id: int, request: Request, db: Session = Depends(get_db), staf
 @router.put("/pools/{pool_id}")
 def edit_pool(pool_id: int, body: PoolIn, request: Request, db: Session = Depends(get_db), staff: StaffUser = Depends(STAFF)):
     pool = _pool(db, pool_id, lock=True)
+    if body.event_id and body.event_id != pool.event_id and scope_events_query(db.query(Event.id).filter(Event.id == body.event_id), staff).first() is None:
+        raise HTTPException(status_code=404, detail="Ese evento no existe")          # un evento que no es suyo no se liga (ni se confirma que existe)
     if _apply_pool(db, pool, body):
         recompute(db, pool)
     audit_actions.record(db, staff, "update", "pool", pool.id, pool.name, f"estado {pool.status}")
