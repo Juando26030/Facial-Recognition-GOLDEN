@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{ event_name }} — Bingo</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/fonts-propias.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-bingo-display.css') }}">
+    <script src="{{ url_for('static', path='js/bingo-display.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body data-gw-no-credit class="bg-page" data-token="{{ token }}">
+<main class="bg-display">
+  <section class="bg-side" aria-label="Balota actual">
+    <h1 class="bg-title">{{ event_name }}</h1>
+    <p class="bg-game" id="bgGame"></p>
+    <div class="bg-drum"><canvas id="bgDrum" aria-hidden="true"></canvas>
+      <div class="bg-ball" id="bgBall"><span class="bg-ball__ring"></span><span class="bg-ball__in"><span class="bg-ball__l" id="bgBallL"></span><span class="bg-ball__n" id="bgBallN"></span></span></div>
+    </div>
+    <p class="bg-status" id="bgStatus" role="status" aria-live="polite">Esperando el juego…</p>
+    <div class="bg-last" id="bgLast" aria-label="Últimas balotas"></div>
+    <div class="bg-figure" id="bgFigure" hidden><span class="bg-mini" id="bgMini" aria-hidden="true"></span><p><strong>Figura</strong><span id="bgFigureName"></span></p></div>
+    <button type="button" class="bg-voice" id="bgVoice" hidden>Activar la voz</button>
+  </section>
+  <section aria-label="Tablero de balotas">
+    <div class="bg-board" id="bgBoard"></div>
+    <p class="bg-count" id="bgCount"></p>
+  </section>
+</main>
+<div class="bg-win" id="bgWin" role="dialog" aria-modal="true" aria-labelledby="bgWinT"><canvas id="bgConfetti" aria-hidden="true"></canvas>
+  <div class="bg-win__box"><p class="bg-win__t" id="bgWinT">¡BINGO!</p><p class="bg-win__n" id="bgWinN"></p><p class="bg-win__c" id="bgWinC"></p></div></div>
+</body>
+</html>

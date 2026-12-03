@@ -96,6 +96,8 @@
               <div class="gw-field"><label class="gw-label" for="font_family">Fuente de los nombres</label><select class="gw-select" id="font_family"></select></div>
               <div class="gw-field"><label class="gw-label" for="spin_mode">Cómo gira</label><select class="gw-select" id="spin_mode"><option value="fixed">Dura un tiempo fijo</option><option value="manual">Giro libre: un clic en «Girar» lo inicia y otro clic en «Detener» lo frena</option></select>
                 <p class="gw-hint">Con giro libre la ruleta gira sin parar hasta que alguien pulse «Detener» en la pantalla del sorteo; si nadie lo hace, se frena sola a los 2 minutos. El ganador ya está decidido desde que se pulsa «Girar»: detener no lo cambia.</p></div>
+              <div class="gw-field"><label class="gw-check"><input type="checkbox" id="voice"> <span>Decir en voz alta el nombre del ganador</span></label>
+                <p class="gw-hint">Lo lee la voz del navegador de la pantalla del sorteo (súbele el volumen a ese equipo). No dice ningún otro dato.</p></div>
               <div class="gw-field" id="spinSecondsField"><label class="gw-label" for="spin_seconds">Duración del giro (segundos)</label><input type="number" class="gw-input gw-input--short" id="spin_seconds" min="2" max="20"></div>
             </div>
           </div>
@@ -287,6 +289,7 @@ async function init() {
   $('wheel_style').value = style.wheel_style || 'circular';
   $('spin_seconds').value = style.spin_seconds;
   $('spin_mode').value = style.spin_mode || 'fixed'; paintSpinMode();
+  $('voice').checked = !!style.voice;
   renderPalette(); renderWinnerFields(); renderTopList(); paintScales(); paintPreview();
   if (!init.bound) {
     init.bound = true;
@@ -296,6 +299,7 @@ async function init() {
     $('wheel_style').addEventListener('change', () => { style.wheel_style = $('wheel_style').value; paintPreview(); });
     $('spin_seconds').addEventListener('input', () => { style.spin_seconds = +$('spin_seconds').value || 6; });
     $('spin_mode').addEventListener('change', () => { style.spin_mode = $('spin_mode').value; paintSpinMode(); });
+    $('voice').addEventListener('change', () => { style.voice = $('voice').checked; pending(); });
     $('topFile').addEventListener('change', uploadTop);
     $('addColor').addEventListener('click', () => { if (style.colors.length >= 12) { showToast('Máximo 12 colores', 'info'); return; } style.colors.push(NEW_COLOR); renderPalette(); paintPreview(); pending(); });
     $('bgFile').addEventListener('change', () => upload($('bgFile'), 'background_image')); $('logoFile').addEventListener('change', () => upload($('logoFile'), 'logo'));

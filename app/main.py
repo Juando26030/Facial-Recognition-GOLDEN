@@ -61,6 +61,7 @@ from app.routers import login_approval as login_approval_router      # S1: ingre
 from app.routers import staff_attendance as staff_attendance_router      # 28-nov-2026: llamado de asistencia del personal temporal del evento
 from app.routers import delivery as delivery_router      # Fase 5: entrega al cliente (enlace /entrega/<token>, encuesta de satisfacción, descarga de la base final)
 from app.routers import gastos as gastos_router      # Fase 9C: panel de gastos, pestaña «Infraestructura» (solo admin)
+from app.routers import bingo as bingo_router      # docs/30 fase 5: bingo del evento (módulo del kiosco, como la ruleta)
 from app.routers import accounting as accounting_router      # docs/30 fase 3: módulo contable por evento y pago a digitadores
 from app.routers import gastos_eventos as gastos_eventos_router      # Fase 9 D: panel de gastos, pestaña «Eventos» (solo admin)
 from app.routers import event_template as event_template_router      # Fase 2: plantilla de evento (GET personal con acceso; PUT admin+)
@@ -524,6 +525,8 @@ _include(delivery_router.router, prefix="/api")      # Fase 5: enlace de entrega
 _include(delivery_router.public_router)      # /entrega/<token>: encuesta y descarga de la base final (público, servicio `publico`)
 _include(reprint_router.public_router)      # /reimpresion/<token>: enlace de correo de un solo uso (el GET solo muestra)
 _include(print_settings.router, prefix="/api")   # valores de impresión de escarapelas por evento (cinta, giro, recorte)
+_include(bingo_router.router, prefix="/api")      # docs/30 fase 5: bingo del evento (operador)
+_include(bingo_router.public_router)      # /bingo/<token> (proyector) y /bingo/c/<token> (cartón virtual), sin login
 _include(roulette.public_router)  # /r/<token>, pantalla del proyector (sin login)
 _include(certificates_public.router)  # /c/<token>, público (sin login) a propósito
 _include(certificates_public.staff_router, prefix="/api")
@@ -1357,6 +1360,12 @@ def kiosk_acts(event_id: int, request: Request, db: Session = Depends(get_db)):
 def kiosk_roulette(event_id: int, request: Request, db: Session = Depends(get_db)):
     """Ruleta — configuración de comportamiento y ejecución (Sprint 5) — coordinador+."""
     return _resolve_kiosk_page(event_id, request, db, "kiosk_ruleta.html", min_role="coordinador")
+
+
+@app.get("/kiosk/{event_id}/bingo")
+def kiosk_bingo(event_id: int, request: Request, db: Session = Depends(get_db)):
+    """Bingo (docs/30 fase 5): cartones, juegos y pantalla pública; coordinador+ (como la ruleta)."""
+    return _resolve_kiosk_page(event_id, request, db, "kiosk_bingo.html", min_role="coordinador")
 
 
 @app.get("/kiosk/{event_id}/preimpresiones")

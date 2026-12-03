@@ -2715,3 +2715,73 @@ class EventCost(Base):
     file_name = Column(String, nullable=True)
     created_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+# ------------------------------------------------------------------ Bingo (0178, docs/30 fase 5)
+class BingoConfig(Base):
+    """Ajustes del bingo de un evento y el código secreto de su pantalla pública (/bingo/<token>)."""
+    __tablename__ = 'bingo_configs'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, unique=True)
+    settings_json = Column(Text, nullable=True)
+    display_token = Column(String(64), nullable=True, unique=True)
+    updated_at = Column(DateTime, nullable=True, default=utcnow, onupdate=utcnow)
+
+
+class BingoCard(Base):
+    """Cartón: `kind` virtual | printed | external. `cells_json` = 25 números separados por coma (0 = casilla libre del centro). `token` solo en los virtuales (enlace del celular)."""
+    __tablename__ = 'bingo_cards'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    number = Column(Integer, nullable=False)
+    kind = Column(String(10), nullable=False, default='virtual', server_default='virtual')
+    cells_json = Column(String(160), nullable=False)
+    user_id = Column(String, nullable=True)          # persona del evento (cédula); NULL = cartón suelto
+    holder_name = Column(String(200), nullable=True)
+    token = Column(String(64), nullable=True, unique=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint('event_id', 'number', name='uq_bingo_cards_number'),)
+
+
+class BingoGame(Base):
+    """Un juego de bingo. `order_json` (las 75 balotas en orden) NUNCA sale a ninguna pantalla: solo las que ya salieron. `is_random` False = el operador eligió al ganador (auditoría interna,
+    como la ruleta). Con ritmo automático nadie «avanza» el juego: las balotas que ya salieron se calculan con el reloj (`offsets_json` = segundo en que sale cada una)."""
+    __tablename__ = 'bingo_games'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    label = Column(String(120), nullable=True)
+    pattern = Column(String(12), nullable=False, default='line', server_default='line')
+    pattern_cells = Column(String(120), nullable=True)
+    mode = Column(String(16), nullable=False, default='all', server_default='all')
+    is_random = Column(Boolean, nullable=False, default=True, server_default=text('true'))
+    planned_card_id = Column(Integer, nullable=True)
+    order_json = Column(Text, nullable=False)
+    offsets_json = Column(Text, nullable=True)
+    pace = Column(String(8), nullable=False, default='auto', server_default='auto')
+    interval_min = Column(Integer, nullable=False, default=6, server_default='6')
+    interval_max = Column(Integer, nullable=False, default=9, server_default='9')
+    status = Column(String(10), nullable=False, default='ready', server_default='ready')      # ready | running | paused | finished | cancelled
+    stop_at = Column(Integer, nullable=True)
+    manual_count = Column(Integer, nullable=False, default=0, server_default='0')
+    started_at = Column(DateTime, nullable=True)
+    paused_at = Column(DateTime, nullable=True)
+    paused_seconds = Column(Integer, nullable=False, default=0, server_default='0')
+    finished_at = Column(DateTime, nullable=True)
+    final_count = Column(Integer, nullable=True)
+    winners_json = Column(Text, nullable=True)
+    cards_count = Column(Integer, nullable=False, default=0, server_default='0')
+    created_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class BingoClaim(Base):
+    """Verificación de un cartón hecha por el operador durante un juego."""
+    __tablename__ = 'bingo_claims'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    game_id = Column(Integer, ForeignKey('bingo_games.id', ondelete='CASCADE'), nullable=False, index=True)
+    card_number = Column(Integer, nullable=False)
+    valid = Column(Boolean, nullable=False)
+    at_ball = Column(Integer, nullable=True)
+    balls_drawn = Column(Integer, nullable=False, default=0, server_default='0')
+    checked_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)

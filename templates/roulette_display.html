@@ -93,11 +93,18 @@ async function run(draw, free) {
         }
         const card = document.createElement('div'); $('result').appendChild(card);
         RouletteRender.reveal(card, winner, style);
+        sayWinner(winner.name);
         if (draw.winners.length > 1) await sleep(2200);
     }
     busy = false; authorized = !!draw.next; nextInfo = draw.next || null;       // en una fila, la autorización sigue viva para el paso siguiente
     if (authorized) { authLabel = draw.next.label || ''; scheduleAuto(); }
     paintButton();
+}
+
+// Voz opcional (Diseño visual › «Decir en voz alta el nombre del ganador»): la del navegador, sin costo de nube. Solo el nombre.
+function sayWinner(name) {
+    if (!style || !style.voice || !name || !('speechSynthesis' in window)) return;
+    try { const u = new SpeechSynthesisUtterance(name); u.lang = 'es-CO'; u.rate = 0.9; const v = speechSynthesis.getVoices().find((x) => /^es/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch (e) { /* sin voz en este navegador */ }
 }
 
 function cancelAuto() { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } }

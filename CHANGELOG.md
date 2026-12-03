@@ -8,6 +8,17 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 5 del bloque de diciembre: bingo del evento y voz en la ruleta (migración `0178_bingo`; **Rama**: pruebas con base solo en GitHub)
+- **Módulo «Bingo» en el kiosco** (junto a la Ruleta; coordinador en adelante): 75 balotas, figuras línea, fila, cuatro esquinas, X, L, marco, cartón lleno y figura propia dibujada en la cuadrícula.
+- **Tres tipos de cartón** (se encienden en Ajustes): **virtuales** (cada persona abre su enlace en el celular y las balotas se marcan solas), **impresos por Orum** (PDF, 4 por hoja, numerados y con el nombre) y **externos** (comprados: se digitan sus números para poder verificarlos o elegirlos).
+- **Modos, los mismos de la ruleta:** azar real; gana un cartón elegido; varios en orden fijo o aleatorio (un juego por ganador); filtro y elijo; filtro y azar real. Queda en la auditoría si el ganador fue elegido (`bingo_games.is_random`).
+- **Sorteo dirigido creíble** (`app/bingo_core.py`, puro): el orden de las balotas se arma al EMPEZAR con los cartones que hay; simula el juego para saber en qué balota termina normalmente y hace ganar al cartón elegido dentro de esa ventana, garantizando que ningún otro cartón conocido complete antes ni en la misma balota. Si no se puede garantizar (cartones idénticos) lo dice y no arranca.
+- **Ritmo automático** (cada X a Y segundos, con pausa) **o manual** («Soltar la siguiente balota»). **Verificar un cartón** dice si ya completó y en qué balota, o qué le falta.
+- **Pantalla pública** `/bingo/<código>` (bombo, balota grande, tablero, figura, ganador con nombre y número de cartón; nunca la cédula) y **cartón virtual** `/bingo/c/<código>`. El orden de las balotas nunca sale del servidor.
+- **Costo de nube:** con ritmo automático nadie «avanza» el juego: las balotas que han salido se calculan con el reloj. El estado público sale de una copia en memoria (la base se lee máximo cada 2 s por instancia con juego en curso y cada 10 s sin él, sin importar cuántos celulares miren). Las pantallas solo consultan con la pestaña a la vista.
+- **Voz:** el bingo canta cada balota y la ruleta puede decir el nombre del ganador (Ruleta › Diseño visual). Es la voz del navegador de la pantalla pública: sin costo.
+- Funciona también en el servidor local. Pendiente: que los juegos de bingo hechos en un servidor local suban a la nube al sincronizar (hoy quedan en el servidor local).
+
 ## 2026-12-03 — Fase 4 del bloque de diciembre: gastos del evento con proveedores y resultado por evento (migración `0177_event_costs`; **Rama**: pruebas con base solo en GitHub)
 - **Contabilidad › evento › «Gastos del evento con proveedores»:** tipo de gasto (alquiler de equipos, transporte, alimentación, personal externo, materiales, otros), proveedor, detalle, valor, fecha y soporte. El proveedor se crea solo al escribir un nombre nuevo (`providers`, sin duplicar por mayúsculas).
 - **Contabilidad › «Resultado» (tablero de gerencia):** por evento, por cliente o por mes: cotizado (última cotización aprobada del CRM), facturado y cobrado, frente a digitadores (jornadas), proveedores, legalizaciones APROBADAS e infraestructura; utilidad y margen sobre lo facturado (o sobre lo cotizado si aún no hay factura).

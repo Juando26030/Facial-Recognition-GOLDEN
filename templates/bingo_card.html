@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Mi cartón — {{ event_name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/fonts-propias.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-bingo-display.css') }}">
+    <script src="{{ url_for('static', path='js/bingo-card.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body data-gw-no-credit class="bg-page" data-token="{{ token }}">
+<main class="bg-cardpage">
+  <h1>{{ event_name }}</h1>
+  <p class="bg-sub" id="bcHolder"></p>
+  <div class="bg-now"><p><strong id="bcGame">Esperando el juego…</strong><span id="bcFigure"></span></p><span class="bg-chip" id="bcLast" hidden></span></div>
+  <p class="bg-bingo" id="bcBingo" role="status" aria-live="assertive" hidden>¡BINGO!<small>Avisa en voz alta y muestra esta pantalla.</small></p>
+  <section class="bg-card" aria-label="Mi cartón">
+    <div class="bg-card__head" aria-hidden="true"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>
+    <div class="bg-card__grid" id="bcGrid"></div>
+    <div class="bg-card__foot"><span id="bcNumber"></span><span id="bcCount"></span></div>
+  </section>
+  <p class="bg-sub">Las balotas se marcan solas. Deja esta página abierta.</p>
+  <div class="bg-balls" id="bcBalls" aria-label="Balotas que han salido"></div>
+</main>
+</body>
+</html>

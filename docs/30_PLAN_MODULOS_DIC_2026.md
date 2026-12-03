@@ -134,7 +134,7 @@ Los módulos del kiosco (bingo, asamblea) siguen el estilo de sus vecinos del ki
 | 2 Digitador fijo | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
 | 3 Contable | construida, en pruebas de GitHub; falta staging. Pendiente: documento de cobro con las plantillas del diseñador del CRM | (ver CHANGELOG 2026-12-03) |
 | 4 Gastos y tablero | construida, en pruebas de GitHub; falta staging. El tablero quedó en Contabilidad › Resultado; la infraestructura usa el reparto por actividad que ya existía (sin medidor nuevo) | (ver CHANGELOG 2026-12-03) |
-| 5 Voz + Bingo | pendiente | |
+| 5 Voz + Bingo | construida, en pruebas de GitHub; falta staging. La pantalla pública es `/bingo/<código>`; el orden de balotas se arma al empezar el juego | (ver CHANGELOG 2026-12-03) |
 | 6 Asamblea | pendiente | |
 | 7 Polla | pendiente | |
 | 8 Costos | pendiente | |

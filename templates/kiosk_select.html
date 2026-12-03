@@ -128,6 +128,7 @@
           {% if staff_role in ["coordinador", "comercial", "admin", "super_admin"] %}
           {{ tile("/kiosk/%s/formularios" % event.id, "form", "Formularios web", "Crea formularios de inscripción con tu diseño, cupo, fechas y contraseña; alimentan la base del evento") }}
           {{ tile("/kiosk/%s/ruleta" % event.id, "roulette", "Ruleta", "Sorteos entre los asistentes: elige cómo se escoge al ganador y cómo se ve en pantalla") }}
+          {{ tile("/kiosk/%s/bingo" % event.id, "bingo", "Bingo", "Cartones virtuales, impresos o comprados; saca las balotas en la pantalla y verifica al ganador") }}
           {% endif %}
           {{ tile("/kiosk/%s/usuarios" % event.id, "users", "Usuarios del evento", "Cuentas temporales de digitador/cliente para este evento") }}
           {% if event.certificates_enabled and staff_role != "comercial" %}

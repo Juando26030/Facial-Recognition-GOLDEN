@@ -71,6 +71,7 @@ DEFAULT_STYLE = {
     "fields_scale": 150,           # tamaño de los DEMÁS datos (empresa, correo…) (% del tamaño base; antes se veían muy pequeños en el proyector)
     "top_images": [],              # logos/banners arriba de la pantalla (hasta MAX_TOP_IMAGES), ruta "<cliente>/<archivo>" como el logo
     "spin_mode": "fixed",          # fixed = dura `spin_seconds` · manual = giro libre: un clic en «Girar» lo inicia y otro en «Detener» lo frena
+    "voice": False,                # docs/30 fase 5: la pantalla del sorteo dice el nombre del ganador en voz alta (voz del navegador, sin costo de nube)
 }
 MAX_TOP_IMAGES = 4
 MAX_WINNER_FIELDS = 8
@@ -405,6 +406,8 @@ def save_style(event_id: int, data: dict, db: Session = Depends(get_db), staff: 
         if data["spin_mode"] not in SPIN_MODES:
             raise HTTPException(status_code=400, detail="Forma de girar no válida (duración fija o giro libre)")
         style["spin_mode"] = data["spin_mode"]
+    if "voice" in data:
+        style["voice"] = bool(data["voice"])
     cfg.style_json = json.dumps(style)
     db.commit()
     return style

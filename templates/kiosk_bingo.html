@@ -1,0 +1,137 @@
+{# Bingo del evento (docs/30 fase 5): juego en curso, cartones y ajustes. Solo tokens --gw-* y clases .gw-*; sin JS en línea (static/js/bingo.js). La pantalla del proyector es /bingo/<token>. #}
+{% macro ic(name, cls='') %}<svg class="gw-icon {{ cls }}" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-{{ name }}"/></svg>{% endmacro %}
+<!DOCTYPE html>
+{% from "_gw_skeleton.html" import skeleton %}
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bingo | Orum</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    {% include "_gw_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-bingo.css') }}">
+    <script src="{{ url_for('static', path='js/toast.js') }}"></script>
+    <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/bingo.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body class="gw-page gw-shell has-sidebar">
+<a class="gw-skip" href="#contenido">Ir al contenido</a>
+{% include "_sidebar.html" %}
+<header class="golden-header">
+  <div class="golden-header-container">
+    <a href="/kiosk/{{ event.id }}" class="golden-logo">
+      {% if event_logo_url(event) %}<img src="{{ event_logo_url(event) }}" alt="Logo" {{ event_logo_attrs(event) }}>{% endif %}
+    </a>
+    <nav class="golden-nav" aria-label="Sesión">
+      {% include "_gw_theme_toggle.html" %}
+      <span class="gw-shell__who" title="{{ staff_name }} ({{ staff_role }})">{{ staff_name }} ({{ staff_role }})</span>
+      <form action="/logout" method="post"><button type="submit" class="gw-btn gw-btn--secondary gw-btn--sm">Salir</button></form>
+    </nav>
+  </div>
+</header>
+<div class="golden-content-spacer"></div>
+<div class="golden-event-strip">
+  <div class="golden-event-strip-inner">
+    <span><strong>Cliente/Cuenta:</strong> {{ event.tenant.name }}</span>
+    <span><strong>Evento:</strong> {{ event.name }}</span>
+    <span><strong>Código:</strong> {{ event.event_code }}</span>
+  </div>
+</div>
+<main class="golden-main" id="contenido">
+  <div class="gw-container gw-stack-lg" id="bgRoot" data-event="{{ event.id }}">
+    <div class="gw-page-head">
+      <div class="gw-page-head__text">
+        <p class="gw-eyebrow">{{ company_name }}</p>
+        <h1 class="gw-page-head__title">Bingo del evento</h1>
+        <p class="gw-page-head__sub">Reparte los cartones, prepara el juego y saca las balotas. La gente solo ve la pantalla del proyector y su cartón.</p>
+      </div>
+      <div class="gw-page-head__actions">
+        <a class="gw-btn gw-btn--secondary gw-btn--sm" id="bgOpenDisplay" href="#" target="_blank" rel="noopener" hidden>{{ ic('link', 'gw-icon--sm') }} Abrir la pantalla pública</a>
+      </div>
+    </div>
+    <div class="gw-tabs">
+      <div class="gw-tablist" role="tablist" aria-label="Secciones del bingo">
+        <button type="button" class="gw-tab" role="tab" id="bgTabJuego" data-bg-tab="juego" aria-controls="bgJuego" aria-selected="true">{{ ic('bingo', 'gw-tab__icon') }}<span class="gw-tab__name">Juego</span><span class="gw-tab__sum" id="bgTabJuegoSum">Preparar y sacar balotas</span></button>
+        <button type="button" class="gw-tab" role="tab" id="bgTabCartones" data-bg-tab="cartones" aria-controls="bgCartones" aria-selected="false" tabindex="-1">{{ ic('sheet', 'gw-tab__icon') }}<span class="gw-tab__name">Cartones</span><span class="gw-tab__sum" id="bgTabCartonesSum">Virtuales, impresos y comprados</span></button>
+        <button type="button" class="gw-tab" role="tab" id="bgTabAjustes" data-bg-tab="ajustes" aria-controls="bgAjustes" aria-selected="false" tabindex="-1">{{ ic('settings', 'gw-tab__icon') }}<span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Voz, tipos de cartón y pantalla</span></button>
+      </div>
+
+      <section class="gw-tabpanel" role="tabpanel" id="bgJuego" aria-labelledby="bgTabJuego">
+        <div id="bgCurrent" aria-busy="true">{{ skeleton('stats', rows=3, label='Cargando el bingo…') }}</div>
+        <h2 class="gw-bg__h">Preparar un juego</h2>
+        <form class="gw-card gw-bg__form" id="bgNew" autocomplete="off" novalidate>
+          <div class="gw-bg__two">
+            <div class="gw-field"><label class="gw-label" for="bgLabel">Nombre del juego</label><input class="gw-input" id="bgLabel" maxlength="120" placeholder="Por ejemplo: Primer premio"></div>
+            <div class="gw-field"><label class="gw-label" for="bgPattern">Figura que hay que completar</label><select class="gw-select" id="bgPattern"></select></div>
+          </div>
+          <div class="gw-bg__figure"><div class="gw-bg__grid" id="bgPatternGrid" role="group" aria-label="Figura"></div><p class="gw-hint" id="bgPatternHint"></p></div>
+          <div class="gw-bg__two">
+            <div class="gw-field"><label class="gw-label" for="bgMode">Cómo se decide quién gana</label><select class="gw-select" id="bgMode"></select><p class="gw-hint" id="bgModeHint"></p></div>
+            <div class="gw-field" id="bgWinnerBox" hidden><label class="gw-label" for="bgWinners">Número del cartón ganador</label><input class="gw-input" id="bgWinners" inputmode="numeric" placeholder="Por ejemplo 27"><p class="gw-hint" id="bgWinnersHint">Búscalo en la pestaña «Cartones».</p></div>
+          </div>
+          <div class="gw-bg__two" id="bgFilterBox" hidden>
+            <div class="gw-field"><label class="gw-label" for="bgFilterStatus">Quiénes participan</label><select class="gw-select" id="bgFilterStatus"><option value="">Todos los que tienen cartón</option><option value="registrado">Solo quienes ya se registraron en la puerta</option></select></div>
+            <div class="gw-field"><label class="gw-label" for="bgFilterEntity">Empresa que contenga</label><input class="gw-input" id="bgFilterEntity" maxlength="80" placeholder="Opcional"></div>
+          </div>
+          <div class="gw-bg__two">
+            <div class="gw-field"><label class="gw-label" for="bgPace">Ritmo de las balotas</label><select class="gw-select" id="bgPace"><option value="auto">Automático: salen solas</option><option value="manual">Manual: yo suelto cada balota</option></select></div>
+            <div class="gw-field" id="bgIntervalBox"><label class="gw-label" for="bgMin">Segundos entre balotas (de … a …)</label><div class="gw-bg__pair"><input class="gw-input" id="bgMin" type="number" min="2" max="120" value="6" aria-label="Mínimo de segundos"><input class="gw-input" id="bgMax" type="number" min="2" max="180" value="9" aria-label="Máximo de segundos"></div></div>
+          </div>
+          <div><button type="submit" class="gw-btn gw-btn--primary">Preparar juego</button></div>
+        </form>
+        <h2 class="gw-bg__h">Juegos</h2>
+        <div id="bgGames"></div>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="bgCartones" aria-labelledby="bgTabCartones" hidden>
+        <div class="gw-bg__stats" id="bgCardStats"></div>
+        <form class="gw-card gw-bg__form" id="bgGen" autocomplete="off">
+          <h2 class="gw-card__title">Generar cartones</h2>
+          <div class="gw-bg__two">
+            <div class="gw-field"><label class="gw-label" for="bgGenKind">Tipo</label><select class="gw-select" id="bgGenKind"><option value="virtual">Virtual: cada persona lo ve en su celular</option><option value="printed">Impreso: Orum arma el PDF para imprimir</option></select></div>
+            <div class="gw-field"><label class="gw-label" for="bgGenTarget">Para quién</label><select class="gw-select" id="bgGenTarget"><option value="people">Uno por cada persona del evento que no tenga</option><option value="registered">Uno por cada persona ya registrada en la puerta</option><option value="loose">Sueltos, sin nombre</option></select></div>
+          </div>
+          <div class="gw-field" id="bgGenCountBox" hidden><label class="gw-label" for="bgGenCount">Cuántos cartones sueltos</label><input class="gw-input" id="bgGenCount" type="number" min="1" max="2000" value="50"></div>
+          <div class="gw-bg__actions"><button type="submit" class="gw-btn gw-btn--primary">Generar</button><a class="gw-btn gw-btn--secondary" id="bgPdf" href="/api/events/{{ event.id }}/bingo/cards.pdf" target="_blank" rel="noopener">{{ ic('download', 'gw-icon--sm') }} PDF de los impresos</a></div>
+        </form>
+        <form class="gw-card gw-bg__form" id="bgExt" autocomplete="off" hidden>
+          <h2 class="gw-card__title">Registrar un cartón comprado</h2>
+          <p class="gw-hint">Digita los números tal como están en el cartón. Así el sistema puede verificarlo y, si lo necesitas, hacerlo ganar.</p>
+          <div class="gw-bg__ext"><div class="gw-bg__exthead" aria-hidden="true"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="gw-bg__extgrid" id="bgExtGrid"></div></div>
+          <div class="gw-field"><label class="gw-label" for="bgExtName">De quién es</label><input class="gw-input" id="bgExtName" maxlength="200" placeholder="Opcional"></div>
+          <div><button type="submit" class="gw-btn gw-btn--primary">Registrar cartón</button></div>
+        </form>
+        <form class="gw-bg__bar" id="bgCardFilter" autocomplete="off">
+          <div class="gw-field gw-bg__grow"><label class="gw-label" for="bgCardQ">Buscar cartón</label><input class="gw-input" type="search" id="bgCardQ" placeholder="Número del cartón o nombre de la persona"></div>
+          <button type="submit" class="gw-btn gw-btn--secondary">Buscar</button>
+        </form>
+        <div id="bgCardList"></div>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="bgAjustes" aria-labelledby="bgTabAjustes" hidden>
+        <form class="gw-card gw-bg__form" id="bgSettings" autocomplete="off">
+          <h2 class="gw-card__title">Ajustes del bingo</h2>
+          <label class="gw-check"><input type="checkbox" id="bgVoice"> <span>La pantalla pública canta cada balota en voz alta (voz del navegador; en la pantalla hay que pulsar «Activar la voz» una vez)</span></label>
+          <fieldset class="gw-bg__set"><legend class="gw-label">Tipos de cartón que se usan en este evento</legend>
+            <label class="gw-check"><input type="checkbox" id="bgKindVirtual"> <span>Virtuales: la persona abre su cartón en el celular y se marca solo</span></label>
+            <label class="gw-check"><input type="checkbox" id="bgKindPrinted"> <span>Impresos por Orum: un PDF con cada cartón numerado</span></label>
+            <label class="gw-check"><input type="checkbox" id="bgKindExternal"> <span>Externos: cartones comprados ya hechos (Orum solo saca las balotas)</span></label>
+          </fieldset>
+          <div><button type="submit" class="gw-btn gw-btn--primary">Guardar ajustes</button></div>
+        </form>
+        <div class="gw-card gw-bg__form">
+          <h2 class="gw-card__title">Pantalla pública (proyector)</h2>
+          <p class="gw-hint">Ábrela en el equipo conectado al proyector. No pide usuario ni contraseña; nunca muestra cédulas.</p>
+          <p class="gw-bg__link" id="bgDisplayUrl">Todavía no se ha creado el enlace.</p>
+          <div class="gw-bg__actions"><button type="button" class="gw-btn gw-btn--secondary" id="bgLinkMake">Crear enlace</button><button type="button" class="gw-btn gw-btn--ghost" id="bgLinkCopy" hidden>Copiar</button><button type="button" class="gw-btn gw-btn--ghost" id="bgLinkNew" hidden>Cambiar el enlace</button></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>
