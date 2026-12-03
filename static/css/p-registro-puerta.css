@@ -39,6 +39,8 @@ html body.gw-registro .gw-reg__list .golden-table tbody tr.row-noregistrado {
 html body.gw-registro .gw-reg__list .golden-table tbody tr.row-noregistrado { background-color: var(--gw-surface) !important; }
 html body.gw-registro .gw-reg__list .golden-table tbody tr.row-registrado { background-color: var(--gw-ok-bg) !important; border-left-color: var(--gw-ok-line); }
 html body.gw-registro .gw-reg__list .golden-table tbody tr td { display: block; padding: 0; border: 0; background: transparent; min-width: 0; color: var(--gw-text); font-size: var(--gw-fs-md); overflow-wrap: anywhere; word-break: normal; }
+/* 0172 «Resaltar»: la tarjeta de la lista pone padding 0 y fondo transparente a todas las celdas; el campo resaltado vuelve a tener su cuadro de color */
+html body.gw-registro .gw-reg__list .golden-table tbody tr td.gw-hl-cell { padding: var(--gw-sp-1) var(--gw-sp-3); border-radius: var(--gw-radius-sm); background: color-mix(in srgb, var(--gw-hl) 30%, transparent); box-shadow: inset 4px 0 0 var(--gw-hl); }
 html body.gw-registro .gw-reg__list .golden-table tbody tr td.touch-only { display: block; }
 html body.gw-registro .gw-reg__list .golden-table tbody tr td:empty { display: none; }
 /* fila 1: nombre y apellido, una línea con elipsis */
