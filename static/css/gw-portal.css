@@ -5,6 +5,11 @@
 /* ---------- portada ---------- */
 .pt-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--gw-sp-4); margin: var(--gw-sp-4) 0 var(--gw-sp-5); padding: var(--gw-sp-6) var(--gw-sp-5) 0;
   background: var(--gw-nav-bg); color: var(--gw-nav-text); border-radius: var(--gw-radius-lg); box-shadow: var(--gw-shadow-md); }
+/* Luz de ambiente de la portada (3-dic-2026): un resplandor dorado que cruza despacio el fondo marino, detrás del texto y del desfile. Solo CSS y solo transform. */
+.pt-hero::before { content: ""; position: absolute; z-index: 0; left: -20%; top: -60%; width: 60%; aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--gw-nav-accent) 24%, transparent), transparent); animation: pt-luz 22s ease-in-out infinite alternate; }
+.pt-hero > * { position: relative; z-index: 1; }
+@keyframes pt-luz { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(150%, 30%, 0); } }
 .pt-hero .gw-eyebrow { color: var(--gw-nav-accent); }
 .pt-hero__title { margin: var(--gw-sp-1) 0 var(--gw-sp-2); font-size: clamp(var(--gw-fs-2xl), 5vw, 3.25rem); font-weight: var(--gw-fw-bold); line-height: var(--gw-lh-tight); color: var(--gw-nav-text); overflow-wrap: anywhere; }
 .pt-hero__sub { margin: 0; max-width: 40rem; font-size: var(--gw-fs-lg); line-height: var(--gw-lh-body); color: var(--gw-nav-text); }
@@ -56,6 +61,7 @@
   .pt-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .pt-hero::before { animation: none; }
   .pt-shell *, .pt-shell *::before, .pt-shell *::after { animation: none !important; transition: none !important; }
   .pt-card:hover, .pt-card:focus-visible { transform: none; }
 }
