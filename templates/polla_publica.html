@@ -27,10 +27,18 @@
       <p class="pl-msg" id="ppMsg" role="status" aria-live="assertive" hidden></p>
       <div><button type="submit" class="pl-btn pl-btn--gold">Inscribirme</button></div>
     </form>
-    <form id="ppRecover" class="pl-row" autocomplete="on">
-      <div class="pl-field"><label for="ppRecEmail">¿Ya estás inscrito y perdiste tu enlace?</label><input class="pl-input" id="ppRecEmail" type="email" maxlength="200" placeholder="Tu correo"></div>
-      <button type="submit" class="pl-btn pl-btn--ghost pl-btn--sm">Reenviar mi enlace</button>
+  </section>
+  <section class="pl-card" id="ppLoginCard" hidden>
+    <h2>Ya estoy inscrito</h2>
+    <form id="ppLogin" class="pl-row" autocomplete="on" novalidate>
+      <div class="pl-field"><label for="ppLogEmail">Tu correo</label><input class="pl-input" id="ppLogEmail" type="email" maxlength="200" autocomplete="email" required></div>
+      <button type="submit" class="pl-btn pl-btn--ghost pl-btn--sm">Enviarme un código</button>
     </form>
+    <form id="ppCode" class="pl-row" autocomplete="off" novalidate hidden>
+      <div class="pl-field"><label for="ppCodeIn">Código de 6 números que llegó a tu correo</label><input class="pl-input" id="ppCodeIn" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></div>
+      <button type="submit" class="pl-btn pl-btn--gold pl-btn--sm">Entrar</button>
+    </form>
+    <p class="pl-msg" id="ppLogMsg" role="status" aria-live="assertive" hidden></p>
   </section>
   <section class="pl-card" id="ppDone" hidden><h2>¡Listo!</h2><p id="ppDoneText"></p><div><a class="pl-btn pl-btn--gold" id="ppGo" href="#">Entrar a mis pronósticos</a></div><p class="pl-muted">También te enviamos este enlace a tu correo. Guárdalo: es personal.</p></section>
   <section class="pl-card"><h2>Cómo se ganan los puntos</h2><div id="ppRules"></div></section>

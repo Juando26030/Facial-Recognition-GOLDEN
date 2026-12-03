@@ -39,7 +39,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import audit_actions, jobs, payment_accounts, pool_core as core, publicurl, secretkey, security, testperson, wompi
+from app import audit_actions, jobs, payment_accounts, pool_core as core, pool_mail, publicurl, secretkey, security, testperson, wompi
 from app.auth import require_platform_role
 from app.database import get_db
 from app.models import Event, EventAttendee, PaymentAccount, Pool, PoolGroup, PoolMatch, PoolParticipant, PoolPhase, PoolPrediction, StaffUser, User
@@ -677,6 +677,31 @@ def _refresh_payment(db: Session, pool: Pool, p: PoolParticipant, s: dict) -> st
     return state
 
 
+def apply_wompi_event(db: Session, txn: dict, account_id: Optional[int], env: str) -> dict:
+    """Aviso de Wompi (`transaction.updated`, ya con la firma comprobada en app/routers/form_payments.py) de la inscripción de una polla: si quedó APROBADA y coincide TODO (cuenta de cobro,
+    ambiente, valor y moneda), el participante queda pago sin que tenga que volver a la página. Siempre responde ok para que Wompi no reintente; lo que no coincide se ignora.
+    El botón «Ya pagué» (consulta por referencia) sigue existiendo por si el aviso no llega."""
+    p = db.query(PoolParticipant).filter(PoolParticipant.pay_ref == str(txn.get("reference") or "")).first()
+    pool = db.get(Pool, p.pool_id) if p is not None else None
+    if p is None or pool is None:
+        return {"ok": True, "ignored": "referencia desconocida"}
+    s = settings_of(pool)
+    if not s["fee"]["enabled"] or (s["fee"]["account_id"] or None) != (account_id or None):
+        return {"ok": True, "ignored": "cuenta distinta a la del pago"}
+    cfg = payment_accounts.cfg_for(db, s["fee"]["account_id"], env == "test")
+    if not cfg:
+        return {"ok": True, "ignored": "ambiente distinto al del pago"}
+    if env == "test" and payment_accounts.cfg_for(db, s["fee"]["account_id"], False):          # con llaves reales configuradas, un aviso de pruebas no aprueba nada
+        return {"ok": True, "ignored": "ambiente distinto al del pago"}
+    if int(txn.get("amount_in_cents") or -1) != int(s["fee"]["amount"]) * 100 or txn.get("currency") != "COP":
+        return {"ok": True, "ignored": "monto distinto al esperado"}
+    if str(txn.get("status") or "").upper() == "APPROVED" and not p.paid:
+        p.paid, p.paid_at = True, utcnow()
+        db.commit()
+        _forget(pool.id)
+    return {"ok": True}
+
+
 def _state(db: Session, request: Request, pool: Pool, p: PoolParticipant) -> dict:
     s = settings_of(pool)
     info = _info(db, pool)
@@ -839,6 +864,52 @@ def recover(token: str, body: RecoverIn, request: Request, db: Session = Depends
     db.commit()
     jobs.kick()
     return _json({"message": "Si ese correo está inscrito, en unos minutos le llega su enlace."})
+
+
+class CodeIn(BaseModel):
+    email: str = Field(..., max_length=200)
+    code: Optional[str] = Field(None, max_length=12)
+
+
+@public_router.post("/polla/{token}/login-code")
+def login_code(token: str, body: CodeIn, request: Request, db: Session = Depends(get_db)):
+    """«Ya estoy inscrito»: manda al correo un código de 6 dígitos para entrar. La respuesta es la misma exista o no la inscripción (no revela quién participa)."""
+    pool = _pool_by_token(db, token)
+    security.enforce_public_limit(db, request, "pool_code", str(pool.id), 6, timedelta(minutes=10))
+    email = _clean(body.email, 200).lower()
+    if _EMAIL.match(email):
+        window = core.code_window(time.time())
+        for p in db.query(PoolParticipant).filter(PoolParticipant.pool_id == pool.id, PoolParticipant.email == email).limit(5):
+            jobs.enqueue(db, "pool_code_mail", {"participant_id": p.id, "window": window}, dedupe_key=f"pool-code:{p.id}:{window}", max_attempts=3)
+    db.commit()
+    jobs.kick()
+    return _json({"message": "Si ese correo está inscrito, en un momento le llega un código de 6 números. Escríbelo aquí para entrar."})
+
+
+LOGIN_TRIES = 8          # intentos de código por correo y polla cada 15 minutos, vengan de la red que vengan (un código de 6 dígitos no se puede adivinar probando)
+
+
+@public_router.post("/polla/{token}/login")
+def login(token: str, body: CodeIn, request: Request, db: Session = Depends(get_db)):
+    """Entra con el código que llegó al correo: devuelve el enlace personal del participante."""
+    from app.models import RateLimitEvent
+    pool = _pool_by_token(db, token)
+    email = _clean(body.email, 200).lower()
+    key = f"{pool.id}:{email}"[:120]
+    tries = db.query(func.count(RateLimitEvent.id)).filter(RateLimitEvent.kind == "pool_login", RateLimitEvent.key == key, RateLimitEvent.created_at > utcnow() - timedelta(minutes=15)).scalar() or 0
+    if tries >= LOGIN_TRIES:
+        raise HTTPException(status_code=429, detail="Demasiados intentos. Espera unos minutos y pide un código nuevo.")
+    security.enforce_public_limit(db, request, "pool_login", key, LOGIN_TRIES, timedelta(minutes=15))
+    db.commit()
+    found = None
+    if _EMAIL.match(email):
+        for p in db.query(PoolParticipant).filter(PoolParticipant.pool_id == pool.id, PoolParticipant.email == email).limit(5):
+            if core.code_matches(pool_mail.secret(), p.token, body.code or "", time.time()):
+                found = p
+                break
+    if found is None:
+        raise HTTPException(status_code=400, detail="Ese código no es válido o ya venció. Revísalo o pide uno nuevo.")
+    return _json({"url": f"{publicurl.base(str(request.base_url))}/polla/p/{found.token}", "name": found.name})
 
 
 @public_router.get("/polla/{token}", response_class=HTMLResponse)

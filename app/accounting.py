@@ -315,6 +315,19 @@ def legalization_total(db: Session, event_ids: list) -> dict:
     return {e: pay_core.D(v) for e, v in rows}
 
 
+def legalization_staff_total(db: Session, event_ids: list) -> dict:
+    """{evento: lo que su legalización APROBADA trae en el rubro «Digitadores(as)»}. Sirve para no contar dos veces a los digitadores: si el evento ya tiene jornadas valoradas
+    (app/pay_core.py), ese rubro de la legalización es el mismo pago visto desde el coordinador y no se suma (`management`)."""
+    from app.models import EventExpense, EventLegalization
+    if not event_ids:
+        return {}
+    rows = (db.query(EventExpense.event_id, func.coalesce(func.sum(EventExpense.amount), 0))
+            .join(EventLegalization, EventLegalization.event_id == EventExpense.event_id)
+            .filter(EventExpense.event_id.in_(event_ids), EventLegalization.status == "aprobada", EventExpense.archived_at.is_(None), EventExpense.approved.isnot(False), EventExpense.kind == "digitador")
+            .group_by(EventExpense.event_id).all())
+    return {e: pay_core.D(v) for e, v in rows}
+
+
 def quoted_total(db: Session, event_ids: list) -> dict:
     """{evento: valor cotizado} = la última cotización aprobada de la oportunidad que originó el evento (si el evento salió del CRM). En pesos; otra moneda no se suma."""
     from app.models import CrmOpportunity, CrmQuote
@@ -359,12 +372,16 @@ def management(db: Session, start: date, end: date) -> dict:
     staff = event_staff_cost(db, ids)
     prov = {e: pay_core.D(v) for e, v in db.query(EventCost.event_id, func.coalesce(func.sum(EventCost.amount), 0)).filter(EventCost.event_id.in_(ids)).group_by(EventCost.event_id)} if ids else {}
     leg, quoted, infra = legalization_total(db, ids), quoted_total(db, ids), infra_by_event(db, start, end)
+    leg_staff = legalization_staff_total(db, ids)
     zero = Decimal(0)
     rows, by_client, by_month = [], {}, {}
     keys = ("quoted", "invoiced", "collected", "staff", "providers", "legalizations", "infra", "costs", "profit")
     for e in events:
         r = {"quoted": quoted.get(e.id, zero), "invoiced": invoiced.get(e.id, zero), "collected": collected.get(e.id, zero), "staff": staff.get(e.id, zero), "providers": prov.get(e.id, zero),
              "legalizations": leg.get(e.id, zero), "infra": infra.get(e.id, zero)}
+        # 3-dic-2026: los digitadores no se cuentan dos veces. Si el evento ya tiene jornadas valoradas, el rubro «Digitadores(as)» de la legalización es ese mismo pago: no se suma (y se avisa).
+        skipped = min(leg_staff.get(e.id, zero), r["legalizations"]) if r["staff"] > 0 else zero
+        r["legalizations"] -= skipped
         r["costs"] = r["staff"] + r["providers"] + r["legalizations"] + r["infra"]
         income = r["invoiced"] if r["invoiced"] > 0 else r["quoted"]
         r["profit"] = income - r["costs"]
@@ -377,7 +394,7 @@ def management(db: Session, start: date, end: date) -> dict:
             acc["events"] += 1
             acc["income"] += income
         rows.append({"id": e.id, "name": e.name, "code": e.event_code, "client": client, "start": e.start_date.isoformat(), "status": e.status, "income_basis": "facturado" if r["invoiced"] > 0 else ("cotizado" if r["quoted"] > 0 else None),
-                     "margin": margin, **{k: f(v) for k, v in r.items()}})
+                     "margin": margin, "leg_staff_skipped": f(skipped), **{k: f(v) for k, v in r.items()}})
 
     def flat(bucket: dict, label: str) -> list:
         out = []

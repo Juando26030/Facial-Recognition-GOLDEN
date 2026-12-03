@@ -272,7 +272,7 @@
       detail = '<div class="gw-gx__kpis">' +
         '<div class="gw-gx__kpi"><span class="gw-gx__kpi-label">Costo total</span><span class="gw-gx__kpi-value">' + cop(ev.total) + '</span><span class="gw-gx__kpi-hint">' + esc(ev.status || '') + '</span></div>' +
         '<div class="gw-gx__kpi"><span class="gw-gx__kpi-label">Parte fija</span><span class="gw-gx__kpi-value">' + cop(ev.fixed) + '</span><span class="gw-gx__kpi-hint">' + ev.days + ' día(s) activo(s)</span></div>' +
-        '<div class="gw-gx__kpi"><span class="gw-gx__kpi-label">Parte variable</span><span class="gw-gx__kpi-value">' + cop(ev.variable) + '</span><span class="gw-gx__kpi-hint">' + nf.format(ev.activity) + ' registro(s)</span></div>' +
+        '<div class="gw-gx__kpi"><span class="gw-gx__kpi-label">Parte variable</span><span class="gw-gx__kpi-value">' + cop(ev.variable) + '</span><span class="gw-gx__kpi-hint">' + (ev.usage_s ? 'Consumo medido: ' + nf.format(Math.round(ev.usage_s / 60)) + ' min de servidor' : nf.format(ev.activity) + ' registro(s)') + '</span></div>' +
         '<div class="gw-gx__kpi"><span class="gw-gx__kpi-label">Registros</span><span class="gw-gx__kpi-value">' + nf.format(ev.door) + ' + ' + nf.format(ev.forms) + '</span><span class="gw-gx__kpi-hint">Puerta + formularios web</span></div></div>' +
         (rows.length ? '<div class="gw-table-wrap gw-scroll-x"><table class="gw-table"><caption>Costo de este evento por mes (COP)</caption><thead><tr><th scope="col">Mes</th><th scope="col" class="gw-gx__num">Costo</th></tr></thead><tbody>' +
           rows.map(function (r) { return '<tr><th scope="row">' + esc(mlabel(r[0])) + '</th><td class="gw-gx__num">' + cop(r[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>'

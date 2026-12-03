@@ -56,6 +56,7 @@
         <div style="width:200px; height:4px; background:#1b2150; border-radius:2px; margin:8px auto 0; overflow:hidden;"><div id="qrBar" style="height:100%; width:100%; background:#D4AF37; transition:width .5s linear;"></div></div>
         <div style="font-size:0.75rem; color:#9aa3c7; margin-top:6px;">Muestra este código al ingresar, en vez de tu cédula. Se renueva solo: una captura de pantalla no sirve.</div>
     </div>
+    <div id="modulesBox" hidden style="margin:16px auto 0; text-align:center;"></div>
     <div id="walletBox" style="display:none; margin:14px auto 0; text-align:center;">
         <button type="button" id="walletGoogle" style="display:none; margin:4px; padding:10px 16px; border-radius:22px; border:1px solid #D4AF37; background:#0a0e2e; color:#fff; font-size:0.85rem; cursor:pointer;">Guardar en Google Wallet</button>
         <a id="walletApple" href="#" style="display:none; margin:4px; padding:10px 16px; border-radius:22px; border:1px solid #D4AF37; background:#0a0e2e; color:#fff; font-size:0.85rem; text-decoration:none;">Guardar en Apple Wallet</a>
@@ -137,10 +138,23 @@ function showWalletButtons(w) {
     if (w.apple) { const a = document.getElementById('walletApple'); a.style.display = 'inline-block'; a.href = `${base}/wallet/apple`; }
 }
 
+// 3-dic-2026: lo que la persona puede hacer en este evento desde su escarapela (su cartón de bingo, votar en la asamblea). Los enlaces son los personales de cada módulo.
+function showModules(list) {
+    const box = document.getElementById('modulesBox');
+    (list || []).forEach((m) => {
+        const a = document.createElement('a');
+        a.href = m.url; a.textContent = m.label;
+        a.style.cssText = 'display:block; max-width:320px; margin:8px auto; padding:13px 18px; border-radius:24px; background:#D4AF37; color:#0a0e2e; font-weight:700; text-decoration:none;';
+        box.appendChild(a);
+    });
+    box.hidden = !box.children.length;
+}
+
 async function load() {
     const res = await fetch(`${base}/data`);
     if (!res.ok) { document.getElementById('error').style.display = 'block'; return; }
-    const { event, template, person, extra_list: extraList, wallet } = await res.json();
+    const { event, template, person, extra_list: extraList, wallet, modules } = await res.json();
+    showModules(modules);
     document.getElementById('eventName').textContent = event.name;
     document.getElementById('personName').textContent = `${person.first_name || ''} ${person.last_name || ''}`.trim();
     const ul = document.getElementById('extraList');          // datos elegidos por el evento (vacío = por defecto: solo lo que pinta la plantilla)

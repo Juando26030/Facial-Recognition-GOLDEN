@@ -192,7 +192,7 @@ def serialize(n: Notification) -> dict:
 # ------------------------------------------------------------------ limpieza (docs/30, fase 8)
 OLD_NOTIFICATION_DAYS = 180
 OLD_JOB_DAYS = 45
-PRUNABLE_JOB_KINDS = ("notification_push", "notification_mail", "reminder_fire", "assembly_link_mail", "pool_link_mail")
+PRUNABLE_JOB_KINDS = ("notification_push", "notification_mail", "reminder_fire", "assembly_link_mail", "pool_link_mail", "pool_code_mail")
 
 
 def purge_old(db: Session) -> dict:

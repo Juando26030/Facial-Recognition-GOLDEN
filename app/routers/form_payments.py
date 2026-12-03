@@ -247,6 +247,9 @@ def _process_webhook(db: Session, event: dict, checksum: Optional[str], ref: Opt
     ops.record_system_event("wompi_webhook", str(txn.get("reference") or "")[:80], f"estado {txn.get('status')}")
     pay = db.query(FormPayment).filter(FormPayment.reference == str(txn.get("reference") or "")).first()
     if not pay:
+        if str(txn.get("reference") or "").startswith("POLLA"):          # 3-dic-2026: inscripción de una polla (app/routers/pools.py); se confirma sola, sin que la persona pulse «Ya pagué»
+            from app.routers import pools
+            return pools.apply_wompi_event(db, txn, account.id if account else None, env)
         return {"ok": True, "ignored": "referencia desconocida"}
     if (pay.account_id or None) != (account.id if account else None):
         return {"ok": True, "ignored": "cuenta distinta a la del pago"}        # el evento de una cuenta no puede aprobar el pago de otra

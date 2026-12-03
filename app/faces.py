@@ -252,6 +252,8 @@ def recognize(db: Session, event: Event, image_bytes: bytes, ungated: bool = Fal
     Levanta `Busy` si la cola de cálculo facial está saturada. Un solo cálculo facial y una sola operación numpy: los candidatos no cuestan más."""
     from app.biometrics import BiometricEngine    # import tardío: PIL/numpy solo hacen falta aquí (dlib vive en el proceso hijo)
 
+    from app import usage_meter
+    usage_meter.add(event.id, faces=1)          # 0181: consumo medido del evento (en memoria; no toca la base)
     image = BiometricEngine.process_image_stream(image_bytes)
     encoding = extract(image, jitters=RECOGNITION_JITTERS, max_side=RECOGNITION_MAX_SIDE, largest_face=True)
     if not encoding:

@@ -84,3 +84,30 @@ def rank(rows: list, tiebreak: Optional[list] = None) -> list:
             place, prev = i, k
         out.append({**r, "place": place})
     return out
+
+
+# ------------------------------------------------------------------ entrar con un código por correo (3-dic-2026)
+CODE_MINUTES = 10
+
+
+def code_window(now_ts: float) -> int:
+    return int(now_ts // (CODE_MINUTES * 60))
+
+
+def login_code(secret: bytes, participant_token: str, window: int) -> str:
+    """Código de 6 dígitos para entrar a la polla: firma (HMAC-SHA256) del enlace personal del participante y de la ventana de 10 minutos. No se guarda en ninguna parte: se vuelve a
+    calcular al comprobarlo. Regenerar el enlace del participante invalida sus códigos."""
+    import hashlib
+    import hmac
+    digest = hmac.new(secret, f"pool-login-v1|{participant_token}|{window}".encode(), hashlib.sha256).digest()
+    return f"{int.from_bytes(digest[:4], 'big') % 1000000:06d}"
+
+
+def code_matches(secret: bytes, participant_token: str, code: str, now_ts: float) -> bool:
+    """Vale el código de la ventana actual o el de la anterior (así uno pedido al final de una ventana no caduca en segundos)."""
+    import hmac
+    code = "".join(ch for ch in str(code or "") if ch.isdigit())
+    if len(code) != 6:
+        return False
+    w = code_window(now_ts)
+    return any(hmac.compare_digest(login_code(secret, participant_token, x), code) for x in (w, w - 1))

@@ -80,6 +80,24 @@ def qr_wants_link(template: dict) -> bool:
     return any(el.get("type") == "qr" and el.get("qr_mode") == "link" for el in template.get("elements", []))
 
 
+def _modules(db: Session, event: Event, user_id: str) -> list:
+    """3-dic-2026 (docs/30 fases 5 y 6): botones de la escarapela digital hacia lo que la persona tiene en este evento: su cartón virtual de bingo y su voto en la asamblea.
+    Son los enlaces personales de cada módulo (rutas relativas); si no tiene cartón o no es votante, no sale nada."""
+    from app.models import AssemblyVoter, BingoCard
+    out = []
+    try:
+        card = db.query(BingoCard.token).filter(BingoCard.event_id == event.id, BingoCard.user_id == user_id, BingoCard.kind == "virtual", BingoCard.token.isnot(None)).order_by(BingoCard.number).first()
+        if card:
+            out.append({"key": "bingo", "label": "Mi cartón de bingo", "url": f"/bingo/c/{card[0]}"})
+        voter = db.query(AssemblyVoter.token).filter(AssemblyVoter.event_id == event.id, AssemblyVoter.user_id == user_id).first()
+        if voter:
+            out.append({"key": "asamblea", "label": "Votar en la asamblea", "url": f"/asamblea/v/{voter[0]}"})
+    except Exception:  # noqa: BLE001 — un entorno sin esas tablas (migración pendiente) no deja a la persona sin su escarapela
+        db.rollback()
+        return []
+    return out
+
+
 @router.get("/b/{token}/data")
 def digital_badge_data(token: str, request: Request, db: Session = Depends(get_db)):
     att, event, user = _resolve(db, token)
@@ -104,6 +122,7 @@ def digital_badge_data(token: str, request: Request, db: Session = Depends(get_d
         "person": person,
         "extra_list": _extra_list(db, event, person, keys),
         "wallet": wallet.availability(),          # sin credenciales de Wallet no se pinta ningún botón
+        "modules": _modules(db, event, user.id),
     }, headers={"Cache-Control": "private, no-store"})        # puede traer teléfono/correo: nunca en cachés intermedias
 
 

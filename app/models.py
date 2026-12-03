@@ -396,6 +396,7 @@ class Event(Base):
     sync_lead_id = Column(Integer, nullable=True)        # 0160: último ExhibitorLead.id local ya confirmado
     sync_accept_at = Column(DateTime, nullable=True)     # 0160: hasta cuándo subieron las aceptaciones/firmas (creadas o verificadas)
     sync_consent_at = Column(DateTime, nullable=True)    # 0160: hasta cuándo subieron las autorizaciones de datos (audit_consent_logs)
+    sync_bingo_at = Column(DateTime, nullable=True)      # 0181: hasta cuándo subieron los juegos de bingo terminados en el servidor local
     sync_attempt_at = Column(DateTime, nullable=True)    # último intento de subida (bien o mal)
     sync_error = Column(String(300), nullable=True)      # motivo del último fallo (sin datos personales); NULL = el último intento salió bien
     config_sync_json = Column(Text, nullable=True)  # 0173: versión y huella por sección de la configuración compartida entre servidores locales (app/config_sync.py)
@@ -1708,6 +1709,18 @@ class AppSetting(Base):
     key = Column(String(64), primary_key=True)
     value = Column(Text, nullable=True)
     updated_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class EventUsageDaily(Base):
+    """0181: consumo MEDIDO de un evento en un día (hora local): peticiones atendidas, milisegundos de servidor y reconocimientos faciales. Lo llena app/usage_meter.py (en memoria y por
+    tandas, sin despertar la base) y con él app/infra_costs.py reparte la factura de la nube entre los eventos."""
+    __tablename__ = 'event_usage_daily'
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), primary_key=True)
+    day = Column(Date, primary_key=True)
+    requests = Column(BigInteger, nullable=False, default=0, server_default='0')
+    request_ms = Column(BigInteger, nullable=False, default=0, server_default='0')
+    face_ops = Column(BigInteger, nullable=False, default=0, server_default='0')
+    __table_args__ = (Index('ix_event_usage_daily_day', 'day'),)
 
 
 class InfraCost(Base):

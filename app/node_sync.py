@@ -251,6 +251,15 @@ EXTRA = (
 )
 
 
+def _bingo_query(db: Session, event: Event):
+    """0181: juegos de bingo TERMINADOS aquí después de la última subida (un juego en curso todavía no sube: subirá cuando termine)."""
+    from app.models import BingoGame
+    since = event.sync_bingo_at or event.sync_package_at
+    if since is None:
+        return db.query(BingoGame).filter(False)
+    return db.query(BingoGame).filter(BingoGame.event_id == event.id, BingoGame.status == "finished", BingoGame.finished_at > since).order_by(BingoGame.finished_at, BingoGame.id)
+
+
 def _accept_query(db: Session, event: Event):
     """Aceptaciones/firmas creadas o verificadas aquí después de la última subida (la hora la pone este servidor)."""
     since = event.sync_accept_at or event.sync_package_at
@@ -443,12 +452,18 @@ def _push_extra(db: Session, event: Event) -> None:
         status_rows = status_q.limit(BATCH_REC).all() if status_q is not None else []
         accepts = _accept_query(db, event).limit(BATCH_REC).all()
         consents = _consent_pending(db, event)[:BATCH_REC]
-        if not any(rows.values()) and not status_rows and not accepts and not consents:
+        try:
+            bingo = _bingo_query(db, event).limit(50).all()
+        except Exception:  # noqa: BLE001 — un servidor local que aún no aplicó la migración 0181 sigue sincronizando lo demás
+            db.rollback()
+            bingo = []
+        if not any(rows.values()) and not status_rows and not accepts and not consents and not bingo:
             return
         body = {key: [x for x in (ser[key](r) for r in batch) if x] for key, batch in rows.items()}
         body["turn_status"] = [node_extra.turn_row(t) for t in status_rows]
         body["acceptances"] = [node_extra.acceptance_row(a) for a in accepts]
         body["consents"] = [node_extra.consent_row(c) for c in consents]
+        body["bingo"] = [node_extra.bingo_row(g) for g in bingo]
         started = utcnow()
         out = _call("POST", path, body)
         if not out.get("ok"):
@@ -462,8 +477,13 @@ def _push_extra(db: Session, event: Event) -> None:
             event.sync_accept_at = started
         if consents:
             _mark_consents_sent(db, event, [c.id for c in consents])
+        if bingo:
+            if "bingo" not in (out.get("saved") or {}):          # una nube anterior a la 0181 no conoce esta sección: no se da por subida (subirá cuando la nube se actualice) y no se repite en este ciclo
+                bingo = []
+            else:
+                event.sync_bingo_at = max(g.finished_at for g in bingo)
         db.commit()
-        if not any(rows.values()) and len(consents) < BATCH_REC:
+        if not any(rows.values()) and len(consents) < BATCH_REC and len(bingo) < 50:
             return                                             # solo estados de turnos / aceptaciones: una pasada basta
 
 

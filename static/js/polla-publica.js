@@ -16,7 +16,7 @@
   function paint(d) {
     $('ppDesc').textContent = d.description; $('ppPrize').textContent = d.prize ? 'Premio: ' + d.prize : '';
     const canJoin = d.status === 'open' && d.public_join;
-    $('ppJoinCard').hidden = !canJoin; $('ppGroupBox').hidden = !d.has_groups;
+    $('ppJoinCard').hidden = !canJoin; $('ppGroupBox').hidden = !d.has_groups; $('ppLoginCard').hidden = !d.participants;
     $('ppFee').textContent = d.fee.enabled ? `La inscripción vale ${money(d.fee.amount)}. Después de inscribirte podrás pagarla.` : 'La inscripción no tiene costo.';
     const p = d.rules.points;
     $('ppRules').innerHTML = `<p>Marcador exacto: <strong>${p.exact}</strong> puntos · ganador con la misma diferencia: <strong>${p.diff}</strong> · solo el resultado: <strong>${p.winner}</strong>.</p>` +
@@ -40,9 +40,15 @@
     } catch (err) { say(err.message, 'err'); }
     btn.disabled = false;
   });
-  $('ppRecover').addEventListener('submit', async (e) => {
+  /* Entrar con un código que llega al correo (3-dic-2026): primero el correo, después el código. */
+  const sayLog = (text, kind) => { const m = $('ppLogMsg'); m.textContent = text; m.dataset.kind = kind || 'info'; m.hidden = !text; };
+  $('ppLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const d = await post('recover', { email: $('ppRecEmail').value }); say(d.message, 'ok'); } catch (err) { say(err.message, 'err'); }
+    try { const d = await post('login-code', { email: $('ppLogEmail').value }); sayLog(d.message, 'ok'); $('ppCode').hidden = false; $('ppCodeIn').focus(); } catch (err) { sayLog(err.message, 'err'); }
+  });
+  $('ppCode').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const d = await post('login', { email: $('ppLogEmail').value, code: $('ppCodeIn').value }); window.location.href = d.url; } catch (err) { sayLog(err.message, 'err'); }
   });
   fetch(`/polla/${token}/info`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('x')))).then(paint).catch(() => { $('ppTable').innerHTML = '<p class="pl-muted">No se pudo cargar la polla. Recarga la página.</p>'; });
 })();

@@ -49,6 +49,7 @@ LOCAL_UTC_OFFSET_H = 5          # Colombia (UTC-5, sin horario de verano): el me
 
 FORMULA = ("Costos variables (Cloud Run, Storage, Neon…): se reparten según la parte de ingresos registrados de cada evento en el mes. "
            "Costos fijos (dominio, Microsoft 365, GitHub, Cloudflare…): se reparten según los días activos de cada evento en el mes. "
+           "Desde que Orum mide el consumo de cada evento (tiempo de servidor que gastó), los costos variables de ese mes se reparten por ese consumo medido. "
            "La persona de prueba nunca cuenta. Si un mes no tiene base para repartir, el costo queda «sin asignar».")
 BASIS_LABELS = {"auto": "Variables por ingresos y fijos por días activos (recomendado)", "activity": "Todo por ingresos registrados", "days": "Todo por días activos"}
 
@@ -260,12 +261,14 @@ def events_info(db: Session, ids) -> dict:
     return {e.id: e for e in db.query(Event).filter(Event.id.in_(ids)).all()}
 
 
-def allocate(costs: list, activity: dict, days: dict, basis: str = "auto") -> dict:
+def allocate(costs: list, activity: dict, days: dict, basis: str = "auto", usage: Optional[dict] = None) -> dict:
     """Reparte el costo de cada mes entre los eventos.
 
     costs:    [{'month', 'kind', 'amount_cop'}]
     activity: {(event_id, month): ingresos}
     days:     {(event_id, month): días activos}
+    usage:    {(event_id, month): segundos de servidor MEDIDOS} (0181, app/usage_meter.py). En un mes que ya tiene medición, lo que se reparte «por actividad» se reparte por ese
+              consumo medido; en los meses sin medición (los anteriores al medidor) sigue valiendo la actividad (ingresos + inscripciones).
     Devuelve {'events': {event_id: {'total', 'fixed', 'variable', 'activity', 'days'}}, 'unassigned': {month: monto}, 'by_month': {month: {event_id: monto}}}.
     """
     if basis not in BASES:
@@ -284,6 +287,9 @@ def allocate(costs: list, activity: dict, days: dict, basis: str = "auto") -> di
     for m in months:
         act = {e: n for (e, mm), n in activity.items() if mm == m and n > 0}
         dys = {e: n for (e, mm), n in days.items() if mm == m and n > 0}
+        use_m = {e: n for (e, mm), n in (usage or {}).items() if mm == m and n > 0}
+        for e, n in use_m.items():
+            ev(e)["usage_s"] = ev(e).get("usage_s", 0) + n
         for e, n in act.items():
             ev(e)["activity"] += n
         for e, n in dys.items():
@@ -293,9 +299,9 @@ def allocate(costs: list, activity: dict, days: dict, basis: str = "auto") -> di
             if total <= 0:
                 continue
             use = "days" if basis == "days" else "activity" if basis == "activity" else ("days" if kind == "fixed" else "activity")
-            weights = dys if use == "days" else act
+            weights = dys if use == "days" else (use_m or act)
             if not weights:                                     # el criterio elegido no tiene datos ese mes: se prueba el otro antes de dejarlo sin asignar
-                weights = act if use == "days" else dys
+                weights = (use_m or act) if use == "days" else dys
             s = sum(weights.values())
             if not s:
                 unassigned[m] += total
@@ -343,8 +349,10 @@ def summary(db: Session, first: str, last: str) -> dict:
             if n:
                 days[(e.id, m)] = n
     basis = get_basis(db)
-    alloc = allocate(costs, activity, days, basis)
-    seen = set(alloc["events"].keys()) | {e for (e, _m) in days} | {e for (e, _m) in activity}          # TODOS los eventos del periodo, también los de costo cero
+    from app import usage_meter
+    usage = usage_meter.by_event_month(db, months[0], months[-1])          # 0181: consumo medido; vacío en los meses anteriores al medidor
+    alloc = allocate(costs, activity, days, basis, usage)
+    seen = set(alloc["events"].keys()) | {e for (e, _m) in days} | {e for (e, _m) in activity} | {e for (e, _m) in usage}          # TODOS los eventos del periodo, también los de costo cero
     info = events_info(db, seen)
     ev_rows = []
     for eid in seen:
@@ -353,7 +361,7 @@ def summary(db: Session, first: str, last: str) -> dict:
             continue
         v = alloc["events"].get(eid) or {"total": Decimal(0), "fixed": Decimal(0), "variable": Decimal(0), "activity": 0, "days": 0}
         ev_rows.append({"event_id": eid, "code": e.event_code, "name": e.name, "status": e.status, "total": float(v["total"]), "fixed": float(v["fixed"]), "variable": float(v["variable"]),
-                        "activity": v["activity"], "days": v["days"],
+                        "activity": v["activity"], "days": v["days"], "usage_s": int(v.get("usage_s", 0)),
                         "door": sum(n for (x, _m), n in door.items() if x == eid), "forms": sum(n for (x, _m), n in forms.items() if x == eid),
                         "by_month": {m: float(alloc["by_month"].get(m, {}).get(eid, 0)) for m in months}})
     ev_rows.sort(key=lambda r: (-r["total"], r["name"] or ""))
@@ -375,6 +383,7 @@ def summary(db: Session, first: str, last: str) -> dict:
         "avg_per_event": float((grand - unassigned) / n_events) if n_events else 0.0,
         "unassigned": float(unassigned),
         "unassigned_months": sorted(alloc["unassigned"].keys()),
+        "measured_months": sorted({m for (_e, m) in usage}),
         "basis": basis, "basis_labels": BASIS_LABELS, "formula": FORMULA,
         "trm_default": float(get_trm_default(db)) if get_trm_default(db) else None,
         "gcp_export_configured": bool(os.getenv("GCP_BILLING_EXPORT_TABLE", "").strip()),

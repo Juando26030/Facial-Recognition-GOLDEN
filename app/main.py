@@ -3,6 +3,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
@@ -146,6 +147,22 @@ app = FastAPI(
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 _ALLOWED_WHEN_NEED_PERSON = ("/quien-usa", "/logout", "/static/", "/login", "/health", "/gw-push-sw.js", "/manifest.webmanifest")
 _ALLOWED_WHEN_MUST_CHANGE = ("/cambiar-contrasena", "/logout", "/static/", "/login", "/api/password-policy")
+
+
+@app.middleware("http")
+async def usage_meter_mw(request, call_next):
+    """0181 (docs/30 fase 4): mide cuánto servidor gasta cada evento (app/usage_meter.py). Solo suma en memoria; guarda por tandas cuando ya hay tráfico del evento (la base ya está
+    despierta). Las rutas que no son de un evento pasan sin medir."""
+    from app import usage_meter
+    event_id = usage_meter.event_of(request.url.path)
+    if event_id is None:
+        return await call_next(request)
+    started = time.perf_counter()
+    try:
+        return await call_next(request)
+    finally:
+        usage_meter.add(event_id, requests=1, ms=(time.perf_counter() - started) * 1000.0)
+        usage_meter.maybe_flush()
 
 
 @app.middleware("http")

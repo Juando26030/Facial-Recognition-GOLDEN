@@ -27,11 +27,12 @@ from sqlalchemy.orm import Session
 
 from app.models import (AccessLog, AreaMovement, AuditConsentLog, Event, EventArea, EventAttendee, EventExhibitor, ExhibitorLead, InventoryDelivery, InventoryItem, PersonChangeLog, QueueCall,
                         QueueTurn, RouletteDraw, User, WebAcceptance)
+from app.models import BingoGame
 
 USER_FIELDS = ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1")
 EXTRA_RE = re.compile(r"^opcional_\d+$")
 TURN_STATUS = ("waiting", "called", "done", "skipped")
-SECTIONS = ("edits", "areas", "deliveries", "turns", "calls", "turn_status", "roulette", "leads", "acceptances", "consents")
+SECTIONS = ("edits", "areas", "deliveries", "turns", "calls", "turn_status", "roulette", "leads", "acceptances", "consents", "bingo")
 
 
 def _iso(dt) -> Optional[str]:
@@ -114,6 +115,41 @@ def call_row(r: QueueCall) -> dict:
 def roulette_row(r: RouletteDraw) -> dict:
     return {"label": r.label, "mode": r.mode, "is_random": bool(r.is_random), "candidates": r.candidates_count, "filter_json": r.filter_json, "winners_json": r.winners_json,
             "at": _iso(r.created_at)}
+
+
+def bingo_row(g: BingoGame) -> dict:
+    """0181: un juego de bingo TERMINADO en el servidor local, para el historial de la nube. Lleva lo que pasó (figura, balotas que salieron, ganadores con el número y el nombre del
+    cartón), no los cartones: los ganadores viajan ya escritos en `winners_json`."""
+    return {"label": g.label, "pattern": g.pattern, "pattern_cells": g.pattern_cells, "mode": g.mode, "is_random": bool(g.is_random), "order_json": g.order_json, "pace": g.pace,
+            "interval_min": g.interval_min, "interval_max": g.interval_max, "final_count": g.final_count, "winners_json": g.winners_json, "cards": g.cards_count,
+            "started_at": _iso(g.started_at), "finished_at": _iso(g.finished_at)}
+
+
+def apply_bingo(db: Session, event: Event, items: list) -> int:
+    """Guarda en la nube los juegos de bingo terminados que sube un servidor local. Repetir el envío no duplica (mismo evento, misma hora de inicio y mismo orden de balotas)."""
+    n = 0
+    for r in items or []:
+        r = r or {}
+        started, finished, order = _when(r.get("started_at")), _when(r.get("finished_at")), str(r.get("order_json") or "")
+        try:
+            balls = [int(x) for x in json.loads(order)]
+            final = int(r.get("final_count") or 0)
+            winners = json.dumps(json.loads(str(r.get("winners_json") or "[]")))
+        except (TypeError, ValueError):
+            continue
+        if started is None or finished is None or sorted(balls) != list(range(1, 76)) or not 0 <= final <= 75:
+            continue
+        if db.query(BingoGame.id).filter(BingoGame.event_id == event.id, BingoGame.started_at == started, BingoGame.order_json == order).first():
+            continue
+        try:
+            cards, lo, hi = int(r.get("cards") or 0), int(r.get("interval_min") or 6), int(r.get("interval_max") or 9)
+        except (TypeError, ValueError):
+            cards, lo, hi = 0, 6, 9
+        db.add(BingoGame(event_id=event.id, label=_s(r.get("label"), 120), pattern=_s(r.get("pattern"), 12) or "line", pattern_cells=_s(r.get("pattern_cells"), 120), mode=_s(r.get("mode"), 16) or "all",
+                         is_random=bool(r.get("is_random")), order_json=order, pace="manual", interval_min=max(1, min(lo, 600)), interval_max=max(1, min(hi, 600)), status="finished", manual_count=final,
+                         started_at=started, finished_at=finished, final_count=final, winners_json=winners, cards_count=max(0, cards)))
+        n += 1
+    return n
 
 
 def lead_row(r: ExhibitorLead, exhibitors: dict) -> Optional[dict]:
@@ -437,7 +473,7 @@ def apply_all(db: Session, event: Event, body: dict, from_peer=None) -> dict:
             "calls": apply_calls(db, event, body.get("calls"), from_peer), "turn_status": apply_turn_status(db, event, body.get("turn_status")),
             "roulette": apply_roulette(db, event, body.get("roulette"), from_peer), "leads": apply_leads(db, event, body.get("leads"), from_peer),
             "acceptances": apply_acceptances(db, event, body.get("acceptances"), from_peer, stats), "consents": apply_consents(db, event, body.get("consents"), from_peer, stats),
-            "rejected": stats["rejected"]}
+            "bingo": apply_bingo(db, event, body.get("bingo")), "rejected": stats["rejected"]}
 
 
 def count(body: dict) -> int:
