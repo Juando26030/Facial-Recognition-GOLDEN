@@ -894,6 +894,32 @@ const ESCENAS = {
     };
   },
 
+  // Pollas: un partido en la cancha, el marcador arriba y la gente que celebra cuando acierta.
+  pollas(e) {
+    e.yawBase = -0.28; e.cabeceo = 0.5; e.marco = [-5.2, 5.2, 3.6, -2.8, 3.4]; e.zoom = 1.12;
+    const bola = { x: 0, z: 0.4, vx: 2.2, vz: 0.9 }; const gol = [0, 0]; let luz = 0, reloj = 2.5;
+    const hinchas = []; for (let i = 0; i < 6; i++) hinchas.push(e.nueva(-4 + i * 1.6, -2.1 + (i % 2) * 0.35, { vel: 0, hz: 1, manilla: i % 2 ? C.azul : C.terracota }));
+    const jug = [e.nueva(-2, 0.4, { vel: 3.2, manilla: C.azul }), e.nueva(2, 0.8, { vel: 3.2, manilla: C.terracota })];
+    const anota = (k) => { gol[k] = (gol[k] + 1) % 10; luz = 1; e.confeti(k ? 3.6 : -3.6, 1.6, 0.6, 22); hinchas.forEach((h, i) => { if (i % 2 === k) e.saltar(h, 3 + Math.random()); }); bola.x = 0; bola.z = 0.4; bola.vx = (k ? -1 : 1) * rnd(1.8, 2.6); bola.vz = rnd(-1, 1); };
+    e.objetos.push({ x: 0, y: 3, z: 2.9, r: 1.6, al: () => anota((Math.random() * 2) | 0) });
+    e.paso = (dt) => {
+      luz = Math.max(0, luz - dt * 1.6); reloj -= dt;
+      bola.x += bola.vx * dt; bola.z += bola.vz * dt;
+      if (bola.z > 1.9 || bola.z < -0.9) bola.vz *= -1;
+      if (bola.x > 3.7) anota(0); else if (bola.x < -3.7) anota(1);
+      jug[0].tx = Math.min(-0.4, bola.x - 0.5); jug[0].tz = bola.z; jug[1].tx = Math.max(0.4, bola.x + 0.5); jug[1].tz = bola.z;
+      if (reloj <= 0) { bola.vz = rnd(-1.4, 1.4); reloj = rnd(1.2, 2.4); }
+    };
+    e.fondo = () => {
+      e.piso(8.4, 5.4); e.suelo(-4, -1.1, 4, 2.1, '#1f7a4d', 0.85);
+      e.linea([0, 0.01, -1.1], [0, 0.01, 2.1], C.blanco, 1.6, 0.8); for (const x of [-4, 4]) e.linea([x, 0.01, -1.1], [x, 0.01, 2.1], C.blanco, 1.6, 0.8);
+      for (const z of [-1.1, 2.1]) e.linea([-4, 0.01, z], [4, 0.01, z], C.blanco, 1.6, 0.8);
+      for (const x of [-4.1, 3.95]) { e.cajaZ(x, 0, 0.1, 0.15, 1, 0.1, C.blanco); e.cajaZ(x, 0, 0.9, 0.15, 1, 0.1, C.blanco); e.cajaZ(x, 1, 0.1, 0.15, 0.1, 0.9, C.blanco); }
+      e.poner(99, () => { e.caja(-1.5, 2.3, 3.1, 3, 1.3, 0.14, C.marino3, luz * 0.3); const g = e.g; const q = e.p(0, 2.95, 3.05); g.fillStyle = luz > 0 ? C.mielClaro : C.crema; g.font = `800 ${0.8 * q.s}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(`${gol[0]} - ${gol[1]}`, q.x, q.y); });
+      e.poner(e.p(bola.x, 0, bola.z).z - 0.02, () => { const q = e.p(bola.x, 0.18, bola.z); e.g.fillStyle = C.blanco; e.g.beginPath(); e.g.arc(q.x, q.y, 0.16 * q.s, 0, 7); e.g.fill(); });
+    };
+  },
+
   // Contabilidad: entra el dinero de las facturas a una balanza de dos columnas (facturado y cobrado) y a cada digitador le sale su pago.
   contabilidad(e) {
     e.yawBase = -0.3; e.cabeceo = 0.45; e.marco = [-5, 5, 3.6, -2.6, 2.6]; e.zoom = 1.12;

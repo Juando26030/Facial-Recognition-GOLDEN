@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{ pool_name }} — Polla</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/fonts-propias.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-polla-publica.css') }}">
+    <script src="{{ url_for('static', path='js/polla-publica.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body data-gw-no-credit class="pl-page" data-token="{{ token }}">
+<header class="pl-top"><h1>{{ pool_name }}</h1><p id="ppDesc"></p><p class="pl-prize" id="ppPrize"></p></header>
+<main class="pl-wrap">
+  <section class="pl-card" id="ppJoinCard" hidden>
+    <h2>Inscríbete</h2>
+    <p class="pl-muted" id="ppFee"></p>
+    <form id="ppJoin" class="pl-card" autocomplete="on" novalidate>
+      <div class="pl-field"><label for="ppName">Nombre completo</label><input class="pl-input" id="ppName" maxlength="160" autocomplete="name" required></div>
+      <div class="pl-field"><label for="ppDoc">Documento de identidad</label><input class="pl-input" id="ppDoc" maxlength="40" inputmode="numeric" required></div>
+      <div class="pl-field"><label for="ppEmail">Correo</label><input class="pl-input" id="ppEmail" type="email" maxlength="200" autocomplete="email" required></div>
+      <div class="pl-field" id="ppGroupBox" hidden><label for="ppGroup">Código de tu grupo (si te dieron uno)</label><input class="pl-input" id="ppGroup" maxlength="24" autocomplete="off"></div>
+      <label class="pl-check"><input type="checkbox" id="ppAccept"> <span>Acepto que mis datos (nombre, documento y correo) se usen para participar en esta polla, según la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>.</span></label>
+      <p class="pl-msg" id="ppMsg" role="status" aria-live="assertive" hidden></p>
+      <div><button type="submit" class="pl-btn pl-btn--gold">Inscribirme</button></div>
+    </form>
+    <form id="ppRecover" class="pl-row" autocomplete="on">
+      <div class="pl-field"><label for="ppRecEmail">¿Ya estás inscrito y perdiste tu enlace?</label><input class="pl-input" id="ppRecEmail" type="email" maxlength="200" placeholder="Tu correo"></div>
+      <button type="submit" class="pl-btn pl-btn--ghost pl-btn--sm">Reenviar mi enlace</button>
+    </form>
+  </section>
+  <section class="pl-card" id="ppDone" hidden><h2>¡Listo!</h2><p id="ppDoneText"></p><div><a class="pl-btn pl-btn--gold" id="ppGo" href="#">Entrar a mis pronósticos</a></div><p class="pl-muted">También te enviamos este enlace a tu correo. Guárdalo: es personal.</p></section>
+  <section class="pl-card"><h2>Cómo se ganan los puntos</h2><div id="ppRules"></div></section>
+  <section class="pl-card"><h2>Tabla de posiciones</h2><div id="ppTable"><p class="pl-muted">Cargando…</p></div></section>
+  <section class="pl-card"><h2>Enfrentamientos</h2><div id="ppMatches"></div></section>
+</main>
+</body>
+</html>

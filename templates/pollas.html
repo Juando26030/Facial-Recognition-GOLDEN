@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+{% from "_gw_skeleton.html" import skeleton %}
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pollas | Orum</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    {% include "_gw_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-pollas.css') }}">
+    <script src="{{ url_for('static', path='js/toast.js') }}"></script>
+    <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/pollas.js') }}" data-icons="{{ url_for('static', path='img/icons.svg') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body class="gw-page gw-shell has-sidebar">
+<a class="gw-skip" href="#contenido">Ir al contenido</a>
+{% include "_sidebar.html" %}
+<header class="golden-header">
+  <div class="golden-header-container">
+    <a href="/" class="golden-logo">
+      <img src="{{ url_for('static', path='img/logo-golden.png') }}" alt="Logo de Golden Eventos y Logística" {{ golden_logo_attrs() }}>
+    </a>
+    <nav class="golden-nav" aria-label="Sesión">
+      {% include "_gw_theme_toggle.html" %}
+      <span class="gw-shell__who" title="{{ staff_name }} ({{ staff_role }})">{{ staff_name }} ({{ staff_role }})</span>
+      <form action="/logout" method="post"><button type="submit" class="gw-btn gw-btn--secondary gw-btn--sm">Salir</button></form>
+    </nav>
+  </div>
+</header>
+<div class="golden-content-spacer"></div>
+<main class="golden-main" id="contenido">
+  <div class="gw-container gw-stack-lg" id="plRoot">
+    <div id="plList">
+      <div class="gw-page-head">
+        <div class="gw-page-head__text">
+          <p class="gw-eyebrow">Pollas</p>
+          <h1 class="gw-page-head__title">Pollas</h1>
+          <p class="gw-page-head__sub">Pronósticos de cualquier deporte o concurso: partidos, preguntas especiales y trivia, con tabla de posiciones. Cada persona juega desde su enlace personal.</p>
+        </div>
+      </div>
+      <form class="gw-pl__bar" id="plNew" autocomplete="off">
+        <div class="gw-field gw-pl__grow"><label class="gw-label" for="plNewName">Nueva polla</label><input class="gw-input" id="plNewName" maxlength="160" placeholder="Por ejemplo: Polla del Mundial"></div>
+        <button type="submit" class="gw-btn gw-btn--primary">Crear</button>
+      </form>
+      <div id="plPools" aria-busy="true">{{ skeleton('list', rows=3, label='Cargando las pollas…') }}</div>
+    </div>
+    <div id="plDetail" hidden>
+      <div class="gw-page-head">
+        <div class="gw-page-head__text">
+          <button type="button" class="gw-btn gw-btn--ghost gw-btn--sm" id="plBack">Volver a las pollas</button>
+          <h1 class="gw-page-head__title" id="plTitle"></h1>
+          <p class="gw-page-head__sub" id="plSub"></p>
+        </div>
+        <div class="gw-page-head__actions" id="plHeadActions"></div>
+      </div>
+      <div class="gw-tabs">
+        <div class="gw-tablist" role="tablist" aria-label="Secciones de la polla">
+          <button type="button" class="gw-tab" role="tab" id="plTabPart" data-pl-tab="partidos" aria-controls="plPart" aria-selected="true"><span class="gw-tab__name">Enfrentamientos</span><span class="gw-tab__sum" id="plTabPartSum">Partidos, preguntas y resultados</span></button>
+          <button type="button" class="gw-tab" role="tab" id="plTabGente" data-pl-tab="gente" aria-controls="plGente" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Participantes</span><span class="gw-tab__sum" id="plTabGenteSum">Inscritos, pagos y enlaces</span></button>
+          <button type="button" class="gw-tab" role="tab" id="plTabTabla" data-pl-tab="tabla" aria-controls="plTabla" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Tabla</span><span class="gw-tab__sum">Posiciones</span></button>
+          <button type="button" class="gw-tab" role="tab" id="plTabAj" data-pl-tab="ajustes" aria-controls="plAj" aria-selected="false" tabindex="-1"><span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Puntos, cierre, cobro y grupos</span></button>
+        </div>
+        <section class="gw-tabpanel" role="tabpanel" id="plPart" aria-labelledby="plTabPart">
+          <div id="plMatches"></div>
+          <h2 class="gw-pl__h">Agregar un enfrentamiento</h2>
+          <form class="gw-card gw-pl__form" id="plMatchNew" autocomplete="off" novalidate>
+            <div class="gw-pl__two">
+              <div class="gw-field"><label class="gw-label" for="plKind">Tipo</label><select class="gw-select" id="plKind"></select></div>
+              <div class="gw-field"><label class="gw-label" for="plPhase">Fase</label><select class="gw-select" id="plPhase"></select></div>
+              <div class="gw-field"><label class="gw-label" for="plStarts">Fecha y hora</label><input class="gw-input" type="datetime-local" id="plStarts"><p class="gw-hint">Los pronósticos cierran unos minutos antes. Sin hora, cierran al cargar el resultado.</p></div>
+            </div>
+            <div class="gw-pl__two" id="plVersusBox">
+              <div class="gw-field"><label class="gw-label" for="plHome">Local o primero</label><input class="gw-input" id="plHome" maxlength="120"></div>
+              <div class="gw-field"><label class="gw-label" for="plAway">Visitante o segundo</label><input class="gw-input" id="plAway" maxlength="120"></div>
+            </div>
+            <div id="plOptionsBox" hidden>
+              <div class="gw-field"><label class="gw-label" for="plQuestion">Pregunta</label><input class="gw-input" id="plQuestion" maxlength="300" placeholder="Por ejemplo: ¿Quién será el campeón?"></div>
+              <div class="gw-pl__two">
+                <div class="gw-field"><label class="gw-label" for="plOptions">Opciones (una por línea)</label><textarea class="gw-input" id="plOptions" rows="4"></textarea></div>
+                <div class="gw-field"><label class="gw-label" for="plPoints">Puntos por acertar</label><input class="gw-input" id="plPoints" type="number" min="0" max="1000" value="3"></div>
+              </div>
+            </div>
+            <div><button type="submit" class="gw-btn gw-btn--primary">Agregar</button></div>
+          </form>
+          <form class="gw-pl__bar" id="plPhaseNew" autocomplete="off">
+            <div class="gw-field gw-pl__grow"><label class="gw-label" for="plPhaseName">Nueva fase</label><input class="gw-input" id="plPhaseName" maxlength="120" placeholder="Por ejemplo: Octavos de final"></div>
+            <div class="gw-field"><label class="gw-label" for="plPhaseBonus">Bono por acertar todos sus resultados</label><input class="gw-input" id="plPhaseBonus" type="number" min="0" max="1000" value="0"></div>
+            <button type="submit" class="gw-btn gw-btn--secondary">Agregar fase</button>
+          </form>
+          <div id="plPhases"></div>
+        </section>
+        <section class="gw-tabpanel" role="tabpanel" id="plGente" aria-labelledby="plTabGente" hidden>
+          <div class="gw-pl__actions" id="plGenteActions"></div>
+          <div id="plPeople"></div>
+        </section>
+        <section class="gw-tabpanel" role="tabpanel" id="plTabla" aria-labelledby="plTabTabla" hidden><div id="plTable"></div></section>
+        <section class="gw-tabpanel" role="tabpanel" id="plAj" aria-labelledby="plTabAj" hidden>
+          <form class="gw-card gw-pl__form" id="plSettings" autocomplete="off">
+            <h2 class="gw-card__title">Datos y reglas</h2>
+            <div class="gw-pl__two">
+              <div class="gw-field"><label class="gw-label" for="plName">Nombre</label><input class="gw-input" id="plName" maxlength="160"></div>
+              <div class="gw-field"><label class="gw-label" for="plStatus">Estado</label><select class="gw-select" id="plStatus"><option value="draft">Borrador: nadie la ve todavía</option><option value="open">Abierta: recibe inscripciones y pronósticos</option><option value="closed">Cerrada: solo se consulta</option></select></div>
+            </div>
+            <div class="gw-field"><label class="gw-label" for="plDesc">Descripción</label><textarea class="gw-input" id="plDesc" rows="2" maxlength="600"></textarea></div>
+            <div class="gw-field"><label class="gw-label" for="plPrize">Premio</label><input class="gw-input" id="plPrize" maxlength="300" placeholder="Opcional: qué gana el primero"></div>
+            <div class="gw-pl__two">
+              <div class="gw-field"><label class="gw-label" for="plExact">Puntos por marcador exacto</label><input class="gw-input" id="plExact" type="number" min="0" max="1000"></div>
+              <div class="gw-field"><label class="gw-label" for="plDiff">Puntos por ganador y diferencia</label><input class="gw-input" id="plDiff" type="number" min="0" max="1000"></div>
+              <div class="gw-field"><label class="gw-label" for="plWinner">Puntos por solo el resultado</label><input class="gw-input" id="plWinner" type="number" min="0" max="1000"></div>
+              <div class="gw-field"><label class="gw-label" for="plClose">Los pronósticos cierran (minutos antes)</label><input class="gw-input" id="plClose" type="number" min="0" max="10080"></div>
+              <div class="gw-field"><label class="gw-label" for="plTie">Si hay empate en puntos, gana quien tenga</label><select class="gw-select" id="plTie"><option value="exact,hits,first">Más marcadores exactos, luego más aciertos</option><option value="hits,exact,first">Más aciertos, luego más marcadores exactos</option><option value="first,exact,hits">Quien se inscribió primero</option></select></div>
+            </div>
+            <label class="gw-check"><input type="checkbox" id="plJoker"> <span>Comodín: cada persona puede duplicar los puntos de un enfrentamiento por fase</span></label>
+            <label class="gw-check"><input type="checkbox" id="plPublic"> <span>Cualquiera con el enlace de la polla se puede inscribir</span></label>
+            <h2 class="gw-card__title">Cobro de la inscripción</h2>
+            <label class="gw-check"><input type="checkbox" id="plFee"> <span>La inscripción se paga (por Wompi; también puedes marcar a mano a quien pague en efectivo)</span></label>
+            <div class="gw-pl__two">
+              <div class="gw-field"><label class="gw-label" for="plFeeAmount">Valor de la inscripción (pesos)</label><input class="gw-input" id="plFeeAmount" type="number" min="0" step="100"></div>
+              <div class="gw-field"><label class="gw-label" for="plFeeAccount">Cuenta que recibe el dinero</label><select class="gw-select" id="plFeeAccount"></select></div>
+            </div>
+            <h2 class="gw-card__title">Evento ligado</h2>
+            <div class="gw-field"><label class="gw-label" for="plEvent">Número del evento</label><input class="gw-input" id="plEvent" type="number" min="1" placeholder="Opcional: para inscribir a sus asistentes"><p class="gw-hint" id="plEventHint">Es el número que sale en la dirección del evento (/kiosk/NÚMERO).</p></div>
+            <div><button type="submit" class="gw-btn gw-btn--primary">Guardar ajustes</button></div>
+          </form>
+          <form class="gw-pl__bar" id="plGroupNew" autocomplete="off">
+            <div class="gw-field gw-pl__grow"><label class="gw-label" for="plGroupName">Nuevo subgrupo privado</label><input class="gw-input" id="plGroupName" maxlength="120" placeholder="Por ejemplo: Área de ventas"></div>
+            <button type="submit" class="gw-btn gw-btn--secondary">Crear subgrupo</button>
+          </form>
+          <div id="plGroups"></div>
+          <div class="gw-pl__actions gw-pl__h"><button type="button" class="gw-btn gw-btn--ghost" id="plArchive">Archivar esta polla</button></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

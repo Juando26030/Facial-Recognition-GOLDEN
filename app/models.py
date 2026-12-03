@@ -2828,7 +2828,7 @@ class AssemblyQuestion(Base):
     options_json = Column(Text, nullable=False)
     majority = Column(String(10), nullable=False, default='simple', server_default='simple')
     majority_percent = Column(Numeric(5, 2), nullable=False, default=50, server_default='50')
-    secret = Column(Boolean, nullable=False, default=False, server_default=text('false'))
+    secret = Column(Boolean, nullable=False, default=False, server_default='false')
     status = Column(String(8), nullable=False, default='draft', server_default='draft')
     opened_at = Column(DateTime, nullable=True)
     closed_at = Column(DateTime, nullable=True)
@@ -2854,3 +2854,92 @@ class AssemblyVote(Base):
     operator_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     __table_args__ = (UniqueConstraint('question_id', 'voter_id', name='uq_assembly_votes_once'),)
+
+
+# ------------------------------------------------------------------ Polla (0180, docs/30 fase 7)
+class Pool(Base):
+    """Una polla de pronósticos (cualquier deporte o concurso). `status` draft | open | closed. `settings_json`: puntos, minutos de cierre, desempate, cobro y quién participa."""
+    __tablename__ = 'pools'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, nullable=True, default=1, server_default='1')
+    name = Column(String(160), nullable=False)
+    description = Column(String(600), nullable=True)
+    token = Column(String(64), nullable=False, unique=True)
+    status = Column(String(8), nullable=False, default='draft', server_default='draft')
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='SET NULL'), nullable=True)
+    settings_json = Column(Text, nullable=True)
+    created_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    archived_at = Column(DateTime, nullable=True)
+
+
+class PoolGroup(Base):
+    """Subgrupo privado de una polla (una empresa, un área): quien se inscribe con su código compite además en la tabla del subgrupo."""
+    __tablename__ = 'pool_groups'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    pool_id = Column(Integer, ForeignKey('pools.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    code = Column(String(24), nullable=False)
+    __table_args__ = (UniqueConstraint('pool_id', 'code', name='uq_pool_groups_code'),)
+
+
+class PoolPhase(Base):
+    __tablename__ = 'pool_phases'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    pool_id = Column(Integer, ForeignKey('pools.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    position = Column(Integer, nullable=False, default=0, server_default='0')
+    bonus_points = Column(Integer, nullable=False, default=0, server_default='0')
+
+
+class PoolMatch(Base):
+    """Enfrentamiento: `kind` versus (home/away con marcador) | options | trivia (lista de opciones, `points` por acertar). `result_json` = {"home","away"} o {"option"}."""
+    __tablename__ = 'pool_matches'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    pool_id = Column(Integer, ForeignKey('pools.id', ondelete='CASCADE'), nullable=False, index=True)
+    phase_id = Column(Integer, ForeignKey('pool_phases.id', ondelete='SET NULL'), nullable=True)
+    kind = Column(String(8), nullable=False, default='versus', server_default='versus')
+    title = Column(String(300), nullable=True)
+    home = Column(String(120), nullable=True)
+    away = Column(String(120), nullable=True)
+    options_json = Column(Text, nullable=True)
+    points = Column(Integer, nullable=False, default=0, server_default='0')
+    starts_at = Column(DateTime, nullable=True)
+    result_json = Column(String(200), nullable=True)
+    position = Column(Integer, nullable=False, default=0, server_default='0')
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class PoolParticipant(Base):
+    """Participante de una polla. El documento va CIFRADO (`doc_enc`) y `doc_hash` solo sirve para no inscribir dos veces a la misma persona. `points`, `exact_count` y `hit_count`
+    se guardan al cargar un resultado: la tabla no se recalcula en cada vista."""
+    __tablename__ = 'pool_participants'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    pool_id = Column(Integer, ForeignKey('pools.id', ondelete='CASCADE'), nullable=False, index=True)
+    group_id = Column(Integer, ForeignKey('pool_groups.id', ondelete='SET NULL'), nullable=True)
+    name = Column(String(160), nullable=False)
+    email = Column(String(200), nullable=True)
+    doc_enc = Column(EncryptedText, nullable=True)
+    doc_hash = Column(String(64), nullable=True)
+    token = Column(String(64), nullable=False, unique=True)
+    paid = Column(Boolean, nullable=False, default=False, server_default=text('false'))
+    pay_ref = Column(String(60), nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    points = Column(Integer, nullable=False, default=0, server_default='0')
+    exact_count = Column(Integer, nullable=False, default=0, server_default='0')
+    hit_count = Column(Integer, nullable=False, default=0, server_default='0')
+    joined_at = Column(DateTime, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint('pool_id', 'doc_hash', name='uq_pool_participants_doc'),)
+
+
+class PoolPrediction(Base):
+    __tablename__ = 'pool_predictions'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    match_id = Column(Integer, ForeignKey('pool_matches.id', ondelete='CASCADE'), nullable=False, index=True)
+    participant_id = Column(Integer, ForeignKey('pool_participants.id', ondelete='CASCADE'), nullable=False, index=True)
+    guess_json = Column(String(120), nullable=False)
+    joker = Column(Boolean, nullable=False, default=False, server_default=text('false'))
+    points = Column(Integer, nullable=False, default=0, server_default='0')
+    hit = Column(String(8), nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint('match_id', 'participant_id', name='uq_pool_predictions_once'),)

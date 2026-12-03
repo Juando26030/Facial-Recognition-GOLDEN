@@ -17,6 +17,7 @@ ITEMS = (
     ("configuracion", "/configuracion", "Configuración", "Apariencia, usuarios y permisos, y los ajustes generales."),
     ("sistema", "/sistema", "Estado del sistema", "Mira si todo está funcionando bien: servicios, respaldos y alertas."),
     ("gastos", "/gastos", "Gastos", "Los gastos de cada evento y sus legalizaciones."),
+    ("pollas", "/pollas", "Pollas", "Pronósticos de cualquier deporte o concurso, con tabla de posiciones y premios."),
     ("contabilidad", "/contabilidad", "Contabilidad", "Facturas y cobros de cada evento, y los pagos a los digitadores."),
     ("plataforma", "/plataforma", "Empresas (SaaS)", "Las empresas que usan la plataforma, sus planes y límites."),
 )
@@ -38,6 +39,7 @@ def portal_items(role, *, event_only=False, external=False, local_server=False, 
         "configuracion": not event_only,
         "sistema": admin and not event_only and not external,
         "gastos": (admin or role == "contabilidad") and not event_only and not external and not local_server,
+        "pollas": not event_only and not external and not local_server,
         "contabilidad": (admin or role == "contabilidad") and not event_only and not external and not local_server,
         "plataforma": role == "super_admin" and not event_only and not local_server,
     }

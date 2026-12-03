@@ -37,7 +37,7 @@ API_DENIED = (
 )
 
 # --- Páginas del personal que NO se le abren (el resto de rutas de página es pública, del evento o de sesión) --------------------------------------------------------------------
-PAGE_DENIED_PREFIXES = ("/crm", "/clientes", "/configuracion", "/inventario", "/gastos", "/contabilidad", "/cuentas-de-cobro", "/sincronizacion", "/servidor-local", "/impresion-usb", "/sistema",
+PAGE_DENIED_PREFIXES = ("/crm", "/clientes", "/configuracion", "/inventario", "/gastos", "/contabilidad", "/pollas", "/cuentas-de-cobro", "/sincronizacion", "/servidor-local", "/impresion-usb", "/sistema",
                         "/admin", "/eventos/nuevo")
 
 _EVENT_PATH = re.compile(r"^/api/events/(\d+)(?:/|$)")

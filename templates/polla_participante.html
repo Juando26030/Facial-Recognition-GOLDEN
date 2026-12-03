@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Mis pronósticos — {{ pool_name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/fonts-propias.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-polla-publica.css') }}">
+    <script src="{{ url_for('static', path='js/polla-participante.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body data-gw-no-credit class="pl-page" data-token="{{ token }}">
+<header class="pl-top"><h1>{{ pool_name }}</h1><p id="pqHello"></p></header>
+<main class="pl-wrap">
+  <section class="pl-card"><div class="pl-me"><div><p class="pl-muted">Tus puntos</p><strong id="pqPoints">0</strong></div><div><p class="pl-muted">Tu puesto</p><strong id="pqPlace">—</strong></div><button type="button" class="pl-btn pl-btn--ghost pl-btn--sm" id="pqRefresh">Actualizar</button></div></section>
+  <p class="pl-msg" id="pqMsg" role="status" aria-live="assertive" hidden></p>
+  <section class="pl-card" id="pqPay" hidden></section>
+  <section class="pl-card"><h2>Mis pronósticos</h2><p class="pl-muted" id="pqHint"></p><div id="pqMatches"><p class="pl-muted">Cargando…</p></div></section>
+  <section class="pl-card"><h2>Tabla de posiciones</h2><div id="pqTable"></div></section>
+  <section class="pl-card" id="pqGroupCard" hidden><h2 id="pqGroupTitle"></h2><div id="pqGroupTable"></div></section>
+</main>
+</body>
+</html>

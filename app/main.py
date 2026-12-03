@@ -61,6 +61,7 @@ from app.routers import login_approval as login_approval_router      # S1: ingre
 from app.routers import staff_attendance as staff_attendance_router      # 28-nov-2026: llamado de asistencia del personal temporal del evento
 from app.routers import delivery as delivery_router      # Fase 5: entrega al cliente (enlace /entrega/<token>, encuesta de satisfacción, descarga de la base final)
 from app.routers import gastos as gastos_router      # Fase 9C: panel de gastos, pestaña «Infraestructura» (solo admin)
+from app.routers import pools as pools_router      # docs/30 fase 7: polla de pronósticos
 from app.routers import assembly as assembly_router      # docs/30 fase 6: asamblea (módulo del kiosco)
 from app.routers import bingo as bingo_router      # docs/30 fase 5: bingo del evento (módulo del kiosco, como la ruleta)
 from app.routers import accounting as accounting_router      # docs/30 fase 3: módulo contable por evento y pago a digitadores
@@ -526,6 +527,8 @@ _include(delivery_router.router, prefix="/api")      # Fase 5: enlace de entrega
 _include(delivery_router.public_router)      # /entrega/<token>: encuesta y descarga de la base final (público, servicio `publico`)
 _include(reprint_router.public_router)      # /reimpresion/<token>: enlace de correo de un solo uso (el GET solo muestra)
 _include(print_settings.router, prefix="/api")   # valores de impresión de escarapelas por evento (cinta, giro, recorte)
+_include(pools_router.router, prefix="/api")      # docs/30 fase 7: polla de pronósticos (personal)
+_include(pools_router.public_router)      # /polla/<token> (página de la polla) y /polla/p/<token> (enlace personal), sin login
 _include(assembly_router.router, prefix="/api")      # docs/30 fase 6: asamblea (operador)
 _include(assembly_router.public_router)      # /asamblea/<token> (proyector) y /asamblea/v/<token> (enlace personal para votar), sin login
 _include(bingo_router.router, prefix="/api")      # docs/30 fase 5: bingo del evento (operador)
@@ -974,6 +977,17 @@ def gastos_page(request: Request):
         "sidebar_active": "gastos", "has_eventos_js": is_admin and os.path.exists(os.path.join("static", "js", "gastos-eventos.js")), "is_admin": is_admin,
         "gw_side": bool(max(ROLE_HIERARCHY[r] for r in roles) >= ROLE_HIERARCHY["coordinador"]),
     })
+
+
+@app.get("/pollas")
+def pollas_page(request: Request):
+    """docs/30 fase 7: pollas de pronósticos (cualquier deporte o concurso). Coordinador en adelante; no existe para el coordinador temporal, empresas externas ni en el servidor local."""
+    redirect = _require_page_role(request, "coordinador")
+    if redirect:
+        return redirect
+    role = request.session.get("staff_role")
+    return templates.TemplateResponse(request=request, name="pollas.html", context={
+        "staff_name": request.session.get("staff_name"), "staff_role": _display_role(role, request.session.get("staff_secondary_role")), "sidebar_active": "pollas"})
 
 
 @app.get("/contabilidad")

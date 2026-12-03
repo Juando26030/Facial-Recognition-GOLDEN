@@ -8,6 +8,16 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 7 del bloque de diciembre: polla de pronósticos (migración `0180_polla`; **Rama**: pruebas con base solo en GitHub)
+- **Nueva opción del menú «Pollas»** (`/pollas`; coordinador en adelante; no existe para el coordinador temporal, empresas externas ni en el servidor local), con su tarjeta y su escena animada en el portal de inicio.
+- **Sirve para cualquier deporte o concurso:** enfrentamientos «A contra B» con marcador, preguntas especiales (campeón, goleador…) y trivia con su puntaje; fases con bono por acertar todos sus resultados.
+- **Puntos configurables:** marcador exacto, ganador con la misma diferencia, solo el resultado; **comodín** (duplica un enfrentamiento por fase); **desempate** configurable. Los pronósticos cierran X minutos antes de cada enfrentamiento y los de los demás solo se ven cuando ya cerró.
+- **Participantes, las dos formas:** inscripción por el enlace público (nombre, documento, correo y código de subgrupo opcional; recibe su enlace personal en pantalla y por correo) o los asistentes de un evento ligado. **Subgrupos privados** con su código y su propia tabla.
+- **Cobro, las dos formas:** sin cobro, o inscripción por Wompi con la cuenta de cobro elegida (o la de Golden). El pago se confirma consultando la referencia en Wompi cuando la persona vuelve o pulsa «Ya pagué»; también se puede marcar a mano a quien pague en efectivo. Sin pagar no se pronostica ni se sale en la tabla.
+- **La tabla se guarda:** los puntos y totales se recalculan al cargar o corregir un resultado (o al cambiar las reglas), no en cada vista. Las páginas públicas no sondean y la página de la polla sale de una copia en memoria de 30 s.
+- El documento del participante se guarda cifrado; para no inscribir dos veces a la misma persona se usa una huella que no permite leerlo.
+- Pendiente: el pago se confirma al volver de Wompi o con «Ya pagué» (no hay aviso automático de Wompi para la polla); si alguien paga y no vuelve a su enlace, queda «sin pagar» hasta que lo consulte o el organizador lo marque.
+
 ## 2026-12-03 — Fase 6 del bloque de diciembre: asamblea con voto ponderado (migración `0179_asamblea`; **Rama**: pruebas con base solo en GitHub)
 - **Módulo «Asamblea» en el kiosco** (coordinador en adelante), para copropiedades o cualquier grupo que decide algo.
 - **Votantes:** salen de las personas del evento («Traer a las personas del evento») o de un Excel con cédula, unidad y coeficiente. Cada uno tiene su peso y, aparte, un **peso extra** que le dé la asamblea. «Presente» = registrado en la puerta.
