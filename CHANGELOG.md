@@ -8,6 +8,17 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 3 del bloque de diciembre: módulo contable por evento y pago a digitadores (migración `0176_contable`; **Rama**: pruebas con base solo en GitHub)
+- **Nueva opción del menú «Contabilidad»** (`/contabilidad`; rol contabilidad —principal o sumado— y administradores; no existe para el coordinador temporal, empresas externas ni en el servidor local), con su tarjeta y su escena animada en el portal de inicio.
+- **Eventos › facturas y cobros:** por evento se registra la factura (PDF adjunto, o un «documento de cobro» que arma Orum cuando no hay PDF), con número, valor, emisión y vencimiento; cobros parciales o totales con soporte; saldo, estado (por cobrar, abonada, pagada, vencida, anulada) y totales del rango. El día después del vencimiento avisa UNA vez si sigue con saldo (una tarea programada, sin consultas periódicas).
+- **Jornadas:** pestaña nueva en «Usuarios del evento» para el coordinador: por día, qué jornada hizo cada persona, cómo llegó y sus horas extra («Marcar a todos los que faltan»). El coordinador no ve valores.
+- **Cuánto se paga** (`app/pay_core.py`, puro): valor acordado en el evento → tarifa propia del digitador → valor del tipo de jornada (la «parte» del tipo escala los dos primeros: media = 0,5), más horas extra, menos el descuento por llegar tarde SI el evento lo enciende (valor fijo o porcentaje). Los valores se escriben a la colombiana («120.000»).
+- **Liquidación:** qué se le debe a cada persona y de qué jornadas; «Marcar como pagadas» (fecha, nota y comprobante) congela el valor pagado; se puede deshacer. **Cuenta de cobro en PDF** por persona.
+- **Directorio de digitadores:** tarifa propia y datos de pago. El número de cuenta y el documento se guardan CIFRADOS (`app/crypto.py`); la pantalla solo muestra los últimos 4 dígitos y verlo completo queda en la auditoría.
+- Una cuenta de digitador con jornadas, pagos o datos de pago ya no se borra con «Eliminar los usuarios temporales»: queda archivada para conservar la historia. La cuenta fija (compartida) no cobra.
+- Avisos nuevos (grupo «Facturación y pagos»): factura registrada, abono o pago completo, factura vencida, jornadas marcadas (al contable del evento, una vez por día) y pago registrado (al digitador, sin el valor).
+- Pendiente de esta fase: que el documento de cobro use las plantillas del diseñador de PDF del CRM (hoy sale con un formato fijo y sencillo).
+
 ## 2026-12-03 — Fase 2 del bloque de diciembre: digitador fijo (migración `0175_shared_account`; **Rama**: pruebas con base solo en GitHub)
 - **Usuarios del evento › nuevo tipo «Digitador fijo»** (`staff_users.shared_account`): cuenta de digitador COMPARTIDA para cuando no hubo tiempo de crearle usuario a alguien. Entra en varios equipos y está en varios eventos a la vez, sin esperar la autorización del coordinador y sin fecha de vencimiento. El usuario lo elige quien la crea (no puede ser solo números); la contraseña se genera y se muestra una vez («Restablecer contraseña» genera otra).
 - Al entrar pide **«¿Quién va a usar esta cuenta?»** (`/quien-usa`): el nombre queda en la sesión de ese equipo (encabezado) y en la auditoría (`shared_login`: quién, cuándo, tipo de equipo).

@@ -18,8 +18,8 @@ def keys(role, **kw):
 def test_each_role_sees_only_what_its_menu_offers():
     assert keys("coordinador") == ["clientes", "eventos", "calendario", "inventario", "configuracion"]
     assert keys("comercial", crm_visible=True) == ["clientes", "crm", "eventos", "calendario", "inventario", "configuracion"]
-    assert keys("admin", crm_visible=True) == ["clientes", "crm", "eventos", "calendario", "inventario", "cuentas_cobro", "configuracion", "sistema", "gastos"]
-    assert keys("super_admin", crm_visible=True)[-1] == "plataforma" and len(keys("super_admin", crm_visible=True)) == 10
+    assert keys("admin", crm_visible=True) == ["clientes", "crm", "eventos", "calendario", "inventario", "cuentas_cobro", "configuracion", "sistema", "gastos", "contabilidad"]
+    assert keys("super_admin", crm_visible=True)[-1] == "plataforma" and len(keys("super_admin", crm_visible=True)) == 11
 
 
 def test_temporary_coordinator_only_gets_events_and_calendar():
@@ -29,13 +29,13 @@ def test_temporary_coordinator_only_gets_events_and_calendar():
 
 def test_external_company_never_sees_crm_money_or_system_status():
     got = keys("admin", external=True, crm_visible=True)
-    assert not {"crm", "cuentas_cobro", "sistema", "gastos"} & set(got) and "clientes" in got and "inventario" in got
+    assert not {"crm", "cuentas_cobro", "sistema", "gastos", "contabilidad"} & set(got) and "clientes" in got and "inventario" in got
     assert "plataforma" not in got
 
 
 def test_local_server_swaps_cloud_only_screens_for_its_own():
     got = keys("super_admin", local_server=True, crm_visible=True)
-    assert not {"inventario", "cuentas_cobro", "gastos", "plataforma"} & set(got)
+    assert not {"inventario", "cuentas_cobro", "gastos", "contabilidad", "plataforma"} & set(got)
     assert "servidor_local" in got and "sincronizacion" in got and "sistema" in got
 
 

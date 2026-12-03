@@ -30,6 +30,8 @@
 <script src="{{ url_for('static', path='js/gw-confirm-typed.js') }}"></script>
 <script src="{{ url_for('static', path='js/usuarios.js') }}" defer></script>
 <script src="{{ url_for('static', path='js/usuarios-asistencia.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/usuarios-jornadas.js') }}" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', path='css/gw-contabilidad.css') }}">
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
@@ -88,7 +90,8 @@
     <div class="gw-tabs gw-tabs--top" data-gw-tabs-top>
       <div class="gw-tablist" role="tablist" aria-label="Secciones de usuarios del evento">
         <button type="button" class="gw-tab" role="tab" id="tab_cuentas" data-tab="cuentas" aria-controls="grp_cuentas" aria-selected="true">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Cuentas del evento</span><span class="gw-tab__sum">{{ "Asignar y quitar" if is_local_server else "Crear, asignar y quitar" }}</span></button>
-        {% if staff_role != "comercial" %}<button type="button" class="gw-tab" role="tab" id="tab_asistencia" data-tab="asistencia" aria-controls="grp_asistencia" aria-selected="false" tabindex="-1">{{ ic('check', 'gw-tab__icon') }}<span class="gw-tab__name">Llamado de asistencia</span><span class="gw-tab__sum" id="attTabSum">Quién llegó y quién no</span></button>{% endif %}
+        {% if staff_role != "comercial" %}<button type="button" class="gw-tab" role="tab" id="tab_asistencia" data-tab="asistencia" aria-controls="grp_asistencia" aria-selected="false" tabindex="-1">{{ ic('check', 'gw-tab__icon') }}<span class="gw-tab__name">Llamado de asistencia</span><span class="gw-tab__sum" id="attTabSum">Quién llegó y quién no</span></button>
+        <button type="button" class="gw-tab" role="tab" id="tab_jornadas" data-tab="jornadas" aria-controls="grp_jornadas" aria-selected="false" tabindex="-1">{{ ic('calendar', 'gw-tab__icon') }}<span class="gw-tab__name">Jornadas</span><span class="gw-tab__sum" id="shTabSum">Qué jornada hizo cada uno, por día</span></button>{% endif %}
       </div>
       <div class="gw-tabpanels">
         <div class="gw-tabpanel" role="tabpanel" id="grp_cuentas" data-group="cuentas" aria-labelledby="tab_cuentas">
@@ -276,6 +279,25 @@
               </table>
             </div>
             <p class="gw-hint">Pulsa otra vez la opción marcada para quitar la marca.</p>
+          </div>
+        </div>
+        <div class="gw-tabpanel" role="tabpanel" id="grp_jornadas" data-group="jornadas" aria-labelledby="tab_jornadas" hidden>
+          <div class="gw-tabpanel__head"><h2 class="gw-tabpanel__title">Jornadas</h2><p class="gw-tabpanel__lead">Elige el día y marca qué jornada hizo cada persona, cómo llegó y si hizo horas extra. Con esto contabilidad calcula lo que se le paga a cada uno. Se guarda al instante.</p></div>
+          <div class="gw-sh" id="shRoot" data-event="{{ event.id }}">
+            <div class="gw-sh__bar">
+              <div class="gw-field"><label class="gw-label" for="shDay">Día</label><select class="gw-select" id="shDay"></select></div>
+              <div class="gw-field"><label class="gw-label" for="shAllType">Marcar a todos los que faltan</label><select class="gw-select" id="shAllType"></select></div>
+              <button type="button" class="gw-btn gw-btn--secondary" id="shAllBtn">Marcar</button>
+            </div>
+            <p class="gw-att__counts" id="shCounts" role="status" aria-live="polite"></p>
+            <div class="gw-table-wrap" aria-busy="true" id="shWrap">
+              <table class="gw-table gw-sh__table">
+                <caption class="gw-sr-only">Jornadas del personal del evento en el día elegido</caption>
+                <thead><tr><th scope="col">Nombre</th><th scope="col">Jornada</th><th scope="col">Cómo llegó</th><th scope="col">Horas extra</th></tr></thead>
+                <tbody id="shBody"><tr><td colspan="4">{{ skeleton('text', rows=3, label='Cargando las jornadas…') }}</td></tr></tbody>
+              </table>
+            </div>
+            <p class="gw-hint">«Sin jornada» = ese día no trabajó. Una jornada que contabilidad ya pagó no se puede cambiar.</p>
           </div>
         </div>
         {% endif %}

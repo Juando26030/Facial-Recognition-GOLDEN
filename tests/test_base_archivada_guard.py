@@ -115,7 +115,8 @@ def test_digital_badge_does_not_expose_contact_data(client, factory, db):
 # Mantener corta y revisada: una ruta nueva obliga a decidir entre `event_archive.require_data_open` o añadirse aquí con su porqué.
 ALLOW = {
     "setup_quiz.py": {"get_setup_quiz", "put_setup_quiz"},          # cuestionario del evento: solo configuración (mismos controles de Parámetros)
-    "staff_attendance.py": {"get_attendance"},          # llamado de asistencia del PERSONAL de la plataforma, no de los asistentes
+    "staff_attendance.py": {"get_attendance"},
+    "accounting.py": {"get_shifts"},          # jornadas del PERSONAL del evento (las escrituras sí exigen la base abierta)          # llamado de asistencia del PERSONAL de la plataforma, no de los asistentes
     "nodes.py": {"_upload_staff"},          # solo comprueba que la cuenta del servidor local vea el evento; la subida va a un evento PRESTADO al nodo (_leased_event)
     "contacts.py": {"list_exhibitors", "create_exhibitor", "update_exhibitor", "rotate_exhibitor", "delete_exhibitor"},          # expositores: empresas y su enlace, no las personas registradas
     "public_link.py": {"get_link", "update_link"},          # enlace público del evento: solo su configuración

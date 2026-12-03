@@ -57,8 +57,10 @@ def _dates(event: Event) -> str:
 
 
 def event_url(event: Event, role_col: str = "") -> str:
-    if role_col in ("accounting_staff_id", "inventory_staff_id"):
-        return "/inventario"          # esas cuentas no abren el quiosco del evento; desde la fase 3 el contable tendrá su pantalla
+    if role_col == "accounting_staff_id":
+        return f"/contabilidad?evento={event.id}"          # fase 3: el contable abre el evento en su pantalla
+    if role_col == "inventory_staff_id":
+        return "/inventario"          # esa cuenta no abre el quiosco del evento
     return f"/eventos?editar={event.id}"
 
 
@@ -180,3 +182,42 @@ def calendar_note(db: Session, note, actor) -> int:
         return 0          # nota para todo el equipo: se ve en el calendario; solo avisa su recordatorio programado, si tiene
     return notifications.notify(db, targets, kind="calendar_note", title=f"{_who(actor)} te dejó un recordatorio para el {note.date.strftime('%d/%m/%Y')}", body=note.text[:300], url="/calendario",
                                 exclude=_aid(actor), mail=False)
+
+
+# ------------------------------------------------------------------ contabilidad (docs/30, fase 3)
+def _accounting_people(db: Session, event: Event) -> list:
+    """Quiénes siguen el dinero de un evento: su contable y su comercial, y los administradores."""
+    return [event.accounting_staff_id, event.commercial_staff_id] + admins(db)
+
+
+@_safe
+def invoice_registered(db: Session, event: Event, number: str, actor) -> int:
+    return notifications.notify(db, _accounting_people(db, event), kind="invoice_registered", title=f"Factura {number} registrada: {event.name}", body=f"La registró {_who(actor)}.",
+                                url=f"/contabilidad?evento={event.id}", event_id=event.id, exclude=_aid(actor), mail=False)
+
+
+@_safe
+def invoice_collected(db: Session, event: Event, number: str, settled: bool, actor) -> int:
+    title = f"Factura {number} pagada por completo: {event.name}" if settled else f"Abono recibido a la factura {number}: {event.name}"
+    return notifications.notify(db, _accounting_people(db, event), kind="invoice_collected", title=title, body=f"Lo registró {_who(actor)}.", url=f"/contabilidad?evento={event.id}",
+                                event_id=event.id, exclude=_aid(actor), mail=settled)
+
+
+@_safe
+def invoice_overdue(db: Session, event: Event, number: str, invoice_id: int) -> int:
+    return notifications.notify(db, _accounting_people(db, event), kind="invoice_overdue", title=f"Factura {number} vencida: {event.name}", body="Ya pasó su fecha de vencimiento y tiene saldo pendiente.",
+                                url=f"/contabilidad?evento={event.id}", event_id=event.id, dedupe_key=f"invoice_overdue:{invoice_id}")
+
+
+@_safe
+def payout_done(db: Session, staff_id: int, actor) -> int:
+    """Al digitador (si tiene cuenta activa con avisos): le registraron un pago. Sin el valor en el texto (la pantalla del celular puede estar a la vista de otros)."""
+    return notifications.notify(db, [staff_id], kind="payout_done", title="Te registraron un pago", body="Contabilidad marcó como pagadas tus jornadas.", exclude=_aid(actor), mail=False)
+
+
+@_safe
+def shifts_marked(db: Session, event: Event, actor) -> int:
+    """El coordinador terminó de marcar jornadas: una sola vez por evento y día al contable asignado."""
+    from app.timeutil import utcnow
+    return notifications.notify(db, [event.accounting_staff_id], kind="payout_shifts", title=f"Jornadas marcadas: {event.name}", body=f"Las marcó {_who(actor)}. Ya puedes liquidarlas.",
+                                url="/contabilidad#liquidacion", event_id=event.id, exclude=_aid(actor), mail=False, dedupe_key=f"shifts:{event.id}:{utcnow().date().isoformat()}")

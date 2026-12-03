@@ -62,7 +62,7 @@ def is_cloud_config_call(method: str, path: str) -> bool:
 
 
 LOCAL_NO_FACE_MSG = "El reconocimiento facial no está disponible en el servidor local: aquí se registra por cédula, QR o búsqueda."
-LOCAL_NO_MODULE_PAGES = ("/inventario", "/cuentas-de-cobro", "/gastos")          # solo existen en internet; el inventario del EVENTO (lo alistado) se consulta desde el quiosco del evento
+LOCAL_NO_MODULE_PAGES = ("/inventario", "/cuentas-de-cobro", "/gastos", "/contabilidad")          # solo existen en internet; el inventario del EVENTO (lo alistado) se consulta desde el quiosco del evento
 
 
 def is_face_call(method: str, path: str) -> bool:

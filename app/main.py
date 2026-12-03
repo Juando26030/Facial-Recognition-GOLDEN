@@ -61,6 +61,7 @@ from app.routers import login_approval as login_approval_router      # S1: ingre
 from app.routers import staff_attendance as staff_attendance_router      # 28-nov-2026: llamado de asistencia del personal temporal del evento
 from app.routers import delivery as delivery_router      # Fase 5: entrega al cliente (enlace /entrega/<token>, encuesta de satisfacción, descarga de la base final)
 from app.routers import gastos as gastos_router      # Fase 9C: panel de gastos, pestaña «Infraestructura» (solo admin)
+from app.routers import accounting as accounting_router      # docs/30 fase 3: módulo contable por evento y pago a digitadores
 from app.routers import gastos_eventos as gastos_eventos_router      # Fase 9 D: panel de gastos, pestaña «Eventos» (solo admin)
 from app.routers import event_template as event_template_router      # Fase 2: plantilla de evento (GET personal con acceso; PUT admin+)
 
@@ -501,6 +502,7 @@ _include(inventory_router.router, prefix="/api")      # catálogo de inventario 
 _include(almacen_novedades_router.router, prefix="/api")      # Almacén (Pieza 3): novedades y bloqueo (/api/almacen/novelties*)
 _include(almacen_router.router, prefix="/api")      # Almacén (Pieza 1): controles, unidades con serial, QR y etiquetas (/api/almacen/*; 404 con ALMACEN_ENABLED apagado)
 _include(analytics.router, prefix="/api")
+_include(accounting_router.router, prefix="/api")      # docs/30 fase 3: /api/accounting/* (contabilidad y admin) y /api/events/{id}/staff-shifts (coordinador)
 _include(gastos_eventos_router.router, prefix="/api")      # Fase 9 D: /api/gastos/eventos/* (satisfacción y tiempos; solo admin)
 _include(report_jobs.router, prefix="/api")      # reporte Excel en segundo plano, con progreso
 _include(forms.router, prefix="/api")
@@ -966,6 +968,21 @@ def gastos_page(request: Request):
         "sidebar_active": "gastos", "has_eventos_js": is_admin and os.path.exists(os.path.join("static", "js", "gastos-eventos.js")), "is_admin": is_admin,
         "gw_side": bool(max(ROLE_HIERARCHY[r] for r in roles) >= ROLE_HIERARCHY["coordinador"]),
     })
+
+
+@app.get("/contabilidad")
+def contabilidad_page(request: Request):
+    """docs/30 fase 3: módulo contable (facturas y cobros por evento, tarifas, datos de pago y liquidación de digitadores). Contabilidad (rol principal o sumado) y administradores."""
+    role = request.session.get("staff_role")
+    if not role:
+        return RedirectResponse("/login", status_code=302)
+    roles = {role} | set(split_roles(request.session.get("staff_secondary_role")))
+    top = max(ROLE_HIERARCHY[r] for r in roles)
+    if top < ROLE_HIERARCHY["admin"] and "contabilidad" not in roles:
+        return RedirectResponse("/", status_code=302)
+    return templates.TemplateResponse(request=request, name="contabilidad.html", context={
+        "staff_name": request.session.get("staff_name"), "staff_role": _display_role(role, request.session.get("staff_secondary_role")), "sidebar_active": "contabilidad",
+        "gw_side": bool(top >= ROLE_HIERARCHY["coordinador"])})
 
 
 @app.get("/cuentas-de-cobro")

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+{% from "_gw_skeleton.html" import skeleton %}
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contabilidad | Orum</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    {% include "_gw_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-contabilidad.css') }}">
+    <script src="{{ url_for('static', path='js/toast.js') }}"></script>
+    <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    {% if not gw_side %}<link rel="stylesheet" href="{{ url_for('static', path='css/gw-notifications.css') }}">
+    <script src="{{ url_for('static', path='js/notifications.js') }}" defer></script>{% endif %}
+    <script src="{{ url_for('static', path='js/contabilidad.js') }}" data-icons="{{ url_for('static', path='img/icons.svg') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body class="gw-page gw-shell{% if gw_side %} has-sidebar{% endif %}">
+<a class="gw-skip" href="#contenido">Ir al contenido</a>
+{% if gw_side %}{% include "_sidebar.html" %}{% endif %}
+<header class="golden-header">
+  <div class="golden-header-container">
+    <a href="/" class="golden-logo">
+      <img src="{{ url_for('static', path='img/logo-golden.png') }}" alt="Logo de Golden Eventos y Logística" {{ golden_logo_attrs() }}>
+    </a>
+    <nav class="golden-nav" aria-label="Sesión">
+      {% include "_gw_theme_toggle.html" %}
+      {% if not gw_side %}<a href="/gastos" class="gw-btn gw-btn--ghost gw-btn--sm">Gastos</a><a href="/inventario" class="gw-btn gw-btn--ghost gw-btn--sm">Inventario</a>{% endif %}
+      <span class="gw-shell__who" title="{{ staff_name }} ({{ staff_role }})">{{ staff_name }} ({{ staff_role }})</span>
+      <form action="/logout" method="post"><button type="submit" class="gw-btn gw-btn--secondary gw-btn--sm">Salir</button></form>
+    </nav>
+  </div>
+</header>
+<div class="golden-content-spacer"></div>
+<main class="golden-main" id="contenido">
+  <div class="gw-container gw-stack-lg" id="ctRoot">
+    <div class="gw-page-head">
+      <div class="gw-page-head__text">
+        <p class="gw-eyebrow">Contabilidad</p>
+        <h1 class="gw-page-head__title">Contabilidad</h1>
+        <p class="gw-page-head__sub">Lo que se factura y se cobra de cada evento, y lo que se le paga a cada digitador por sus jornadas.</p>
+      </div>
+    </div>
+    <div class="gw-tabs">
+      <div class="gw-tablist" role="tablist" aria-label="Secciones de contabilidad">
+        <button type="button" class="gw-tab" role="tab" id="ctTabEventos" data-ct-tab="eventos" aria-controls="ctEventos" aria-selected="true"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-calendar"/></svg><span class="gw-tab__name">Eventos</span><span class="gw-tab__sum">Facturas y cobros</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabLiq" data-ct-tab="liquidacion" aria-controls="ctLiq" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-sheet"/></svg><span class="gw-tab__name">Liquidación</span><span class="gw-tab__sum">Qué se le debe a cada uno</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabDir" data-ct-tab="digitadores" aria-controls="ctDir" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-users"/></svg><span class="gw-tab__name">Digitadores</span><span class="gw-tab__sum">Tarifas y datos de pago</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabTipos" data-ct-tab="tipos" aria-controls="ctTipos" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-settings"/></svg><span class="gw-tab__name">Tipos de jornada</span><span class="gw-tab__sum">Cuánto vale cada una</span></button>
+      </div>
+
+      <section class="gw-tabpanel" role="tabpanel" id="ctEventos" aria-labelledby="ctTabEventos">
+        <div id="ctEvList">
+          <div class="gw-tabpanel__head"><h2 class="gw-tabpanel__title">Eventos</h2><p class="gw-tabpanel__lead">Abre un evento para registrar sus facturas y sus cobros, y para definir cómo se les paga a sus digitadores.</p></div>
+          <form class="gw-ct__bar" id="ctEvFilter" autocomplete="off">
+            <div class="gw-field"><label class="gw-label" for="ctEvFrom">Desde</label><input class="gw-input" type="date" id="ctEvFrom"></div>
+            <div class="gw-field"><label class="gw-label" for="ctEvTo">Hasta</label><input class="gw-input" type="date" id="ctEvTo"></div>
+            <div class="gw-field gw-ct__grow"><label class="gw-label" for="ctEvQ">Buscar</label><input class="gw-input" type="search" id="ctEvQ" placeholder="Nombre o código del evento"></div>
+            <button type="submit" class="gw-btn gw-btn--secondary">Actualizar</button>
+          </form>
+          <div class="gw-ct__stats" id="ctEvTotals" aria-live="polite"></div>
+          <div id="ctEvBody" aria-busy="true">{{ skeleton('list', rows=5, label='Cargando los eventos…') }}</div>
+        </div>
+        <div id="ctEvDetail" hidden></div>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="ctLiq" aria-labelledby="ctTabLiq" hidden>
+        <div class="gw-tabpanel__head"><h2 class="gw-tabpanel__title">Liquidación de digitadores</h2><p class="gw-tabpanel__lead">Las jornadas que marcó el coordinador y todavía no se han pagado. Elige las que pagas, márcalas como pagadas y descarga la cuenta de cobro.</p></div>
+        <form class="gw-ct__bar" id="ctLiqFilter" autocomplete="off">
+          <div class="gw-field"><label class="gw-label" for="ctLiqFrom">Desde</label><input class="gw-input" type="date" id="ctLiqFrom"></div>
+          <div class="gw-field"><label class="gw-label" for="ctLiqTo">Hasta</label><input class="gw-input" type="date" id="ctLiqTo"></div>
+          <label class="gw-check"><input type="checkbox" id="ctLiqPaid"> <span>Ver también las pagadas</span></label>
+          <button type="submit" class="gw-btn gw-btn--secondary">Actualizar</button>
+        </form>
+        <div class="gw-ct__stats" id="ctLiqTotals" aria-live="polite"></div>
+        <div id="ctLiqBody" aria-busy="true">{{ skeleton('list', rows=4, label='Cargando la liquidación…') }}</div>
+        <h3 class="gw-ct__h3">Pagos hechos</h3>
+        <div id="ctPayouts"></div>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="ctDir" aria-labelledby="ctTabDir" hidden>
+        <div class="gw-tabpanel__head"><h2 class="gw-tabpanel__title">Digitadores</h2><p class="gw-tabpanel__lead">La tarifa propia de cada persona y a dónde se le paga. El número de cuenta se guarda cifrado: aquí solo se ven los últimos 4 dígitos.</p></div>
+        <form class="gw-ct__bar" id="ctDirFilter" autocomplete="off">
+          <div class="gw-field gw-ct__grow"><label class="gw-label" for="ctDirQ">Buscar</label><input class="gw-input" type="search" id="ctDirQ" placeholder="Nombre o cédula"></div>
+          <button type="submit" class="gw-btn gw-btn--secondary">Buscar</button>
+        </form>
+        <div id="ctDirBody" aria-busy="true">{{ skeleton('list', rows=5, label='Cargando el directorio…') }}</div>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="ctTipos" aria-labelledby="ctTabTipos" hidden>
+        <div class="gw-tabpanel__head"><h2 class="gw-tabpanel__title">Tipos de jornada</h2><p class="gw-tabpanel__lead">Lo que se paga por cada tipo de jornada cuando la persona no tiene tarifa propia ni un valor acordado en el evento. La «parte» dice qué fracción de esa tarifa propia o acordada le toca (media jornada = 0,5).</p></div>
+        <div id="ctTiposBody" aria-busy="true">{{ skeleton('list', rows=3, label='Cargando los tipos de jornada…') }}</div>
+        <form class="gw-ct__bar" id="ctTipoNew" autocomplete="off">
+          <div class="gw-field gw-ct__grow"><label class="gw-label" for="ctTipoName">Nuevo tipo de jornada</label><input class="gw-input" id="ctTipoName" maxlength="60" placeholder="Por ejemplo: Montaje"></div>
+          <div class="gw-field"><label class="gw-label" for="ctTipoAmount">Valor</label><input class="gw-input" id="ctTipoAmount" inputmode="decimal" placeholder="0"></div>
+          <div class="gw-field"><label class="gw-label" for="ctTipoFactor">Parte</label><input class="gw-input" id="ctTipoFactor" inputmode="decimal" value="1"></div>
+          <button type="submit" class="gw-btn gw-btn--primary">Agregar</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</main>
+<div class="gw-modal-backdrop" id="ctModal" data-open="false"><form class="gw-modal" role="dialog" aria-modal="true" aria-labelledby="ctModalTitle" autocomplete="off" novalidate>
+  <div class="gw-modal__head"><h2 class="gw-modal__title" id="ctModalTitle"></h2></div>
+  <div class="gw-modal__body" id="ctModalBody"></div>
+  <div class="gw-modal__foot"><button type="button" class="gw-btn gw-btn--secondary" data-ct-close>Cancelar</button><button type="submit" class="gw-btn gw-btn--primary" id="ctModalOk">Guardar</button></div>
+</form></div>
+</body>
+</html>

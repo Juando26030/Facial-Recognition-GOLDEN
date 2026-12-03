@@ -5,7 +5,7 @@ despierta en ese momento. En el servidor local lo toma el hilo de la cola. Lo qu
 
 Cambiar o borrar la fecha NO cancela el trabajo viejo: cuando llega, el manejador vuelve a leer el origen y, si la hora ya no coincide o la actividad se cerró, no hace nada (idempotente).
 
-  schedule(db, src, ref_id, when)      src = "crm_remind" | "crm_due" | "calendar"; `when` en UTC (None o pasado = no programa)
+  schedule(db, src, ref_id, when)      src = "crm_remind" | "crm_due" | "calendar" | "invoice_due"; `when` en UTC (None o pasado = no programa)
 """
 import logging
 from datetime import datetime, timedelta
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import jobs, notifications
 from app.database import SessionLocal
-from app.models import CalendarNote, CrmActivity, StaffUser
+from app.models import CalendarNote, CrmActivity, Event, EventCollection, EventInvoice, StaffUser
 from app.timeutil import to_local, utcnow
 
 log = logging.getLogger(__name__)
@@ -49,6 +49,16 @@ def schedule_note(db: Session, note: CalendarNote) -> None:
     schedule(db, "calendar", note.id, note.remind_at)
 
 
+def invoice_due_at(due_on) -> datetime:
+    """Cuándo se avisa que una factura venció: a las 13:00 UTC (8:00 a. m. de Colombia) del día siguiente al vencimiento."""
+    return datetime(due_on.year, due_on.month, due_on.day, 13, 0) + timedelta(days=1)
+
+
+def schedule_invoice(db: Session, inv) -> None:
+    if inv.due_on is not None and inv.voided_at is None:
+        schedule(db, "invoice_due", inv.id, invoice_due_at(inv.due_on))
+
+
 def _hhmm(when: Optional[datetime]) -> str:
     return to_local(when).strftime("%d/%m %H:%M") if when else ""
 
@@ -77,6 +87,17 @@ def run(payload: dict) -> None:
                                                                    StaffUser.role.in_(("coordinador", "comercial", "admin", "super_admin")), StaffUser.event_only.is_(False)).limit(300).all()]
             notifications.notify(db, ids, kind="reminder_calendar", title=f"Recordatorio: {n.text[:120]}", body=f"Del calendario, {n.date.strftime('%d/%m/%Y')}.", url="/calendario",
                                  dedupe_key=f"rem:calendar:{n.id}:{at}")
+        elif src == "invoice_due":                       # docs/30 fase 3: el día después del vencimiento, si la factura sigue con saldo
+            inv = db.get(EventInvoice, ref_id)
+            if inv is None or inv.voided_at is not None or inv.due_on is None or _stamp(invoice_due_at(inv.due_on)) != at:
+                return
+            got = sum((c.amount for c in db.query(EventCollection).filter(EventCollection.invoice_id == inv.id)), 0)
+            event = db.get(Event, inv.event_id)
+            if event is None or got >= inv.amount:
+                return
+            from app import notify_hooks
+            notify_hooks.invoice_overdue(db, event, inv.number, inv.id)
+            inv.overdue_notified_at = utcnow()
         else:
             log.warning("recordatorio de origen desconocido: %s", src)
             return

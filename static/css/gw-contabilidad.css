@@ -1,0 +1,40 @@
+/* Contabilidad (/contabilidad; docs/30 fase 3) y pestaña «Jornadas» de Usuarios del evento. Solo tokens --gw-*. */
+.gw-ct__bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gw-sp-3); margin-bottom: var(--gw-sp-4); }
+.gw-ct__bar .gw-field { margin: 0; }
+.gw-ct__bar .gw-check { min-height: var(--gw-tap); }
+.gw-ct__grow { flex: 1 1 14rem; }
+.gw-ct__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--gw-sp-3); margin-bottom: var(--gw-sp-4); }
+.gw-ct__stat { padding: var(--gw-sp-3) var(--gw-sp-4); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); }
+.gw-ct__stat span { display: block; font-size: var(--gw-fs-sm); color: var(--gw-text-muted); }
+.gw-ct__stat strong { display: block; font-size: var(--gw-fs-xl); line-height: var(--gw-lh-tight); overflow-wrap: anywhere; }
+.gw-ct__stat--warn { border-color: var(--gw-err-line); background: var(--gw-err-bg); color: var(--gw-err-text); }
+.gw-ct__stat--warn span { color: inherit; }
+.gw-ct__num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gw-table th.gw-ct__num { text-align: right; }
+.gw-ct__row { cursor: pointer; }
+.gw-ct__row:focus-visible { outline: 3px solid var(--gw-focus); outline-offset: -3px; }
+.gw-ct__sub { display: block; font-size: var(--gw-fs-sm); color: var(--gw-text-muted); }
+.gw-ct__h3 { margin: var(--gw-sp-5) 0 var(--gw-sp-3); font-size: var(--gw-fs-lg); }
+.gw-ct__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gw-sp-3); margin-bottom: var(--gw-sp-3); }
+.gw-ct__actions { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); }
+.gw-ct__card { padding: var(--gw-sp-4); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); margin-bottom: var(--gw-sp-4); }
+.gw-ct__cols { margin: var(--gw-sp-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--gw-sp-1); }
+.gw-ct__cols li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gw-sp-2); padding: var(--gw-sp-2) var(--gw-sp-3); border-radius: var(--gw-radius-sm); background: var(--gw-surface-2); font-size: var(--gw-fs-sm); }
+.gw-ct__person { border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); margin-bottom: var(--gw-sp-3); }
+.gw-ct__person > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gw-sp-3); min-height: var(--gw-tap); padding: var(--gw-sp-3) var(--gw-sp-4); cursor: pointer; font-weight: var(--gw-fw-bold); }
+.gw-ct__person > div { padding: 0 var(--gw-sp-4) var(--gw-sp-4); }
+.gw-ct__input { width: 8rem; min-width: 0; text-align: right; }
+.gw-ct__empty { padding: var(--gw-sp-5); text-align: center; color: var(--gw-text-muted); border: 1px dashed var(--gw-border); border-radius: var(--gw-radius-md); }
+.gw-ct__form { display: grid; gap: var(--gw-sp-3); }
+.gw-ct__form .gw-field { margin: 0; }
+.gw-ct__two { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--gw-sp-3); }
+/* Jornadas (Usuarios del evento) */
+.gw-sh__bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gw-sp-3); margin-bottom: var(--gw-sp-3); }
+.gw-sh__bar .gw-field { margin: 0; }
+.gw-sh__table select, .gw-sh__table input { min-width: 0; }
+.gw-sh__table .gw-sh__type { min-width: 10rem; }
+.gw-sh__table .gw-sh__extra { width: 5.5rem; text-align: right; }
+.gw-sh__paid { color: var(--gw-ok-text); font-weight: var(--gw-fw-bold); }
+@media (max-width: 700px) {
+  .gw-ct__input { width: 100%; }
+}

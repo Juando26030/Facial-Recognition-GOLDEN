@@ -3,8 +3,8 @@ pregunta a Juan David. Módulo puro (sin base de datos).
 
 Se aplica con lo que hay en la sesión (`staff_external`, puesto al ingresar cuando ENFORCE_STAFF_TENANT=1 y la cuenta tiene cliente) en `app/main.py`, como el coordinador temporal."""
 
-BLOCKED_PAGE_PREFIXES = ("/sistema", "/crm", "/plataforma", "/gastos", "/cuentas-de-cobro")
-BLOCKED_API_PREFIXES = ("/api/ops/status", "/api/crm", "/crm/", "/api/gastos", "/api/system-alerts", "/api/platform", "/api/payment-accounts", "/api/payment-accounts-forms")
+BLOCKED_PAGE_PREFIXES = ("/sistema", "/crm", "/plataforma", "/gastos", "/cuentas-de-cobro", "/contabilidad")
+BLOCKED_API_PREFIXES = ("/api/ops/status", "/api/crm", "/crm/", "/api/gastos", "/api/accounting", "/api/system-alerts", "/api/platform", "/api/payment-accounts", "/api/payment-accounts-forms")
 
 
 def _starts(path: str, prefixes) -> bool:

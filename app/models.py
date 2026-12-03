@@ -2566,3 +2566,122 @@ class CrmSavedFilter(Base):
     shared = Column(Boolean, nullable=False, default=False, server_default=text('false'))
     created_at = Column(DateTime, nullable=False, default=utcnow)
     __table_args__ = (Index('ix_crm_saved_filters_owner', 'owner_staff_id', 'scope'),)
+
+
+# ------------------------------------------------------------------ Módulo contable (0176, docs/30 fase 3)
+class EventInvoice(Base):
+    """Factura de un evento: adjunta (PDF de la factura real) o generada por Orum. `voided_at` = anulada (no cuenta en ningún total)."""
+    __tablename__ = 'event_invoices'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    number = Column(String(60), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    issued_on = Column(Date, nullable=False)
+    due_on = Column(Date, nullable=True)
+    concept = Column(String(300), nullable=True)
+    quote_id = Column(Integer, nullable=True)          # cotización aprobada del CRM de la que sale (sin llave: el CRM puede no existir en un servidor local)
+    source = Column(String(12), nullable=False, default='adjunta', server_default='adjunta')      # adjunta | orum
+    file_key = Column(String, nullable=True)
+    file_name = Column(String, nullable=True)
+    voided_at = Column(DateTime, nullable=True)
+    overdue_notified_at = Column(DateTime, nullable=True)
+    created_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class EventCollection(Base):
+    """Un cobro (pago del cliente) de una factura; puede ser parcial."""
+    __tablename__ = 'event_collections'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    invoice_id = Column(Integer, ForeignKey('event_invoices.id', ondelete='CASCADE'), nullable=False, index=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    paid_on = Column(Date, nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    method = Column(String(40), nullable=True)
+    note = Column(String(300), nullable=True)
+    file_key = Column(String, nullable=True)
+    file_name = Column(String, nullable=True)
+    created_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class PayShiftType(Base):
+    """Tipo de jornada (completa, media, nocturna…): `amount` es lo que se paga por ella; `factor` es la parte de la tarifa propia o acordada del digitador que le corresponde (media = 0,5)."""
+    __tablename__ = 'pay_shift_types'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, nullable=True, default=1, server_default='1')
+    name = Column(String(60), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False, default=0, server_default='0')
+    factor = Column(Numeric(6, 3), nullable=False, default=1, server_default='1')
+    active = Column(Boolean, nullable=False, default=True, server_default=text('true'))
+    position = Column(Integer, nullable=False, default=0, server_default='0')
+
+
+class EventPaySettings(Base):
+    """Reglas de pago de UN evento: si llegar tarde descuenta (none | fixed | percent) y cuánto vale la hora extra."""
+    __tablename__ = 'event_pay_settings'
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), primary_key=True)
+    late_mode = Column(String(10), nullable=False, default='none', server_default='none')
+    late_value = Column(Numeric(14, 2), nullable=False, default=0, server_default='0')
+    extra_hour_value = Column(Numeric(14, 2), nullable=False, default=0, server_default='0')
+
+
+class EventStaffRate(Base):
+    """Valor acordado por jornada para un digitador en un evento (manda sobre su tarifa propia y sobre el valor del tipo de jornada)."""
+    __tablename__ = 'event_staff_rates'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False)
+    staff_user_id = Column(Integer, ForeignKey('staff_users.id', ondelete='CASCADE'), nullable=False)
+    amount = Column(Numeric(14, 2), nullable=False)
+    __table_args__ = (UniqueConstraint('event_id', 'staff_user_id', name='uq_event_staff_rates'),)
+
+
+class StaffPayout(Base):
+    """Pago hecho a un digitador: las jornadas que cubre apuntan aquí (`event_staff_shifts.payout_id`) con el valor que se pagó por cada una."""
+    __tablename__ = 'staff_payouts'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    staff_user_id = Column(Integer, ForeignKey('staff_users.id'), nullable=False, index=True)
+    amount = Column(Numeric(14, 2), nullable=False)
+    paid_on = Column(Date, nullable=False)
+    note = Column(String(300), nullable=True)
+    file_key = Column(String, nullable=True)
+    file_name = Column(String, nullable=True)
+    created_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class EventStaffShift(Base):
+    """Jornada de un digitador en un día del evento. La marca el coordinador (tipo, cómo llegó y horas extra). Con `payout_id` ya está pagada y no se puede cambiar."""
+    __tablename__ = 'event_staff_shifts'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    staff_user_id = Column(Integer, ForeignKey('staff_users.id'), nullable=False, index=True)
+    day = Column(Date, nullable=False)
+    shift_type_id = Column(Integer, ForeignKey('pay_shift_types.id', ondelete='SET NULL'), nullable=True)
+    status = Column(String(10), nullable=False, default='on_time', server_default='on_time')      # on_time | late | absent
+    extra_hours = Column(Numeric(5, 2), nullable=False, default=0, server_default='0')
+    note = Column(String(300), nullable=True)
+    payout_id = Column(Integer, ForeignKey('staff_payouts.id', ondelete='SET NULL'), nullable=True, index=True)
+    paid_amount = Column(Numeric(14, 2), nullable=True)
+    marked_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    marked_at = Column(DateTime, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint('event_id', 'staff_user_id', 'day', name='uq_event_staff_shifts'),)
+
+
+class StaffPaymentInfo(Base):
+    """Tarifa propia y datos de pago de un digitador. El número de cuenta y el documento van CIFRADOS (app/crypto.py); la API solo devuelve los últimos 4 dígitos, salvo la ruta que los revela
+    a contabilidad (queda en la auditoría)."""
+    __tablename__ = 'staff_payment_info'
+    staff_user_id = Column(Integer, ForeignKey('staff_users.id'), primary_key=True)
+    own_rate = Column(Numeric(14, 2), nullable=True)
+    holder_name = Column(String(200), nullable=True)
+    method = Column(String(20), nullable=True)          # banco | nequi | daviplata | efectivo
+    bank = Column(String(80), nullable=True)
+    account_type = Column(String(20), nullable=True)    # ahorros | corriente
+    account_enc = Column(EncryptedText, nullable=True)
+    account_last4 = Column(String(4), nullable=True)
+    doc_enc = Column(EncryptedText, nullable=True)
+    contact_phone = Column(String(40), nullable=True)
+    contact_email = Column(String(200), nullable=True)
+    updated_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = Column(DateTime, nullable=True)

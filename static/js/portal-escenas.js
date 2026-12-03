@@ -894,6 +894,33 @@ const ESCENAS = {
     };
   },
 
+  // Contabilidad: entra el dinero de las facturas a una balanza de dos columnas (facturado y cobrado) y a cada digitador le sale su pago.
+  contabilidad(e) {
+    e.yawBase = -0.3; e.cabeceo = 0.45; e.marco = [-5, 5, 3.6, -2.6, 2.6]; e.zoom = 1.12;
+    const fila = []; let reloj = 0.6, paga = 0, luz = 0; const h = [2.3, 0.9]; const meta = h.slice();
+    e.nueva(3.9, 0.9, { vel: 0, hx: -1, hz: 0, escarapela: true });
+    const llega = (x) => { const pe = e.nueva(x, rnd(-1.1, -0.7), { vel: rnd(2.5, 3) }); fila.push(pe); };
+    llega(1.2); llega(-0.2); llega(-1.6);
+    e.objetos.push({ x: -3, y: 1.4, z: 2.2, r: 1.6, al: () => { meta[1] = Math.min(meta[0], meta[1] + 0.5); luz = 1; e.enfocar(-3, 1.4, 2.2, 1.6, 1.8); } });
+    e.paso = (dt) => {
+      reloj -= dt; luz = Math.max(0, luz - dt * 2);
+      for (let i = 0; i < 2; i++) h[i] += (meta[i] - h[i]) * Math.min(1, dt * 4);
+      if (reloj <= 0 && fila.length < 5) { llega(-10); reloj = rnd(1.6, 2.4); }
+      fila.forEach((pe, i) => { pe.tx = 2.3 - i * 1.2; pe.tz = -0.9; });
+      const f = fila[0];
+      if (f && Math.abs(f.x - 2.3) < 0.25) { paga += dt; if (paga > 1.1) { paga = 0; fila.shift(); luz = 1;
+        vuela(e, [3.6, 1.1, 0.6], [f.x, 1.2, f.z], C.miel, 0.7); e.chispa('ok', f.x, 2.3, f.z, { max: 0.9 }); e.saltar(f, 3.4);
+        meta[1] += 0.35; if (meta[1] >= meta[0]) { e.confeti(-3, 3.4, 2.2, 24); meta[0] = rnd(2.2, 3); meta[1] = rnd(0.5, 1.1); }
+        e.ir(f, 10, -2.4, () => { f.fuera = true; }); } }
+    };
+    e.fondo = () => {
+      e.piso(8, 5); e.suelo(-4.4, 1.4, -1.6, 3, '#1d2460', 0.8);
+      e.cajaZ(-4, 0, 1.8, 1, h[0], 1, C.miel); e.cajaZ(-2.7, 0, 1.8, 1, h[1], 1, C.verde, luz * 0.15);
+      mesa(e, 3.1, 0.3, 1.6, 0.9);
+      e.poner(e.p(3.6, 0, 0.7).z - 0.02, () => { e.caja(3.3, 0.9, 0.5, 0.7, 0.05, 0.5, C.blanco); e.caja(4.15, 0.9, 0.55, 0.3, 0.16 + luz * 0.14, 0.3, luz > 0 ? C.verde : C.miel); });
+    };
+  },
+
   // Empresas (SaaS): cada empresa en su espacio, con su propia gente.
   plataforma(e) {
     e.yawBase = -0.24; e.cabeceo = 0.54; e.marco = [-8.3, 8.3, 3.6, -3.4, 4]; e.zoom = 1.15;

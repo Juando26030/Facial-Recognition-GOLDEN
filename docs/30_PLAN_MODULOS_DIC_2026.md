@@ -75,7 +75,7 @@ Si el código y este documento no coinciden, se corrige el que esté mal y se an
 - **Modos (los mismos de la ruleta):** gana una persona; varios en orden fijo; varios en orden aleatorio; todos por igual (aleatorio real); filtro y elijo yo; filtro y sorteo real. «Gana X» = X tiene el cartón que completa la figura.
 - **Sorteo dirigido creíble:** el motor (`app/bingo_core.py`, puro y probado) simula el juego con todos los cartones en juego para saber en qué balota se completaría NATURALMENTE la figura y ubica al ganador dentro de esa ventana (nunca demasiado pronto); **ningún otro cartón completa la figura antes**. Queda en la auditoría interna (`bingo_games.is_random`), como la ruleta.
 - **Ritmo:** automático (cada X–Y s) o **manual** (la balota espera hasta que el operador la suelte).
-- **Pantalla pública** `/b/<código>` como la de la ruleta: bombo animado, balota grande, tablero de las que salieron, voz opcional. **Verificación:** el operador digita el número del cartón y el sistema dice si completó la figura y en qué balota.
+- **Pantalla pública** `/bingo/<código>` (`/b/` ya es la escarapela digital) como la de la ruleta: bombo animado, balota grande, tablero de las que salieron, voz opcional. **Verificación:** el operador digita el número del cartón y el sistema dice si completó la figura y en qué balota.
 - Tablas: `bingo_configs`, `bingo_cards`, `bingo_games`, `bingo_claims`. Funciona en el servidor local (como la ruleta).
 
 ## Fase 6 — Asamblea (módulo del kiosco)
@@ -132,7 +132,7 @@ Los módulos del kiosco (bingo, asamblea) siguen el estilo de sus vecinos del ki
 |---|---|---|
 | 1 Asignación + notificaciones | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
 | 2 Digitador fijo | construida, en pruebas de GitHub; falta staging | (ver CHANGELOG 2026-12-03) |
-| 3 Contable | pendiente | |
+| 3 Contable | construida, en pruebas de GitHub; falta staging. Pendiente: documento de cobro con las plantillas del diseñador del CRM | (ver CHANGELOG 2026-12-03) |
 | 4 Gastos y tablero | pendiente | |
 | 5 Voz + Bingo | pendiente | |
 | 6 Asamblea | pendiente | |
