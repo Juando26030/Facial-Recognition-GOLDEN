@@ -33,3 +33,9 @@
 .gw-as__drag { cursor: grab; }
 .gw-as__q.dragging { opacity: 0.5; }
 @media (max-width: 700px) { .gw-as__opt { grid-template-columns: 1fr auto; } .gw-as__track { grid-column: 1 / -1; grid-row: 2; } .gw-as__w { width: 100%; } }
+
+/* Área delimitada dibujada en el mapa (3-dic-2026). Leaflet trae sus propios estilos. */
+.gw-as__maptools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2); }
+.gw-as__mapbox { display: grid; gap: var(--gw-sp-2); }
+.gw-as__mapbox[hidden] { display: none; }
+.gw-as__map { height: 22rem; border: 2px solid var(--gw-border-strong); border-radius: var(--gw-radius-md); overflow: hidden; }

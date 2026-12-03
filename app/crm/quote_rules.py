@@ -25,7 +25,7 @@ OPEN_QUOTE_STAGES = ("borrador", "enviada", "negociada")
 APPROVALS = ("pendiente", "aprobada", "rechazada")
 INVOICE_STATUSES = ("no_facturada", "facturada")
 PROFORMA_STATUSES = ("no_pagado", "pagado", "anulado")
-TEMPLATE_KINDS = ("quote", "proforma")
+TEMPLATE_KINDS = ("quote", "proforma", "invoice", "act")          # 3-dic-2026: factura (documento de cobro del evento) y acta de asamblea
 FILTER_SCOPES = ("cuentas", "oportunidades", "leads", "cotizaciones")
 MAX_LINES = 200
 MAX_MONEY = Decimal("99999999999999.99")          # Numeric(16, 2)
@@ -110,7 +110,7 @@ def clean_template(data: dict, creating: bool = False) -> dict:
     if creating or "kind" in data:
         kind = str(data.get("kind") or "").strip()
         if kind not in TEMPLATE_KINDS:
-            raise CrmError("El tipo de plantilla debe ser «quote» o «proforma».")
+            raise CrmError("El tipo de plantilla debe ser cotización, proforma, factura o acta.")
         out["kind"] = kind
     return out
 

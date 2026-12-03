@@ -335,5 +335,5 @@
     Array.prototype.forEach.call((host || document).querySelectorAll('[data-evf-enhance="map"]'), function (el) { enhance(el, opts); });
   }
 
-  root.GWMap = { enhance: enhance, enhanceAll: enhanceAll, parse: parse, serialize: serialize, displayText: displayText, checkCoords: checkCoords, searchUrl: searchUrl, parseResults: parseResults, waitMs: waitMs, toNumber: toNumber, countryToCode: countryToCode };
+  root.GWMap = { enhance: enhance, enhanceAll: enhanceAll, parse: parse, serialize: serialize, displayText: displayText, checkCoords: checkCoords, searchUrl: searchUrl, parseResults: parseResults, waitMs: waitMs, toNumber: toNumber, countryToCode: countryToCode, loadLeaflet: loadLeaflet, TILE_URL: TILE_URL };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -165,4 +165,4 @@ def import_package(template: CrmDocTemplate, raw: bytes) -> dict:
         done[key] = save_template_asset(None, template, blob)["key"]          # valida que sea una imagen o un PDF de verdad
         return done[key]
     remap_assets(layout, put)
-    return {"layout": ql.clean_layout(layout, template.id), "kind": pkg.get("kind") if pkg.get("kind") in ("quote", "proforma") else "", "name": str(pkg.get("name") or "")[:80]}
+    return {"layout": ql.clean_layout(layout, template.id), "kind": pkg.get("kind") if pkg.get("kind") in ("quote", "proforma", "invoice", "act") else "", "name": str(pkg.get("name") or "")[:80]}

@@ -35,19 +35,25 @@ log = logging.getLogger("golden.crm_layout")
 def starter(name: str = "classic", kind: str = "quote") -> dict:
     """«classic»: encabezado con el nombre de la empresa y el número arriba y el contenido de siempre debajo; «blank»: la hoja vacía con el recuadro del contenido."""
     w, h = PAGES["letter"]
-    label = "PROFORMA" if kind == "proforma" else "COTIZACIÓN"
-    blocks = ql.starter("classic")["blocks"][3:] if kind != "proforma" else [
-        {"id": "b4", "type": "fields", "items": ["cliente", "evento", "ciudad", "emision", "vence", "estado"]},
-        {"id": "b5", "type": "spacer", "height": 8},
-        {"id": "b7", "type": "table", "columns": ["pos", "nombre", "cantidad", "precio", "total"]},
-        {"id": "b8", "type": "totals"}]
+    label = ql.KINDS.get(kind, ql.KINDS["quote"])["title"]
+    if kind == "proforma":
+        blocks = [{"id": "b4", "type": "fields", "items": ["cliente", "evento", "ciudad", "emision", "vence", "estado"]}, {"id": "b5", "type": "spacer", "height": 8},
+                  {"id": "b7", "type": "table", "columns": ["pos", "nombre", "cantidad", "precio", "total"]}, {"id": "b8", "type": "totals"}]
+    elif kind == "invoice":          # 3-dic-2026: documento de cobro del evento
+        blocks = [{"id": "b4", "type": "fields", "items": ["cliente", "nit", "evento", "emision", "vence"]}, {"id": "b5", "type": "spacer", "height": 8},
+                  {"id": "b7", "type": "table", "columns": ["nombre", "cantidad", "precio", "total"]}, {"id": "b8", "type": "totals"}, {"id": "b9", "type": "spacer", "height": 14},
+                  {"id": "b10", "type": "text", "text": "Documento interno de cobro generado por Orum. No reemplaza la factura electrónica de venta.", "size": 8, "align": "left", "bold": False, "gray": 55}]
+    elif kind == "act":              # 3-dic-2026: acta de asamblea
+        blocks = [{"id": "b4", "type": "fields", "items": ["evento", "generada", "quorum", "presentes"]}, {"id": "b5", "type": "spacer", "height": 10}, {"id": "b6", "type": "body"}]
+    else:
+        blocks = ql.starter("classic")["blocks"][3:]
     flow = {"x": 40, "y": 120, "w": w - 80, "h": h - 120 - 60, "blocks": blocks}
     if name == "blank":
         return {"v": VERSION, "page": "letter", "flow": {**flow, "y": 60, "h": h - 120, "blocks": []}, "next": {"top": 40, "bottom": 40}, "elements": []}
     return {"v": VERSION, "page": "letter", "flow": flow, "next": {"top": 60, "bottom": 50}, "elements": [
         {"id": "e1", "type": "text", "x": 40, "y": 40, "w": 300, "h": 24, "pages": "first", "text": "Golden Eventos y Logística S.A.S.", "size": 14, "bold": True, "italic": False,
          "align": "left", "color": "#1b1f3b"},
-        {"id": "e2", "type": "text", "x": w - 260, "y": 40, "w": 220, "h": 20, "pages": "first", "text": label + " N.º {{numero}}", "size": 12, "bold": True, "italic": False,
+        {"id": "e2", "type": "text", "x": w - 260, "y": 40, "w": 220, "h": 20, "pages": "first", "text": label + ("" if kind == "act" else " N.º {{numero}}"), "size": 12, "bold": True, "italic": False,
          "align": "right", "color": "#1b1f3b"},
         {"id": "e3", "type": "text", "x": w - 260, "y": 62, "w": 220, "h": 16, "pages": "first", "text": "{{hoy}}", "size": 9, "bold": False, "italic": False, "align": "right",
          "color": "#555555"},
@@ -194,7 +200,7 @@ def render(layout: dict, q: dict, fetch: Callable[[str], bytes], images: Optiona
     ctx = ctx if ctx is not None else ql.context(q, today_iso)
     pw, ph = PAGES[layout["page"]]
     flow, nxt = layout["flow"], layout.get("next") or {"top": 40, "bottom": 40}
-    title = f"Cotización {q.get('number', '')}"
+    title = q.get("doc_title") or f"Cotización {q.get('number', '')}"
     cache: dict = {}
 
     def segment(story: list, first: bool) -> bytes:

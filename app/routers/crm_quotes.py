@@ -145,13 +145,12 @@ def _read_upload(file: UploadFile) -> bytes:
 def layout_starter(name: str = "classic", kind: str = "quote", staff: StaffUser = Depends(admin_staff)):
     """Diseño inicial y catálogo para el diseñador. 26-nov-2026: el diseño es LIBRE sobre la hoja (app/crm/quote_free.py): «classic» = encabezado y contenido de siempre, «blank» = hoja vacía.
     Trae los datos de ejemplo ya calculados (`sample`) para que la hoja se vea con valores reales mientras se diseña."""
-    kind = "proforma" if kind == "proforma" else "quote"
-    today = utcnow().date().isoformat()
-    sample = (quote_layout.proforma_context(quote_layout.SAMPLE_PROFORMA, quote_layout.SAMPLE_QUOTE, today) if kind == "proforma" else quote_layout.context(quote_layout.SAMPLE_QUOTE, today))
-    keys = ("cliente", "numero", "fecha", "evento", "ciudad", "emision", "vence", "estado") if kind == "proforma" else ("cliente", "contacto", "titulo", "numero", "fecha_evento", "valida_hasta", "fecha")
-    fields = {k: quote_layout.FIELD_KEYS[k] for k in keys}
-    return {"layout": quote_free.starter("blank" if name == "blank" else "classic", kind), "blocks": quote_layout.BLOCK_TYPES, "fields": fields, "columns": quote_layout.TABLE_COLUMNS,
-            "variables": list(quote_layout.PROFORMA_VARIABLES if kind == "proforma" else quote_layout.VARIABLES) + ["pagina"], "sample": {**sample, "pagina": "1"},
+    kind = kind if kind in quote_layout.KINDS else "quote"
+    spec = quote_layout.KINDS[kind]
+    _doc, sample = quote_layout.sample_for(kind, utcnow().date().isoformat())
+    fields = {k: quote_layout.FIELD_KEYS[k] for k in spec["fields"]}
+    return {"layout": quote_free.starter("blank" if name == "blank" else "classic", kind), "blocks": quote_layout.BLOCK_TYPES, "palette": list(spec["palette"]), "kind_label": spec["label"],
+            "fields": fields, "columns": quote_layout.TABLE_COLUMNS, "variables": list(spec["variables"]) + ["pagina"], "sample": {**sample, "pagina": "1"},
             "pages": quote_free.PAGE_LABELS, "page_sizes": quote_free.PAGES, "page_rules": quote_free.PAGE_RULES, "elements": quote_free.ELEMENT_TYPES,
             "limits": {"blocks": quote_layout.MAX_BLOCKS, "elements": quote_free.MAX_ELEMENTS, "image_mb": 3, "pdf_mb": 10, "pdf_pages": quote_layout.MAX_PDF_PAGES}}
 
@@ -223,6 +222,10 @@ def preview_template(template_id: int, data: dict = Body(...), db: Session = Dep
         images = doc_assets.product_images(db, [ln.get("product_id") for ln in q.get("lines", [])])
         if tpl["kind"] == "proforma":          # 26-nov-2026: la proforma de ejemplo con los productos de la cotización elegida (o la de ejemplo)
             pdf = quote_pdf.render_proforma(quote_layout.SAMPLE_PROFORMA, q, {**tpl, "layout": layout}, get_storage().get, images)
+        elif tpl["kind"] in ("invoice", "act"):          # 3-dic-2026: factura y acta, siempre con datos de ejemplo
+            today = utcnow().date().isoformat()
+            doc, ctx = quote_layout.sample_for(tpl["kind"], today, q if tpl["kind"] == "invoice" else None)
+            pdf = quote_layout.render(layout, doc, get_storage().get, images, today, ctx)
         else:
             pdf = quote_pdf.render_quote(q, {**tpl, "layout": layout}, get_storage().get, images)
     except svc.CrmError as exc:

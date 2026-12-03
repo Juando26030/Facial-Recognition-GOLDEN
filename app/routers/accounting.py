@@ -22,6 +22,7 @@ Coordinador del evento (y más), salvo la comercial pura:
   PUT /api/events/{id}/staff-shifts                    marcar la jornada de una persona en un día (tipo, cómo llegó, horas extra); sin tipo = quitarla
 
 Nada consulta por su cuenta y los totales se calculan al abrir la pantalla. Sin datos personales en logs; los datos de pago nunca salen completos salvo en `reveal`."""
+import logging
 import os
 import uuid
 from datetime import date, timedelta
@@ -42,6 +43,8 @@ from app.models import (Event, EventCollection, EventCost, EventInvoice, EventPa
                         Tenant)
 from app.storage import get_storage, key_of
 from app.timeutil import utcnow
+
+log = logging.getLogger("golden.accounting")
 
 router = APIRouter()
 ACC = require_platform_role_or_any("admin", ("contabilidad",))
@@ -265,14 +268,43 @@ def _void(db: Session, staff: StaffUser, invoice_id: int, action: str):
     return _json(_detail(db, _event(db, inv.event_id)))
 
 
+def _invoice_designed(db: Session, inv: EventInvoice, event: Event, client: str, client_nit: str) -> Optional[bytes]:
+    """El documento de cobro con la plantilla «Factura» del diseñador de PDF del CRM (la predeterminada, o la primera). None = no hay plantilla con diseño: sale el formato sencillo."""
+    try:
+        from app.crm import doc_assets, quote_layout
+        from app.crm import quotes as crm_quotes
+        default = crm_quotes.default_template(db, "invoice")
+        tpl = crm_quotes.serialize_template(default) if default else next(iter(crm_quotes.list_templates(db, "invoice")), None)
+        if not tpl or not tpl.get("layout"):
+            return None
+        quote = None
+        if inv.quote_id:
+            try:
+                quote = crm_quotes.quote_detail(db, crm_quotes.get_quote(db, inv.quote_id))
+            except Exception:  # noqa: BLE001 — la cotización pudo borrarse: la factura sale con su concepto
+                quote = None
+        collected = acc.collected_by_invoice(db, [inv.id]).get(inv.id, 0)
+        data = {"number": inv.number, "client": client, "client_nit": client_nit, "event_name": event.name, "concept": inv.concept or "", "issued_on": inv.issued_on.isoformat() if inv.issued_on else "",
+                "due_on": inv.due_on.isoformat() if inv.due_on else "", "amount": inv.amount, "state": pay_core.invoice_state(inv.amount, collected, inv.due_on, acc.today(), inv.voided_at is not None)}
+        doc = quote_layout.invoice_doc(data, quote)
+        today = utcnow().date().isoformat()
+        images = doc_assets.product_images(db, [ln.get("product_id") for ln in doc["lines"]])
+        return quote_layout.render(tpl["layout"], doc, get_storage().get, images, today, quote_layout.invoice_context(data, quote, today))
+    except Exception:  # noqa: BLE001 — una plantilla dañada no deja a contabilidad sin documento
+        log.error("documento de cobro con plantilla: no se pudo armar; sale el sencillo (factura %s)", inv.id, exc_info=True)
+        return None
+
+
 @router.get("/accounting/invoices/{invoice_id}/file")
 def invoice_file(invoice_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(ACC)):
     inv = _invoice(db, invoice_id)
     if inv.source == "orum":
         event = _event(db, inv.event_id)
         tenant = db.get(Tenant, event.tenant_id)
-        pdf = acc.invoice_pdf(company=company.get("COMPANY_NAME"), company_nit=company.get("COMPANY_NIT"), client=tenant.name if tenant else "", client_nit=(getattr(tenant, "nit", None) or ""),
-                              number=inv.number, issued=inv.issued_on, due=inv.due_on, event_name=event.name, concept=inv.concept or "", amount=inv.amount)
+        client_nit = getattr(tenant, "nit", None) or ""
+        pdf = _invoice_designed(db, inv, event, tenant.name if tenant else "", client_nit) or acc.invoice_pdf(
+            company=company.get("COMPANY_NAME"), company_nit=company.get("COMPANY_NIT"), client=tenant.name if tenant else "", client_nit=client_nit,
+            number=inv.number, issued=inv.issued_on, due=inv.due_on, event_name=event.name, concept=inv.concept or "", amount=inv.amount)
         return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="documento-de-cobro-{inv.id}.pdf"', "Cache-Control": "no-store"})
     if not inv.file_key:
         raise HTTPException(status_code=404, detail="Esta factura no tiene archivo")

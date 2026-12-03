@@ -13,7 +13,7 @@
   const STATUS = { draft: 'Borrador', open: 'Abierta', closed: 'Cerrada' };
   const HINT = { simple: 'Gana la opción con más peso entre quienes votaron. Las abstenciones no cuentan.', absolute: 'La opción necesita más de la mitad del peso de los presentes y representados.', qualified: 'La opción necesita ese porcentaje del peso TOTAL de la asamblea, estén o no.' };
   const PRES = { present: ['ok', 'Presente'], proxy: ['info', 'Por poder'], absent: ['', 'Ausente'] };
-  let data = null, voters = [], formReady = false, polling = false, dragId = null;
+  let data = null, voters = [], formReady = false, polling = false, dragId = null, geoSaved = { polygon: [] }, mapOpen = false;
 
   async function api(url, opts) {
     let res;
@@ -72,6 +72,7 @@
       const s = d.settings;
       $('asBasis').value = s.quorum_basis; $('asQPercent').value = s.quorum_percent; $('asMaxProxies').value = s.max_proxies; $('asGeo').checked = s.geo.enabled;
       $('asLat').value = s.geo.lat == null ? '' : s.geo.lat; $('asLng').value = s.geo.lng == null ? '' : s.geo.lng; $('asRadius').value = s.geo.radius_m;
+      geoSaved = s.geo; mapState(s.geo.polygon.length);
       paintForm();
     }
     const url = d.display_url;
@@ -194,12 +195,26 @@
     e.preventDefault();
     const lat = $('asLat').value.trim().replace(',', '.'), lng = $('asLng').value.trim().replace(',', '.');
     const body = { quorum_basis: $('asBasis').value, quorum_percent: Number($('asQPercent').value) || 0, max_proxies: Number($('asMaxProxies').value) || 0, geo_enabled: $('asGeo').checked, geo_radius_m: Number($('asRadius').value) || 150 };
+    if (mapOpen) body.geo_polygon = window.AsMap.value();          // sin abrir el mapa el dibujo guardado no se toca
     if (lat && lng && !isNaN(Number(lat)) && !isNaN(Number(lng))) { body.geo_lat = Number(lat); body.geo_lng = Number(lng); }
-    try { paint(await send(`${API}/settings`, 'PUT', body)); toast('Ajustes guardados', 'success'); } catch (err) { fail(err); }
+    try { const d = await send(`${API}/settings`, 'PUT', body); geoSaved = d.settings.geo; paint(d); toast('Ajustes guardados', 'success'); } catch (err) { fail(err); }
   });
+  /* El área en el mapa (static/js/asamblea-mapa.js): se carga solo cuando se pide. */
+  function mapState(n) { $('asMapState').textContent = n >= 3 ? `Área dibujada con ${n} puntos. Pulsa «Guardar ajustes».` : n ? `Van ${n} punto(s): faltan ${3 - n} para cerrar el área.` : 'Sin dibujo: vale el círculo de centro y radio.'; }
+  function geoNow() { const lat = Number($('asLat').value.trim().replace(',', '.')), lng = Number($('asLng').value.trim().replace(',', '.')); const ok = $('asLat').value.trim() && $('asLng').value.trim() && !isNaN(lat) && !isNaN(lng); return { polygon: geoSaved.polygon || [], lat: ok ? lat : null, lng: ok ? lng : null, radius_m: Number($('asRadius').value) || 150 }; }
+  $('asMapOpen').addEventListener('click', async () => {
+    if (mapOpen) { $('asMapBox').hidden = !$('asMapBox').hidden; $('asMapOpen').setAttribute('aria-expanded', $('asMapBox').hidden ? 'false' : 'true'); window.AsMap.resize(); return; }
+    $('asMapBox').hidden = false; $('asMapOpen').setAttribute('aria-expanded', 'true');
+    const ok = window.AsMap ? await window.AsMap.open($('asMap'), geoNow(), mapState) : false;
+    if (!ok) { $('asMapBox').hidden = true; $('asMapOpen').setAttribute('aria-expanded', 'false'); toast('No se pudo cargar el mapa (revisa el internet). Puedes definir el área con centro y radio.', 'error'); return; }
+    mapOpen = true;
+  });
+  $('asMapUndo').addEventListener('click', () => { if (mapOpen) window.AsMap.undo(); });
+  $('asMapClear').addEventListener('click', () => { if (mapOpen) window.AsMap.clear(); });
+  ['asLat', 'asLng', 'asRadius'].forEach((id) => $(id).addEventListener('change', () => { if (mapOpen) { const g = geoNow(); window.AsMap.circle(g.lat, g.lng, g.radius_m); if (g.lat != null) window.AsMap.center(g.lat, g.lng); } }));
   $('asHere').addEventListener('click', () => {
     if (!('geolocation' in navigator)) { toast('Este equipo no puede dar su ubicación', 'error'); return; }
-    navigator.geolocation.getCurrentPosition((p) => { $('asLat').value = p.coords.latitude.toFixed(6); $('asLng').value = p.coords.longitude.toFixed(6); toast(`Ubicación tomada (precisión de ${Math.round(p.coords.accuracy)} m). Guarda los ajustes.`, 'success'); },
+    navigator.geolocation.getCurrentPosition((p) => { $('asLat').value = p.coords.latitude.toFixed(6); $('asLng').value = p.coords.longitude.toFixed(6); toast(`Ubicación tomada (precisión de ${Math.round(p.coords.accuracy)} m). Guarda los ajustes.`, 'success'); if (mapOpen) { window.AsMap.circle(p.coords.latitude, p.coords.longitude, Number($('asRadius').value) || 150); window.AsMap.center(p.coords.latitude, p.coords.longitude); } },
       () => toast('No se pudo tomar la ubicación. Revisa el permiso de ubicación del navegador.', 'error'), { enableHighAccuracy: true, timeout: 15000 });
   });
   $('asLinkMake').addEventListener('click', async () => { try { await api(`${API}/display-link`, { method: 'POST' }); paint(await api(API)); toast('Enlace listo', 'success'); } catch (e) { fail(e); } });

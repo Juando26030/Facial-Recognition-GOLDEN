@@ -118,11 +118,11 @@
   $("termNew").addEventListener("click", () => termDialog(null));
 
   /* ---------------------------------------------------------------- plantillas */
-  const KIND = { quote: "Cotización", proforma: "Proforma" };
+  const KIND = { quote: "Cotización", proforma: "Proforma", invoice: "Factura (documento de cobro)", act: "Acta de asamblea" };
   function templateDialog(t) {
     /* 26-nov-2026 (Juan David): una plantilla NUEVA solo pide para qué es y su nombre, y abre el diseñador (hoja libre, como escarapelas y certificados). Encabezado, saludo y pie
        quedan para las plantillas sencillas que ya existían (las que todavía no tienen diseño). */
-    const kind = select([{ value: "quote", label: "Cotización" }, { value: "proforma", label: "Proforma" }]), name = input("text", 120), head = area(2000, 3), greet = area(2000, 3), foot = area(2000, 3);
+    const kind = select(Object.keys(KIND).map((k) => ({ value: k, label: KIND[k] }))), name = input("text", 120), head = area(2000, 3), greet = area(2000, 3), foot = area(2000, 3);
     if (t) { kind.value = t.kind; kind.disabled = true; name.value = t.name; head.value = t.header_text || ""; greet.value = t.greeting_text || ""; foot.value = t.footer_text || ""; }
     const simple = t && !t.has_layout;
     const rows = [["tpKind", "Para", kind], ["tpName", "Nombre", name]].concat(simple ? [["tpHead", "Encabezado", head], ["tpGreet", "Saludo", greet], ["tpFoot", "Pie de página", foot]] : []);

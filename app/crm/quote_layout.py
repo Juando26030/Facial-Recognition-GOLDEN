@@ -34,13 +34,30 @@ BLOCK_TYPES = {
     "spacer": "Espacio",
     "pagebreak": "Salto de página",
     "pdf": "Insertar un PDF",
+    "body": "Cuerpo del acta",          # 3-dic-2026: quórum, preguntas, resultados y votos nominales (solo plantillas de acta)
 }
 FIELD_KEYS = {"cliente": "Cliente", "contacto": "Atención", "titulo": "Asunto", "numero": "Número", "fecha_evento": "Fecha del evento", "valida_hasta": "Válida hasta", "fecha": "Fecha",
               # 26-nov-2026: datos de la PROFORMA (en una cotización salen vacíos y el renglón no se dibuja)
-              "evento": "Evento", "ciudad": "Ciudad", "emision": "Fecha de emisión", "vence": "Vence", "estado": "Estado"}
+              "evento": "Evento", "ciudad": "Ciudad", "emision": "Fecha de emisión", "vence": "Vence", "estado": "Estado",
+              # 3-dic-2026: datos de la FACTURA (documento de cobro del evento) y del ACTA de asamblea
+              "nit": "NIT", "concepto": "Concepto", "generada": "Generada el", "quorum": "Quórum", "presentes": "Presentes"}
 TABLE_COLUMNS = {"pos": "#", "foto": "Foto", "nombre": "Descripción", "cantidad": "Cant.", "precio": "Precio", "descuento": "Desc. %", "total": "Total"}
 VARIABLES = ("numero", "cliente", "contacto", "titulo", "fecha_evento", "valida_hasta", "subtotal", "impuestos", "total", "moneda", "hoy")
 PROFORMA_VARIABLES = ("numero", "cliente", "evento", "ciudad", "emision", "vence", "estado", "subtotal", "impuestos", "total", "moneda", "hoy")          # 26-nov-2026
+INVOICE_VARIABLES = ("numero", "cliente", "nit", "evento", "concepto", "emision", "vence", "estado", "subtotal", "impuestos", "total", "moneda", "hoy")          # 3-dic-2026
+ACT_VARIABLES = ("evento", "cliente", "generada", "quorum", "presentes", "hoy")
+# Lo que cambia según para qué es la plantilla (`crm_doc_templates.kind`). `palette`: los bloques que se ofrecen; `fields`: los datos del bloque «Datos».
+KINDS = {
+    "quote": {"label": "Cotización", "title": "COTIZACIÓN", "variables": VARIABLES, "fields": ("cliente", "contacto", "titulo", "numero", "fecha_evento", "valida_hasta", "fecha"),
+              "palette": ("logo", "heading", "text", "fields", "table", "totals", "terms", "image", "pdf", "line", "spacer", "pagebreak")},
+    "proforma": {"label": "Proforma", "title": "PROFORMA", "variables": PROFORMA_VARIABLES, "fields": ("cliente", "numero", "fecha", "evento", "ciudad", "emision", "vence", "estado"),
+                 "palette": ("logo", "heading", "text", "fields", "table", "totals", "image", "pdf", "line", "spacer", "pagebreak")},
+    "invoice": {"label": "Factura (documento de cobro)", "title": "DOCUMENTO DE COBRO", "variables": INVOICE_VARIABLES,
+                "fields": ("cliente", "nit", "numero", "fecha", "evento", "concepto", "emision", "vence", "estado"),
+                "palette": ("logo", "heading", "text", "fields", "table", "totals", "image", "pdf", "line", "spacer", "pagebreak")},
+    "act": {"label": "Acta de asamblea", "title": "ACTA DE VOTACIONES", "variables": ACT_VARIABLES, "fields": ("evento", "cliente", "generada", "quorum", "presentes", "fecha"),
+            "palette": ("logo", "heading", "text", "fields", "body", "image", "pdf", "line", "spacer", "pagebreak")},
+}
 ALIGNS = ("left", "center", "right")
 _VAR = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
@@ -292,7 +309,7 @@ def render_blocks(blocks: list, q: dict, fetch: Callable[[str], bytes], images: 
     log = logging.getLogger("golden.crm_layout")
     ctx = ctx if ctx is not None else context(q, today_iso)
     images = images or {}
-    title = f"Cotización {q.get('number', '')}"
+    title = q.get("doc_title") or f"Cotización {q.get('number', '')}"
     first = [True]
 
     def flush(story_part: list) -> bytes:          # cada tramo de bloques entre PDF insertados es un PDF; v2 dibuja la hoja diseñada solo en el primero
@@ -350,6 +367,8 @@ def render_blocks(blocks: list, q: dict, fetch: Callable[[str], bytes], images: 
                     story.append(Paragraph(_esc(b.get("title") or "Condiciones comerciales"), style(10, True)))
                     story.append(Paragraph(_esc(q["terms_text"]), style(9)))
                     story.append(_spacer(8))
+            elif t == "body":
+                story.extend(_body(q.get("body") or [], style, colors, Paragraph, Table, TableStyle, width))
             elif t == "line":
                 story.append(HRFlowable(width="100%", thickness=0.8, color=colors.Color(0.5, 0.5, 0.5), spaceBefore=4, spaceAfter=8))
             elif t == "spacer":
@@ -367,6 +386,32 @@ def render_blocks(blocks: list, q: dict, fetch: Callable[[str], bytes], images: 
     if len(segments) == 1 and isinstance(segments[0], bytes):
         return segments[0]
     return _merge(segments, log)
+
+
+def _body(items: list, style, colors, Paragraph, Table, TableStyle, width: float) -> list:
+    """El cuerpo ya armado de un documento (hoy, el acta de asamblea: app/assembly_core.acta_body). Cada pieza es {"t": "h" | "p" | "table" | "gap", …}; lo desconocido se ignora."""
+    out: list = []
+    for it in items:
+        t = it.get("t")
+        if t in ("h", "p"):
+            if str(it.get("text") or "").strip():
+                out.append(Paragraph(_esc(str(it["text"])), style(it.get("size", 11 if t == "h" else 10), bool(it.get("bold", t == "h")), "left", int(it.get("gray", 0)))))
+                out.append(_spacer(it.get("gap", 4)))
+        elif t == "table" and it.get("head"):
+            size = it.get("size", 9)
+            aligns = it.get("aligns") or ["left"] * len(it["head"])
+            fr = it.get("widths") or [1] * len(it["head"])
+            widths = [width * x / sum(fr) for x in fr]
+            rows = [[Paragraph(_esc(str(c)), style(size, True, aligns[i])) for i, c in enumerate(it["head"])]]
+            rows += [[Paragraph(_esc(str(c)), style(size, False, aligns[i])) for i, c in enumerate(r[:len(it["head"])])] for r in it.get("rows", [])]
+            tb = Table(rows, colWidths=widths, repeatRows=1)
+            tb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.92, 0.92, 0.92)), ("GRID", (0, 0), (-1, -1), 0.4, colors.Color(0.75, 0.75, 0.75)), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                    ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+            out.append(tb)
+            out.append(_spacer(it.get("gap", 6)))
+        elif t == "gap":
+            out.append(_spacer(it.get("height", 8)))
+    return out
 
 
 def _merge(segments: list, log) -> bytes:
@@ -452,3 +497,65 @@ def proforma_context(p: dict, q: Optional[dict], today_iso: str) -> Dict[str, st
 
 SAMPLE_PROFORMA = {"number": 567, "account_name": "Cliente de ejemplo S.A.S.", "event_name": "Congreso empresarial 2027", "city": "Bogotá", "issued_at": "2027-01-10", "due_at": "2027-02-10",
                    "status": "no_pagado", "currency": "COP", "total": "6426000.00"}
+
+
+# ------------------------------------------------------------------------------------------------------------------------------------ factura y acta (3-dic-2026)
+INVOICE_STATUS = {"pendiente": "Pendiente", "parcial": "Pago parcial", "pagada": "Pagada", "vencida": "Vencida", "anulada": "Anulada"}
+
+
+def invoice_doc(inv: dict, q: Optional[dict] = None) -> dict:
+    """La factura (documento de cobro del evento) con la forma de una cotización. Los productos salen de su cotización SOLO si la factura es por el mismo total (una factura parcial, por
+    ejemplo el anticipo, lleva un único renglón con su concepto y su valor: así la tabla nunca suma distinto de lo que se cobra)."""
+    q = q or {}
+    amount = inv.get("amount", 0)
+    same = bool(q.get("lines")) and money(q.get("total", 0), "") == money(amount, "")
+    lines = q["lines"] if same else [{"position": 1, "product_id": None, "name": inv.get("concept") or ("Servicios del evento " + (inv.get("event_name") or "")).strip(), "description": "", "qty": "1",
+                                      "unit_price": amount, "discount_percent": "0", "line_total": amount}]
+    return {"number": inv.get("number", ""), "version": 1, "title": inv.get("event_name") or "", "account_name": inv.get("client") or "", "currency": "COP",
+            "subtotal": q.get("subtotal", amount) if same else amount, "tax_total": q.get("tax_total", 0) if same else 0, "total": amount, "terms_text": "", "lines": lines,
+            "doc_title": f"Documento de cobro {inv.get('number', '')}"}
+
+
+def invoice_context(inv: dict, q: Optional[dict], today_iso: str) -> Dict[str, str]:
+    ctx = context(invoice_doc(inv, q), today_iso)
+    ctx.update({"evento": inv.get("event_name") or "", "nit": inv.get("client_nit") or "", "concepto": inv.get("concept") or "", "emision": day(inv.get("issued_on")), "vence": day(inv.get("due_on")),
+                "estado": INVOICE_STATUS.get(inv.get("state"), inv.get("state") or ""), "titulo": "", "contacto": "", "fecha_evento": "", "valida_hasta": "", "ciudad": ""})
+    return ctx
+
+
+def act_doc(act: dict) -> dict:
+    """El acta de asamblea: no tiene productos ni totales; su contenido es el «cuerpo» (bloque `body`)."""
+    return {"number": "", "version": 1, "title": act.get("event_name") or "", "account_name": act.get("client") or "", "currency": "COP", "subtotal": 0, "tax_total": 0, "total": 0, "terms_text": "",
+            "lines": [], "body": act.get("body") or [], "doc_title": f"Acta de votaciones - {act.get('event_name') or ''}"}
+
+
+def act_context(act: dict, today_iso: str) -> Dict[str, str]:
+    empty = {k: "" for k in VARIABLES + PROFORMA_VARIABLES + INVOICE_VARIABLES}
+    return {**empty, "evento": act.get("event_name") or "", "cliente": act.get("client") or "", "generada": act.get("when") or "", "quorum": act.get("quorum_text") or "",
+            "presentes": act.get("present_text") or "", "moneda": "", "hoy": day(today_iso)}
+
+
+SAMPLE_INVOICE = {"number": "FV-1024", "client": "Cliente de ejemplo S.A.S.", "client_nit": "900.123.456-7", "event_name": "Congreso empresarial 2027", "concept": "Servicios de registro y logística del evento",
+                  "issued_on": "2027-03-16", "due_on": "2027-04-15", "state": "pendiente", "amount": "6426000.00"}
+SAMPLE_ACT = {"event_name": "Asamblea general de copropietarios 2027", "client": "Conjunto de ejemplo P.H.", "when": "15/03/2027 10:30", "quorum_text": "Alcanzado (62,5 % de los coeficientes)",
+              "present_text": "48 de 80 personas", "body": [
+                  {"t": "h", "text": "Quórum"},
+                  {"t": "p", "text": "Presentes y representados: 48 de 80 personas (60 %), que suman 62,5 de 100 en coeficientes (62,5 %). Por poder: 6 persona(s). Quórum ALCANZADO.", "gap": 10},
+                  {"t": "h", "text": "1. ¿Aprueba el presupuesto del año 2027?"},
+                  {"t": "p", "text": "Sí / No / Abstención · Mayoría simple · voto nominal · Cerrada", "size": 9, "gray": 35},
+                  {"t": "table", "head": ["Opción", "Votos", "Coeficiente", "% de lo votado"], "widths": [5, 2, 2, 2], "aligns": ["left", "right", "right", "right"],
+                   "rows": [["Sí", "35", "46,2", "73,9 %"], ["No", "10", "13,1", "21 %"], ["Abstención", "3", "3,2", "5,1 %"]]},
+                  {"t": "p", "text": "Votos válidos: 48 (coeficiente 62,5). Anulados: 0. Resultado: APROBADA.", "bold": True, "gap": 10}]}
+
+
+def sample_for(kind: str, today_iso: str, quote: Optional[dict] = None) -> tuple:
+    """(documento con forma de cotización, variables) de EJEMPLO para el diseñador y la vista previa, según para qué es la plantilla."""
+    quote = quote or SAMPLE_QUOTE
+    if kind == "proforma":
+        return proforma_doc(SAMPLE_PROFORMA, quote), proforma_context(SAMPLE_PROFORMA, quote, today_iso)
+    if kind == "invoice":
+        inv = {**SAMPLE_INVOICE, "amount": quote.get("total", SAMPLE_INVOICE["amount"])}
+        return invoice_doc(inv, quote), invoice_context(inv, quote, today_iso)
+    if kind == "act":
+        return act_doc(SAMPLE_ACT), act_context(SAMPLE_ACT, today_iso)
+    return quote, context(quote, today_iso)

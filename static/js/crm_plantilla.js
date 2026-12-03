@@ -12,20 +12,22 @@
   const DESC = {
     logo: "Tu logo, arriba o donde quieras.", image: "Una foto o imagen (portada, firma, sello).", heading: "Un título grande.", text: "Un párrafo; puede llevar datos como el cliente o el total.",
     fields: "Cliente, atención, asunto y fechas.", table: "Los productos de la cotización, con foto si quieres.", totals: "Subtotal, impuestos y total.", terms: "Las condiciones comerciales de la cotización.",
-    line: "Una línea para separar.", spacer: "Un espacio en blanco.", pagebreak: "Empieza una hoja nueva.", pdf: "Inserta las páginas de otro PDF (por ejemplo, tu portafolio) en este punto."
+    body: "El quórum, cada pregunta con su resultado y los votos nominales. Lo llena Orum al generar el acta.", line: "Una línea para separar.", spacer: "Un espacio en blanco.", pagebreak: "Empieza una hoja nueva.", pdf: "Inserta las páginas de otro PDF (por ejemplo, tu portafolio) en este punto."
   };
-  const ORDER = ["logo", "heading", "text", "fields", "table", "totals", "terms", "image", "pdf", "line", "spacer", "pagebreak"];
+  const ORDER = ["logo", "heading", "text", "fields", "body", "table", "totals", "terms", "image", "pdf", "line", "spacer", "pagebreak"];
   const GRAYS = [[0, "Negro"], [30, "Gris oscuro"], [55, "Gris"]];
   const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 22, 28];
   const VAR_LABEL = { numero: "Número", cliente: "Cliente", contacto: "Contacto", titulo: "Asunto", fecha_evento: "Fecha del evento", valida_hasta: "Válida hasta", subtotal: "Subtotal", impuestos: "Impuestos", total: "Total", moneda: "Moneda", hoy: "Fecha de hoy",
-    evento: "Evento", ciudad: "Ciudad", emision: "Fecha de emisión", vence: "Vence", estado: "Estado", pagina: "N.º de página" };
+    evento: "Evento", ciudad: "Ciudad", emision: "Fecha de emisión", vence: "Vence", estado: "Estado", pagina: "N.º de página",
+    nit: "NIT", concepto: "Concepto", generada: "Generada el", quorum: "Quórum", presentes: "Presentes" };
 
   let meta = null, tpl = null, layout = null, selected = null, dirty = false, seq = 0, blobUrl = null, nextId = 1, dragging = null;
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const B = () => layout.flow.blocks;          // los bloques del recuadro «Contenido»
   let sheet = null;
-  const KIND = () => (tpl && tpl.kind === "proforma" ? "proforma" : "quote");
-  const KIND_LABEL = () => (KIND() === "proforma" ? "proforma" : "cotización");
+  const KIND_NAMES = { quote: "cotización", proforma: "proforma", invoice: "factura", act: "acta de asamblea" };          // 3-dic-2026: factura (documento de cobro) y acta
+  const KIND = () => (tpl && KIND_NAMES[tpl.kind] ? tpl.kind : "quote");
+  const KIND_LABEL = () => KIND_NAMES[KIND()];
 
   /* ---------------------------------------------------------------- estado
      «dirty» avisa que hay cambios sin guardar; cada cambio refresca la vista previa (con una espera corta para juntar lo que se escribe). */
@@ -67,7 +69,7 @@
   /* ---------------------------------------------------------------- paleta */
   function paintPalette() {
     const ul = $("plPalette"); ul.replaceChildren();
-    ORDER.filter((t) => meta.blocks[t] && !(t === "terms" && KIND() === "proforma")).forEach((t) => {
+    ORDER.filter((t) => meta.blocks[t] && (meta.palette ? meta.palette.includes(t) : t !== "body")).forEach((t) => {
       const li = el("li", "pl-pal"), b = el("button", "pl-pal__btn"); b.type = "button"; b.draggable = true; b.dataset.add = t;
       b.appendChild(el("span", "pl-pal__name", meta.blocks[t])); b.appendChild(el("span", "pl-pal__desc", DESC[t] || "")); li.appendChild(b); ul.appendChild(li);
     });
@@ -284,7 +286,7 @@
       const r = await fetch(BASE + "/import", { method: "POST", body: fd }), d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo importar la plantilla.");
       await useLayout(d.layout); setDirty(true); preview();
-      showToast(d.kind && d.kind !== KIND() ? "Importada. Ojo: era una plantilla de " + (d.kind === "proforma" ? "proforma" : "cotización") + "; revisa los datos que usa." : "Plantilla importada. Revísala y pulsa «Guardar cambios».", "success");
+      showToast(d.kind && d.kind !== KIND() ? "Importada. Ojo: era una plantilla de " + (KIND_NAMES[d.kind] || "cotización") + "; revisa los datos que usa." : "Plantilla importada. Revísala y pulsa «Guardar cambios».", "success");
     } catch (x) { showToast(x.message, "error"); }
   }
   $("plImport").addEventListener("change", (e) => importFile(e.currentTarget));
@@ -304,11 +306,11 @@
       const [list, starter] = await Promise.all([api("GET", "/api/crm/doc-templates"), api("GET", "/api/crm/doc-layout/starter")]);          // el catálogo (de cotización) y la lista
       meta = starter; tpl = (list.items || []).find((t) => t.id === TID);
       if (!tpl) { state.replaceChildren(stateBlock("error", "No se encontró la plantilla", "Vuelve a la lista de plantillas y ábrela de nuevo.", null)); return; }
-      if (KIND() === "proforma") meta = await api("GET", "/api/crm/doc-layout/starter" + qs({ kind: "proforma" }));          // datos y variables de la proforma
+      if (KIND() !== "quote") meta = await api("GET", "/api/crm/doc-layout/starter" + qs({ kind: KIND() }));          // datos, bloques y variables de ese tipo de documento
       paintSheetOptions();
       fillCopy(list.items);
       $("plTitle").textContent = "Diseñar la plantilla «" + tpl.name + "» (" + KIND_LABEL() + ")";
-      $("plQuoteLabel").textContent = KIND() === "proforma" ? "Productos de esta cotización (la proforma es de ejemplo)" : "Ver con esta cotización";
+      $("plQuoteLabel").textContent = { proforma: "Productos de esta cotización (la proforma es de ejemplo)", invoice: "Productos de esta cotización (la factura es de ejemplo)", act: "El acta se muestra con datos de ejemplo" }[KIND()] || "Ver con esta cotización";
       loadQuotes();
       if (tpl.layout) { await useLayout(tpl.layout); preview(); } else { $("plStart").hidden = false; }
     } catch (e) { state.replaceChildren(stateBlock("error", "No se pudo abrir el diseñador", e.message, init)); }

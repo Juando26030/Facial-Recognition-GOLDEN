@@ -27,6 +27,7 @@ queda ANULADO (sin revisión manual). Costo de nube: las pantallas públicas lee
 y cada 10 s sin ella). Nunca sale la cédula a una pantalla pública. La persona PRUEBA no vota."""
 import io
 import json
+import logging
 import os
 import secrets
 import time
@@ -50,10 +51,12 @@ from app.routers import roulette
 from app.storage import get_storage, key_of
 from app.timeutil import to_local, utcnow
 
+log = logging.getLogger("golden.assembly")
+
 router = APIRouter()
 public_router = APIRouter()
 COORD = require_role("coordinador")
-DEFAULT_SETTINGS = {"quorum_basis": "weight", "quorum_percent": 50, "max_proxies": 0, "geo": {"enabled": False, "lat": None, "lng": None, "radius_m": 150}}
+DEFAULT_SETTINGS = {"quorum_basis": "weight", "quorum_percent": 50, "max_proxies": 0, "geo": {"enabled": False, "lat": None, "lng": None, "radius_m": 150, "polygon": []}}
 MAX_QUESTIONS, MAX_OPTIONS, MAX_VOTERS = 200, 30, 20000
 MAJORITY_LABEL = {"simple": "Mayoría simple", "absolute": "Mayoría absoluta de los presentes", "qualified": "Mayoría calificada del total"}
 KIND_LABEL = {"yes_no": "Sí / No / Abstención", "single": "Una opción", "multiple": "Varias opciones"}
@@ -83,7 +86,7 @@ def _settings(cfg: Optional[AssemblyConfig]) -> dict:
     raw = json.loads(cfg.settings_json) if cfg is not None and cfg.settings_json else {}
     geo = {**DEFAULT_SETTINGS["geo"], **(raw.get("geo") or {})}
     return {"quorum_basis": raw.get("quorum_basis") if raw.get("quorum_basis") in ("weight", "people") else "weight", "quorum_percent": float(raw.get("quorum_percent", 50)),
-            "max_proxies": int(raw.get("max_proxies") or 0), "geo": {"enabled": bool(geo.get("enabled")), "lat": geo.get("lat"), "lng": geo.get("lng"), "radius_m": int(geo.get("radius_m") or 150)}}
+            "max_proxies": int(raw.get("max_proxies") or 0), "geo": {"enabled": bool(geo.get("enabled")), "lat": geo.get("lat"), "lng": geo.get("lng"), "radius_m": int(geo.get("radius_m") or 150), "polygon": core.clean_polygon(geo.get("polygon"))}}
 
 
 def _voters(db: Session, event_id: int) -> list:
@@ -182,6 +185,7 @@ class SettingsIn(BaseModel):
     geo_lat: Optional[float] = Field(None, ge=-90, le=90)
     geo_lng: Optional[float] = Field(None, ge=-180, le=180)
     geo_radius_m: Optional[int] = Field(None, ge=20, le=5000)
+    geo_polygon: Optional[List[List[float]]] = Field(None, max_length=core.MAX_POLYGON)          # el área dibujada en el mapa; [] la borra (vuelve a valer el círculo); None no la toca
 
 
 @router.put("/events/{event_id}/assembly/settings")
@@ -201,9 +205,14 @@ def save_settings(event_id: int, body: SettingsIn, request: Request, db: Session
         s["geo"]["radius_m"] = int(body.geo_radius_m)
     if body.geo_lat is not None and body.geo_lng is not None:
         s["geo"]["lat"], s["geo"]["lng"] = float(body.geo_lat), float(body.geo_lng)
+    if body.geo_polygon is not None:
+        poly = core.clean_polygon(body.geo_polygon)
+        if body.geo_polygon and not poly:
+            raise HTTPException(status_code=400, detail="El área dibujada necesita al menos 3 puntos")
+        s["geo"]["polygon"] = poly
     if body.geo_enabled is not None:
-        if body.geo_enabled and (s["geo"]["lat"] is None or s["geo"]["lng"] is None):
-            raise HTTPException(status_code=400, detail="Para encender el área delimitada primero marca el centro (usa «Tomar mi ubicación» estando en el salón)")
+        if body.geo_enabled and not s["geo"]["polygon"] and (s["geo"]["lat"] is None or s["geo"]["lng"] is None):
+            raise HTTPException(status_code=400, detail="Para encender el área delimitada primero dibújala en el mapa o marca el centro (usa «Tomar mi ubicación» estando en el salón)")
         s["geo"]["enabled"] = bool(body.geo_enabled)
     cfg.settings_json, cfg.updated_at = json.dumps(s), utcnow()
     audit_actions.record(db, staff, "update", "assembly_settings", event.id, None, f"evento {event.id}: área {'encendida' if s['geo']['enabled'] else 'apagada'}, tope de poderes {s['max_proxies']}")
@@ -722,6 +731,28 @@ def acta_pdf(event_name: str, when: str, quorum: dict, questions: list, nominal:
     return doc.render()
 
 
+def _acta_designed(db: Session, event: Event, when: str, data: dict, nominal: dict) -> Optional[bytes]:
+    """El acta con la plantilla «Acta de asamblea» del diseñador de PDF del CRM (la predeterminada, o la primera). None = no hay plantilla con diseño (o no se pudo armar): sale el acta sencilla."""
+    try:
+        from app.crm import quote_layout
+        from app.crm import quotes as crm_quotes
+        from app.models import Tenant
+        default = crm_quotes.default_template(db, "act")
+        tpl = crm_quotes.serialize_template(default) if default else next(iter(crm_quotes.list_templates(db, "act")), None)
+        if not tpl or not tpl.get("layout"):
+            return None
+        q = data["quorum"]
+        tenant = db.get(Tenant, event.tenant_id)
+        act = {"event_name": event.name, "client": tenant.name if tenant else "", "when": when, "body": core.acta_body(q, data["questions"], nominal),
+               "quorum_text": ("Alcanzado" if q["reached"] else "No alcanzado") + f" ({format(q['weight_percent'] if q['basis'] == 'weight' else q['people_percent'], 'g')} %)",
+               "present_text": f"{q['present_people']} de {q['total_people']} personas"}
+        today = utcnow().date().isoformat()
+        return quote_layout.render(tpl["layout"], quote_layout.act_doc(act), get_storage().get, {}, today, quote_layout.act_context(act, today))
+    except Exception:  # noqa: BLE001 — una plantilla dañada no deja a la asamblea sin acta
+        log.error("acta con plantilla: no se pudo armar; sale la sencilla (evento %s)", event.id, exc_info=True)
+        return None
+
+
 @router.get("/events/{event_id}/assembly/acta.pdf")
 def acta(event_id: int, request: Request, db: Session = Depends(get_db), staff: StaffUser = Depends(COORD)):
     event = _event(event_id, db, staff)
@@ -734,7 +765,8 @@ def acta(event_id: int, request: Request, db: Session = Depends(get_db), staff: 
         nominal[qid] = [((voters[v.voter_id].unit or "") if v.voter_id in voters else "", (voters[v.voter_id].name or "") if v.voter_id in voters else "",
                          ("ANULADO: " + (v.annul_reason or "")) if v.status == "annulled" else ", ".join(texts.get(o, o) for o in json.loads(v.options_json)), f(v.weight), VIA_LABEL.get(v.via, v.via))
                         for v in votes]
-    pdf = acta_pdf(event.name, to_local(utcnow()).strftime("%d/%m/%Y %H:%M"), data["quorum"], data["questions"], nominal)
+    when = to_local(utcnow()).strftime("%d/%m/%Y %H:%M")
+    pdf = _acta_designed(db, event, when, data, nominal) or acta_pdf(event.name, when, data["quorum"], data["questions"], nominal)
     audit_actions.record(db, staff, "export", "assembly_acta", event.id, None, f"evento {event.id}")
     db.commit()
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="acta-asamblea-{event.id}.pdf"', "Cache-Control": "no-store"})

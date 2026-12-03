@@ -86,16 +86,100 @@ def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(min(1.0, math.sqrt(a)))
 
 
+MAX_POLYGON = 40
+
+
+def clean_polygon(points) -> list:
+    """El área dibujada en el mapa: lista de [lat, lng] (3 a 40 vértices). Lo que no sirva se descarta; con menos de 3 puntos válidos no hay polígono ([])."""
+    out = []
+    for p in points or []:
+        try:
+            lat, lng = float(p[0]), float(p[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if -90 <= lat <= 90 and -180 <= lng <= 180 and (not out or out[-1] != [round(lat, 6), round(lng, 6)]):
+            out.append([round(lat, 6), round(lng, 6)])
+    out = out[:MAX_POLYGON]
+    return out if len(out) >= 3 else []
+
+
+def in_polygon(poly: list, lat: float, lng: float) -> bool:
+    """¿El punto cae dentro del polígono? (trazado de rayos; a la escala de un salón o un conjunto la tierra se toma plana)."""
+    inside, n = False, len(poly)
+    for i in range(n):
+        y1, x1 = poly[i]
+        y2, x2 = poly[(i + 1) % n]
+        if (y1 > lat) != (y2 > lat) and lng < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def polygon_distance_m(poly: list, lat: float, lng: float) -> float:
+    """Metros del punto al borde más cercano del polígono (plano local: un grado de longitud se encoge con el coseno de la latitud)."""
+    kx, ky = 111320.0 * math.cos(math.radians(lat)), 110540.0
+    best = float("inf")
+    for i in range(len(poly)):
+        ay, ax = (poly[i][0] - lat) * ky, (poly[i][1] - lng) * kx
+        by, bx = (poly[(i + 1) % len(poly)][0] - lat) * ky, (poly[(i + 1) % len(poly)][1] - lng) * kx
+        dx, dy = bx - ax, by - ay
+        t = 0.0 if not (dx or dy) else max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+    return best
+
+
 def inside_area(geo: Optional[dict], lat, lng, accuracy=None) -> tuple:
-    """(¿vale el voto?, motivo si no). Sin área encendida siempre vale. Con área: sin ubicación o fuera del radio → no vale. La imprecisión que reporta el celular se le concede
-    hasta un tope de 100 m (un GPS bajo techo puede errar varias decenas de metros)."""
+    """(¿vale el voto?, motivo si no). Sin área encendida siempre vale. Con área: sin ubicación o fuera → no vale. El área es el polígono dibujado en el mapa (`polygon`) o, si no se
+    dibujó, el círculo de centro y radio. La imprecisión que reporta el celular se le concede hasta un tope de 100 m (un GPS bajo techo puede errar varias decenas de metros)."""
     if not geo or not geo.get("enabled"):
         return True, ""
     if lat is None or lng is None:
         return False, "sin ubicación"
     try:
-        d = distance_m(float(geo["lat"]), float(geo["lng"]), float(lat), float(lng))
+        lat, lng = float(lat), float(lng)
         slack = min(max(float(accuracy or 0), 0.0), 100.0)
+        poly = clean_polygon(geo.get("polygon"))
+        if poly:
+            if in_polygon(poly, lat, lng):
+                return True, ""
+            d = polygon_distance_m(poly, lat, lng)
+            return (True, "") if d <= slack else (False, f"fuera del área ({int(d)} m)")
+        d = distance_m(float(geo["lat"]), float(geo["lng"]), lat, lng)
         return (True, "") if d <= float(geo.get("radius_m") or 0) + slack else (False, f"fuera del área ({int(d)} m)")
     except (TypeError, ValueError, KeyError):
         return False, "sin ubicación"
+
+
+# ------------------------------------------------------------------ acta (3-dic-2026): el contenido, sin formato
+def _g(n) -> str:
+    return format(float(n or 0), "g").replace(".", ",")
+
+
+def quorum_sentence(q: dict) -> str:
+    return (f"Presentes y representados: {q['present_people']} de {q['total_people']} personas ({_g(q['people_percent'])} %), que suman {_g(q['present_weight'])} de "
+            f"{_g(q['total_weight'])} en coeficientes ({_g(q['weight_percent'])} %). Por poder: {q['by_proxy_people']} persona(s). "
+            f"Quórum {'ALCANZADO' if q['reached'] else 'NO alcanzado'} (se exige más del {_g(q['required'])} % por {'coeficientes' if q['basis'] == 'weight' else 'personas'}).")
+
+
+def acta_body(quorum: dict, questions: list, nominal: dict) -> list:
+    """El cuerpo del acta como piezas simples ({"t": "h" | "p" | "table"}), que dibuja el diseñador de PDF del CRM (bloque «Cuerpo del acta», app/crm/quote_layout._body).
+    `nominal`: {id de pregunta: [(unidad, nombre, voto, coeficiente, vía)]} solo de las preguntas de voto nominal."""
+    out: list = [{"t": "h", "text": "Quórum"}, {"t": "p", "text": quorum_sentence(quorum), "gap": 10}]
+    states = {"draft": "No se abrió", "open": "ABIERTA (resultado parcial)", "closed": "Cerrada"}
+    for i, q in enumerate(questions, start=1):
+        r = q.get("result") or {}
+        out.append({"t": "h", "text": f"{i}. {q['text']}", "gap": 2})
+        qualified = f" ({_g(q.get('majority_percent'))} %)" if q.get("majority") == "qualified" else ""
+        out.append({"t": "p", "text": f"{q['kind_label']} · {q['majority_label']}{qualified} · {'voto secreto' if q['secret'] else 'voto nominal'} · {states.get(q['status'], q['status'])}", "size": 9, "gray": 35})
+        if q["status"] == "draft":
+            out.append({"t": "gap", "height": 6})
+            continue
+        out.append({"t": "table", "head": ["Opción", "Votos", "Coeficiente", "% de lo votado"], "widths": [5, 2, 2, 2], "aligns": ["left", "right", "right", "right"],
+                    "rows": [[o["text"], str(o["votes"]), _g(o["weight"]), _g(o["percent"]) + " %"] for o in r.get("options", [])]})
+        out.append({"t": "p", "text": f"Votos válidos: {r.get('cast_votes', 0)} (coeficiente {_g(r.get('cast_weight', 0))}). Anulados: {r.get('annulled', 0)}. Resultado: {r.get('decision', '')}.", "bold": True})
+        rows = nominal.get(q["id"])
+        if rows:
+            out.append({"t": "p", "text": "Votos nominales", "size": 9, "bold": True, "gap": 1})
+            out.append({"t": "table", "size": 8, "head": ["Unidad", "Nombre", "Voto", "Coef.", "Vía"], "widths": [3, 6, 4, 2, 2.5], "aligns": ["left", "left", "left", "right", "left"],
+                        "rows": [[unit, name, choice, _g(weight), via] for unit, name, choice, weight, via in rows]})
+        out.append({"t": "gap", "height": 10})
+    return out

@@ -13,6 +13,8 @@
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/gw-map.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/asamblea-mapa.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/asamblea.js') }}" defer></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
@@ -108,8 +110,20 @@
               <div class="gw-field"><label class="gw-label" for="asLng">Centro: longitud</label><input class="gw-input" id="asLng" inputmode="decimal"></div>
               <div class="gw-field"><label class="gw-label" for="asRadius">Radio en metros</label><input class="gw-input" id="asRadius" type="number" min="20" max="5000"></div>
             </div>
-            <div><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="asHere">Tomar mi ubicación como centro</button></div>
-            <p class="gw-hint">Párate en el salón y pulsa «Tomar mi ubicación». Deja un radio amplio (150 m o más): el GPS bajo techo puede fallar varias decenas de metros. El voto que digita el operador no pide ubicación.</p>
+            <div class="gw-as__maptools">
+              <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="asHere">Tomar mi ubicación como centro</button>
+              <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="asMapOpen" aria-expanded="false" aria-controls="asMapBox">Dibujar el área en el mapa</button>
+            </div>
+            <div id="asMapBox" class="gw-as__mapbox" hidden>
+              <p class="gw-hint" id="asMapHelp">Toca el mapa en cada esquina del lugar (el salón, el edificio o el conjunto). Con 3 puntos o más queda dibujada el área, y es la que vale. Sin dibujo vale el círculo de centro y radio.</p>
+              <div id="asMap" class="gw-as__map" role="application" aria-label="Mapa para dibujar el área de la asamblea" aria-describedby="asMapHelp"></div>
+              <div class="gw-as__maptools">
+                <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="asMapUndo">Quitar el último punto</button>
+                <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="asMapClear">Borrar el dibujo</button>
+                <span class="gw-hint" id="asMapState" role="status" aria-live="polite"></span>
+              </div>
+            </div>
+            <p class="gw-hint">Párate en el salón y pulsa «Tomar mi ubicación», o dibuja el área en el mapa. Deja margen (un radio de 150 m o más, o un dibujo holgado): el GPS bajo techo puede fallar varias decenas de metros. El voto que digita el operador no pide ubicación.</p>
           </fieldset>
           <div><button type="submit" class="gw-btn gw-btn--primary">Guardar ajustes</button></div>
         </form>
