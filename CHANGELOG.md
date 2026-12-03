@@ -8,6 +8,12 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 4 del bloque de diciembre: gastos del evento con proveedores y resultado por evento (migración `0177_event_costs`; **Rama**: pruebas con base solo en GitHub)
+- **Contabilidad › evento › «Gastos del evento con proveedores»:** tipo de gasto (alquiler de equipos, transporte, alimentación, personal externo, materiales, otros), proveedor, detalle, valor, fecha y soporte. El proveedor se crea solo al escribir un nombre nuevo (`providers`, sin duplicar por mayúsculas).
+- **Contabilidad › «Resultado» (tablero de gerencia):** por evento, por cliente o por mes: cotizado (última cotización aprobada del CRM), facturado y cobrado, frente a digitadores (jornadas), proveedores, legalizaciones APROBADAS e infraestructura; utilidad y margen sobre lo facturado (o sobre lo cotizado si aún no hay factura).
+- **Infraestructura por consumo de cada evento:** se usa el reparto que ya tenía el panel de Gastos (`app/infra_costs.py`): lo variable según la actividad medida del evento en el mes (ingresos por la puerta e inscripciones por formulario) y lo fijo según sus días. No se agregó un medidor aparte: saldría de datos nuevos escritos en cada petición y eso sí costaría nube.
+- Ojo al leer el tablero: si el coordinador legaliza pagos a digitadores (rubro «digitadores(as)» de la legalización) y además se liquidan por jornadas, ese valor sale en las dos columnas.
+
 ## 2026-12-03 — Fase 3 del bloque de diciembre: módulo contable por evento y pago a digitadores (migración `0176_contable`; **Rama**: pruebas con base solo en GitHub)
 - **Nueva opción del menú «Contabilidad»** (`/contabilidad`; rol contabilidad —principal o sumado— y administradores; no existe para el coordinador temporal, empresas externas ni en el servidor local), con su tarjeta y su escena animada en el portal de inicio.
 - **Eventos › facturas y cobros:** por evento se registra la factura (PDF adjunto, o un «documento de cobro» que arma Orum cuando no hay PDF), con número, valor, emisión y vencimiento; cobros parciales o totales con soporte; saldo, estado (por cobrar, abonada, pagada, vencida, anulada) y totales del rango. El día después del vencimiento avisa UNA vez si sigue con saldo (una tarea programada, sin consultas periódicas).

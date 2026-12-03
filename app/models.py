@@ -2685,3 +2685,33 @@ class StaffPaymentInfo(Base):
     contact_email = Column(String(200), nullable=True)
     updated_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
     updated_at = Column(DateTime, nullable=True)
+
+
+# ------------------------------------------------------------------ Gastos por evento (0177, docs/30 fase 4)
+class Provider(Base):
+    """Proveedor de la empresa (alquiler de equipos, transporte, alimentación…). Se crea solo al escribir un nombre nuevo en un gasto."""
+    __tablename__ = 'providers'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    org_id = Column(Integer, nullable=True, default=1, server_default='1')
+    name = Column(String(200), nullable=False)
+    tax_id = Column(String(40), nullable=True)
+    phone = Column(String(40), nullable=True)
+    email = Column(String(200), nullable=True)
+    archived_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class EventCost(Base):
+    """Gasto de un evento pagado a un proveedor. Los digitadores se calculan de las jornadas y las legalizaciones salen de `event_expenses`: aquí va lo demás."""
+    __tablename__ = 'event_costs'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    category = Column(String(20), nullable=False, default='otros', server_default='otros')
+    provider_id = Column(Integer, ForeignKey('providers.id', ondelete='SET NULL'), nullable=True)
+    description = Column(String(300), nullable=True)
+    amount = Column(Numeric(14, 2), nullable=False)
+    cost_date = Column(Date, nullable=False)
+    file_key = Column(String, nullable=True)
+    file_name = Column(String, nullable=True)
+    created_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)

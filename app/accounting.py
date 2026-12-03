@@ -282,3 +282,110 @@ def invoice_pdf(*, company: str, company_nit: str, client: str, client_nit: str,
     doc.y -= 20
     doc.paragraph("Documento interno de cobro generado por Orum. No reemplaza la factura electrónica de venta.", 8, gray=0.4)
     return doc.render()
+
+
+# ------------------------------------------------------------------ gastos del evento y tablero de gerencia (docs/30, fase 4)
+COST_CATEGORIES = (("equipos", "Alquiler de equipos"), ("transporte", "Transporte"), ("alimentacion", "Alimentación"), ("personal", "Personal externo"), ("materiales", "Materiales e impresos"),
+                   ("otros", "Otros"))
+COST_LABEL = dict(COST_CATEGORIES)
+
+
+def cost_json(c, providers: dict) -> dict:
+    p = providers.get(c.provider_id)
+    return {"id": c.id, "category": c.category, "category_label": COST_LABEL.get(c.category, c.category), "provider": p.name if p else "", "description": c.description or "",
+            "amount": f(c.amount), "cost_date": c.cost_date.isoformat(), "has_file": bool(c.file_key)}
+
+
+def event_costs_json(db: Session, event_id: int) -> list:
+    from app.models import EventCost, Provider
+    rows = db.query(EventCost).filter(EventCost.event_id == event_id).order_by(EventCost.cost_date, EventCost.id).all()
+    providers = {p.id: p for p in db.query(Provider).filter(Provider.id.in_({c.provider_id for c in rows if c.provider_id}))} if rows else {}
+    return [cost_json(c, providers) for c in rows]
+
+
+def legalization_total(db: Session, event_ids: list) -> dict:
+    """{evento: total de su legalización APROBADA} (gastos sin archivar y no rechazados uno a uno)."""
+    from app.models import EventExpense, EventLegalization
+    if not event_ids:
+        return {}
+    rows = (db.query(EventExpense.event_id, func.coalesce(func.sum(EventExpense.amount), 0))
+            .join(EventLegalization, EventLegalization.event_id == EventExpense.event_id)
+            .filter(EventExpense.event_id.in_(event_ids), EventLegalization.status == "aprobada", EventExpense.archived_at.is_(None), EventExpense.approved.isnot(False))
+            .group_by(EventExpense.event_id).all())
+    return {e: pay_core.D(v) for e, v in rows}
+
+
+def quoted_total(db: Session, event_ids: list) -> dict:
+    """{evento: valor cotizado} = la última cotización aprobada de la oportunidad que originó el evento (si el evento salió del CRM). En pesos; otra moneda no se suma."""
+    from app.models import CrmOpportunity, CrmQuote
+    if not event_ids:
+        return {}
+    out: dict = {}
+    rows = (db.query(CrmOpportunity.event_id, CrmQuote.total, CrmQuote.number, CrmQuote.version)
+            .join(CrmQuote, CrmQuote.opportunity_id == CrmOpportunity.id)
+            .filter(CrmOpportunity.event_id.in_(event_ids), CrmQuote.stage == "aprobada", CrmQuote.currency == "COP").order_by(CrmQuote.number, CrmQuote.version).all())
+    for event_id, total, _n, _v in rows:
+        out[event_id] = pay_core.D(total)          # la última (mayor número y versión) gana
+    return out
+
+
+def infra_by_event(db: Session, start: date, end: date) -> dict:
+    """{evento: infraestructura que le toca} con el reparto que ya hace el panel de Gastos (app/infra_costs.py): lo variable según el CONSUMO medido de cada evento (ingresos por la puerta e
+    inscripciones por formulario de ese mes) y lo fijo según sus días activos. No se mide nada aparte: sale de datos que ya están en la base, así que no cuesta nube."""
+    from app import infra_costs
+    try:
+        if not infra_costs.table_ready(db):
+            return {}
+        data = infra_costs.summary(db, start.strftime("%Y-%m"), end.strftime("%Y-%m"))
+    except Exception:  # noqa: BLE001 — el tablero se muestra aunque la infraestructura no se pueda calcular
+        return {}
+    return {r["event_id"]: pay_core.D(str(r["total"])) for r in data.get("events", [])}
+
+
+def management(db: Session, start: date, end: date) -> dict:
+    """Tablero de gerencia: por evento, lo cotizado, facturado y cobrado frente a lo que costó (digitadores, proveedores, legalizaciones e infraestructura), con utilidad y margen sobre lo
+    facturado (o sobre lo cotizado si aún no se factura). Además el acumulado por cliente y por mes."""
+    from app.models import EventCost
+    events = (db.query(Event).filter(Event.archived_at.is_(None), Event.start_date.isnot(None), func.coalesce(Event.end_date, Event.start_date) >= start, Event.start_date <= end,
+                                     ~Event.event_code.like("LOAD-%")).order_by(Event.start_date.desc(), Event.id.desc()).limit(500).all())
+    ids = [e.id for e in events]
+    tenants = {t.id: t.name for t in db.query(Tenant).filter(Tenant.id.in_({e.tenant_id for e in events}))} if events else {}
+    invoices = db.query(EventInvoice).filter(EventInvoice.event_id.in_(ids), EventInvoice.voided_at.is_(None)).all() if ids else []
+    got = collected_by_invoice(db, [i.id for i in invoices])
+    invoiced, collected = {}, {}
+    for inv in invoices:
+        invoiced[inv.event_id] = invoiced.get(inv.event_id, Decimal(0)) + pay_core.D(inv.amount)
+        collected[inv.event_id] = collected.get(inv.event_id, Decimal(0)) + got.get(inv.id, Decimal(0))
+    staff = event_staff_cost(db, ids)
+    prov = {e: pay_core.D(v) for e, v in db.query(EventCost.event_id, func.coalesce(func.sum(EventCost.amount), 0)).filter(EventCost.event_id.in_(ids)).group_by(EventCost.event_id)} if ids else {}
+    leg, quoted, infra = legalization_total(db, ids), quoted_total(db, ids), infra_by_event(db, start, end)
+    zero = Decimal(0)
+    rows, by_client, by_month = [], {}, {}
+    keys = ("quoted", "invoiced", "collected", "staff", "providers", "legalizations", "infra", "costs", "profit")
+    for e in events:
+        r = {"quoted": quoted.get(e.id, zero), "invoiced": invoiced.get(e.id, zero), "collected": collected.get(e.id, zero), "staff": staff.get(e.id, zero), "providers": prov.get(e.id, zero),
+             "legalizations": leg.get(e.id, zero), "infra": infra.get(e.id, zero)}
+        r["costs"] = r["staff"] + r["providers"] + r["legalizations"] + r["infra"]
+        income = r["invoiced"] if r["invoiced"] > 0 else r["quoted"]
+        r["profit"] = income - r["costs"]
+        margin = float((r["profit"] / income * 100).quantize(Decimal("0.1"))) if income > 0 else None
+        client, month = tenants.get(e.tenant_id, ""), e.start_date.strftime("%Y-%m")
+        for bucket, key in ((by_client, client), (by_month, month)):
+            acc = bucket.setdefault(key, {k: zero for k in keys} | {"events": 0, "income": zero})
+            for k in keys:
+                acc[k] += r[k]
+            acc["events"] += 1
+            acc["income"] += income
+        rows.append({"id": e.id, "name": e.name, "code": e.event_code, "client": client, "start": e.start_date.isoformat(), "status": e.status, "income_basis": "facturado" if r["invoiced"] > 0 else ("cotizado" if r["quoted"] > 0 else None),
+                     "margin": margin, **{k: f(v) for k, v in r.items()}})
+
+    def flat(bucket: dict, label: str) -> list:
+        out = []
+        for key, acc in bucket.items():
+            out.append({label: key, "events": acc["events"], "margin": float((acc["profit"] / acc["income"] * 100).quantize(Decimal("0.1"))) if acc["income"] > 0 else None, **{k: f(acc[k]) for k in keys}})
+        return out
+    totals = {k: round(sum(r[k] for r in rows), 2) for k in keys}
+    income = sum((b["income"] for b in by_month.values()), zero)
+    totals["margin"] = float((pay_core.D(str(totals["profit"])) / income * 100).quantize(Decimal("0.1"))) if income > 0 else None
+    return {"from": start.isoformat(), "to": end.isoformat(), "events": rows, "totals": totals, "by_client": sorted(flat(by_client, "client"), key=lambda x: -x["profit"]),
+            "by_month": sorted(flat(by_month, "month"), key=lambda x: x["month"])}

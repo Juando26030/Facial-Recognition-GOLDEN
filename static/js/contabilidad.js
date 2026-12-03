@@ -100,9 +100,13 @@
     }).join('') : empty('Este evento todavía no tiene facturas.');
     const team = d.team.length ? '<div class="gw-table-wrap"><table class="gw-table"><caption class="gw-sr-only">Personal del evento y lo que se le paga</caption><thead><tr><th scope="col">Persona</th><th scope="col">Jornadas</th><th scope="col" class="gw-ct__num">Tarifa propia</th><th scope="col" class="gw-ct__num">Valor acordado aquí</th><th scope="col" class="gw-ct__num">Total</th></tr></thead><tbody>' +
       d.team.map((p) => `<tr><td><strong>${esc(p.name)}</strong><span class="gw-ct__sub">${esc(p.username)}</span></td><td>${p.shifts.length ? p.shifts.map((s) => `${dmy(s.day).slice(0, 5)} ${esc(s.type_name)}${s.status !== 'on_time' ? ' (' + SHIFT[s.status].toLowerCase() + ')' : ''}${s.paid ? ' ✓' : ''}`).join('<br>') : '<span class="gw-ct__sub">Sin jornadas marcadas</span>'}</td><td class="gw-ct__num">${p.own_rate != null ? money(p.own_rate) : '—'}</td><td class="gw-ct__num"><input class="gw-input gw-ct__input" inputmode="decimal" data-rate="${p.staff_id}" value="${p.agreed != null ? p.agreed : ''}" placeholder="Sin acordar" aria-label="Valor acordado para ${esc(p.name)}"></td><td class="gw-ct__num">${money(p.total)}</td></tr>`).join('') + '</tbody></table></div><p class="gw-hint">Las jornadas las marca el coordinador en «Usuarios del evento › Jornadas». Escribe un valor acordado y sal de la casilla para guardarlo.</p>' : empty('Este evento no tiene digitadores asignados.');
+    const costs = d.costs.length ? '<div class="gw-table-wrap"><table class="gw-table"><caption class="gw-sr-only">Gastos del evento</caption><thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">Proveedor</th><th scope="col">Detalle</th><th scope="col" class="gw-ct__num">Valor</th><th scope="col">Acciones</th></tr></thead><tbody>' +
+      d.costs.map((c) => `<tr><td>${dmy(c.cost_date)}</td><td>${esc(c.category_label)}</td><td>${esc(c.provider)}</td><td>${esc(c.description)}</td><td class="gw-ct__num">${money(c.amount)}</td><td><span class="gw-ct__actions">${c.has_file ? `<a class="gw-btn gw-btn--ghost gw-btn--sm" href="/api/accounting/costs/${c.id}/file" target="_blank" rel="noopener">Soporte</a>` : ''}<button type="button" class="gw-btn gw-btn--ghost gw-btn--sm" data-act="delcost" data-cost="${c.id}">Quitar</button></span></td></tr>`).join('') +
+      `<tr><td colspan="4"><strong>Total</strong></td><td class="gw-ct__num"><strong>${money(d.costs.reduce((a, c) => a + c.amount, 0))}</strong></td><td></td></tr></tbody></table></div>` : empty('Sin gastos registrados. Los digitadores y las legalizaciones del coordinador se suman solos en «Resultado».');
     evDetail.innerHTML = `<div class="gw-ct__head"><div><button type="button" class="gw-btn gw-btn--ghost gw-btn--sm" data-act="back">${icon('chevron')} Volver a los eventos</button><h2 class="gw-tabpanel__title">${esc(ev.name)}</h2><p class="gw-tabpanel__lead">${esc(ev.client)} · ${esc(ev.code)} · ${dmy(ev.start)}${ev.end && ev.end !== ev.start ? ' a ' + dmy(ev.end) : ''}</p></div><button type="button" class="gw-btn gw-btn--primary" data-act="newinv">Registrar factura</button></div>` +
       `<div class="gw-ct__stats">${stat('Facturado', money(t.invoiced))}${stat('Cobrado', money(t.collected))}${stat('Por cobrar', money(t.pending), false)}${stat('Digitadores', money(t.staff_cost))}</div>` +
       `<h3 class="gw-ct__h3">Facturas y cobros</h3>${invoices}` +
+      `<div class="gw-ct__head gw-ct__h3"><h3>Gastos del evento con proveedores</h3><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" data-act="newcost">Registrar gasto</button></div>${costs}` +
       `<h3 class="gw-ct__h3">Pago a digitadores de este evento</h3><form class="gw-ct__bar" id="ctPayCfg" autocomplete="off">` +
       select('Si llega tarde', 'late_mode', [['none', 'No descuenta'], ['fixed', 'Descuenta un valor fijo'], ['percent', 'Descuenta un porcentaje']], ps.late_mode) +
       field('Cuánto descuenta', 'late_value', `inputmode="decimal" value="${ps.late_value || ''}" placeholder="0"`) + field('Valor de la hora extra', 'extra_hour_value', `inputmode="decimal" value="${ps.extra_hour_value || ''}" placeholder="0"`) +
@@ -130,12 +134,23 @@
       '<div class="gw-field"><label class="gw-label" for="f_file">Soporte</label><input class="gw-input" type="file" id="f_file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp"><p class="gw-hint">Opcional. Máximo 10 MB.</p></div></div>';
     openForm('Registrar cobro', html, 'Registrar', async (fd) => { paintEvent(await upload(`/api/accounting/invoices/${inv.id}/collections`, fd)); toast('Cobro registrado', 'success'); });
   }
+  async function costForm() {
+    let names = [];
+    try { names = (await api('/api/accounting/providers')).providers.map((p) => p.name); } catch (e) { names = []; }
+    const html = '<div class="gw-ct__form"><div class="gw-ct__two">' + select('Tipo de gasto', 'category', cur.cost_categories, 'equipos') + field('Fecha', 'cost_date', `type="date" required value="${todayIso()}"`) + '</div>' +
+      `<div class="gw-field"><label class="gw-label" for="f_provider">Proveedor</label><input class="gw-input" id="f_provider" name="provider" maxlength="200" list="ctProvList" placeholder="Escribe el nombre; si es nuevo, se guarda solo"><datalist id="ctProvList">${names.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></div>` +
+      field('Detalle', 'description', 'maxlength="300" placeholder="Qué se pagó"') + field('Valor', 'amount', 'required inputmode="decimal" placeholder="Por ejemplo 350.000"') +
+      '<div class="gw-field"><label class="gw-label" for="f_file">Soporte</label><input class="gw-input" type="file" id="f_file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp"><p class="gw-hint">Opcional. Máximo 10 MB.</p></div></div>';
+    openForm('Registrar gasto del evento', html, 'Registrar', async (fd) => { paintEvent(await upload(`/api/accounting/events/${cur.event.id}/costs`, fd)); toast('Gasto registrado', 'success'); });
+  }
   evDetail.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]'); if (!b || !cur) return;
     const card = b.closest('[data-inv]'); const inv = card ? cur.invoices.find((i) => String(i.id) === card.dataset.inv) : null;
     const act = b.dataset.act;
     try {
       if (act === 'back') backToList();
+      else if (act === 'newcost') costForm();
+      else if (act === 'delcost') { if (await window.showConfirm('¿Quitar este gasto del evento?', { confirmLabel: 'Sí, quitar' })) { paintEvent(await api('/api/accounting/costs/' + b.dataset.cost, { method: 'DELETE' })); toast('Gasto quitado', 'success'); } }
       else if (act === 'newinv') invoiceForm(null);
       else if (act === 'edit' && inv) invoiceForm(inv);
       else if (act === 'collect' && inv) collectForm(inv);
@@ -207,6 +222,36 @@
     try { await api(`/api/accounting/payouts/${row.dataset.payout}/undo`, { method: 'POST' }); toast('Pago deshecho', 'success'); loadPayroll(); } catch (err) { fail(err); }
   });
 
+  /* ---------- Resultado (tablero de gerencia) ---------- */
+  const resBody = $('ctResBody');
+  let res = null;
+  const pct = (v) => (v == null ? '—' : String(v).replace('.', ',') + ' %');
+  const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const monthName = (m) => { const p = String(m).split('-'); return `${MONTHS[Number(p[1]) - 1] || ''} ${p[0]}`; };
+  function paintResult() {
+    if (!res) return;
+    const t = res.totals, view = $('ctResView').value;
+    $('ctResTotals').innerHTML = stat('Cotizado', money(t.quoted)) + stat('Facturado', money(t.invoiced)) + stat('Cobrado', money(t.collected)) + stat('Gastos', money(t.costs)) + stat('Utilidad', money(t.profit), t.profit < 0) + stat('Margen', pct(t.margin), t.margin != null && t.margin < 0);
+    const rows = res[view];
+    const first = view === 'events' ? 'Evento' : (view === 'by_client' ? 'Cliente' : 'Mes');
+    const label = (r) => view === 'events' ? `<strong>${esc(r.name)}</strong><span class="gw-ct__sub">${esc(r.client)} · ${dmy(r.start)}${r.income_basis === 'cotizado' ? ' · sin facturar' : ''}</span>` : (view === 'by_client' ? `<strong>${esc(r.client || 'Sin cliente')}</strong><span class="gw-ct__sub">${r.events} evento(s)</span>` : `<strong>${esc(monthName(r.month))}</strong><span class="gw-ct__sub">${r.events} evento(s)</span>`);
+    resBody.innerHTML = rows.length ? `<div class="gw-table-wrap"><table class="gw-table"><caption class="gw-sr-only">Resultado por ${first.toLowerCase()}</caption><thead><tr><th scope="col">${first}</th><th scope="col" class="gw-ct__num">Cotizado</th><th scope="col" class="gw-ct__num">Facturado</th><th scope="col" class="gw-ct__num">Cobrado</th><th scope="col" class="gw-ct__num">Digitadores</th><th scope="col" class="gw-ct__num">Proveedores</th><th scope="col" class="gw-ct__num">Legalizaciones</th><th scope="col" class="gw-ct__num">Infraestructura</th><th scope="col" class="gw-ct__num">Utilidad</th><th scope="col" class="gw-ct__num">Margen</th></tr></thead><tbody>` +
+      rows.map((r) => `<tr${view === 'events' ? ` class="gw-ct__row" data-ev="${r.id}" tabindex="0" role="button" aria-label="Abrir ${esc(r.name)}"` : ''}><td>${label(r)}</td><td class="gw-ct__num">${money(r.quoted)}</td><td class="gw-ct__num">${money(r.invoiced)}</td><td class="gw-ct__num">${money(r.collected)}</td><td class="gw-ct__num">${money(r.staff)}</td><td class="gw-ct__num">${money(r.providers)}</td><td class="gw-ct__num">${money(r.legalizations)}</td><td class="gw-ct__num">${money(r.infra)}</td><td class="gw-ct__num">${r.profit < 0 ? `<span class="gw-badge gw-badge--err">${money(r.profit)}</span>` : `<strong>${money(r.profit)}</strong>`}</td><td class="gw-ct__num">${pct(r.margin)}</td></tr>`).join('') + '</tbody></table></div>'
+      : empty('No hay eventos en esas fechas.');
+  }
+  async function loadResult() {
+    resBody.setAttribute('aria-busy', 'true');
+    const p = new URLSearchParams(); if ($('ctResFrom').value) p.set('desde', $('ctResFrom').value); if ($('ctResTo').value) p.set('hasta', $('ctResTo').value);
+    try { res = await api('/api/accounting/management?' + p.toString()); if (!$('ctResFrom').value) $('ctResFrom').value = res.from; if (!$('ctResTo').value) $('ctResTo').value = res.to; paintResult(); }
+    catch (e) { resBody.innerHTML = empty(e.message); }
+    resBody.removeAttribute('aria-busy');
+  }
+  $('ctResFilter').addEventListener('submit', (e) => { e.preventDefault(); loadResult(); });
+  $('ctResView').addEventListener('change', paintResult);
+  const openFromResult = (r) => { showTab('eventos'); openEvent(r.dataset.ev); };
+  resBody.addEventListener('click', (e) => { const r = e.target.closest('[data-ev]'); if (r) openFromResult(r); });
+  resBody.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target.closest('[data-ev]'); if (r) { e.preventDefault(); openFromResult(r); } });
+
   /* ---------- Digitadores ---------- */
   const dirBody = $('ctDirBody');
   let dir = [], methods = [];
@@ -257,7 +302,7 @@
 
   /* ---------- arranque ---------- */
   loaders.eventos = () => { if (!cur) loadEvents(); };
-  loaders.liquidacion = loadPayroll; loaders.digitadores = loadDir; loaders.tipos = loadTypes;
+  loaders.resultado = loadResult; loaders.liquidacion = loadPayroll; loaders.digitadores = loadDir; loaders.tipos = loadTypes;
   const wanted = new URLSearchParams(location.search).get('evento');
   showTab((location.hash || '').replace('#', '') || 'eventos');
   if (wanted && /^\d+$/.test(wanted)) openEvent(wanted);

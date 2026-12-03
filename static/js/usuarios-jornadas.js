@@ -1,5 +1,5 @@
 /* «Jornadas» (Usuarios del evento; docs/30 fase 3): por día, qué jornada hizo cada persona del evento, cómo llegó y sus horas extra. La marca el coordinador y contabilidad la liquida.
-   Se guarda AL INSTANTE (PUT /api/events/{id}/staff-shifts). Aquí no se ven valores ni tarifas. Delegación de eventos; sin onclick en línea. Requiere conexión. */
+   Se guarda AL INSTANTE (PUT /api/events/{id}/staff-shifts). Aquí no se ven valores ni tarifas. Delegación de eventos; sin manejadores en línea. Requiere conexión. */
 (function () {
   'use strict';
   const root = document.getElementById('shRoot');

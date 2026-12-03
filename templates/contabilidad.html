@@ -47,6 +47,7 @@
     <div class="gw-tabs">
       <div class="gw-tablist" role="tablist" aria-label="Secciones de contabilidad">
         <button type="button" class="gw-tab" role="tab" id="ctTabEventos" data-ct-tab="eventos" aria-controls="ctEventos" aria-selected="true"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-calendar"/></svg><span class="gw-tab__name">Eventos</span><span class="gw-tab__sum">Facturas y cobros</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabRes" data-ct-tab="resultado" aria-controls="ctRes" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-chart"/></svg><span class="gw-tab__name">Resultado</span><span class="gw-tab__sum">Lo que entra frente a lo que cuesta</span></button>
         <button type="button" class="gw-tab" role="tab" id="ctTabLiq" data-ct-tab="liquidacion" aria-controls="ctLiq" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-sheet"/></svg><span class="gw-tab__name">Liquidación</span><span class="gw-tab__sum">Qué se le debe a cada uno</span></button>
         <button type="button" class="gw-tab" role="tab" id="ctTabDir" data-ct-tab="digitadores" aria-controls="ctDir" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-users"/></svg><span class="gw-tab__name">Digitadores</span><span class="gw-tab__sum">Tarifas y datos de pago</span></button>
         <button type="button" class="gw-tab" role="tab" id="ctTabTipos" data-ct-tab="tipos" aria-controls="ctTipos" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-settings"/></svg><span class="gw-tab__name">Tipos de jornada</span><span class="gw-tab__sum">Cuánto vale cada una</span></button>
@@ -65,6 +66,18 @@
           <div id="ctEvBody" aria-busy="true">{{ skeleton('list', rows=5, label='Cargando los eventos…') }}</div>
         </div>
         <div id="ctEvDetail" hidden></div>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="ctRes" aria-labelledby="ctTabRes" hidden>
+        <div class="gw-tabpanel__head"><h2 class="gw-tabpanel__title">Resultado por evento</h2><p class="gw-tabpanel__lead">Lo cotizado, facturado y cobrado de cada evento frente a lo que costó: digitadores, proveedores, legalizaciones aprobadas e infraestructura (repartida según lo que usó cada evento). La utilidad se calcula sobre lo facturado; si aún no hay factura, sobre lo cotizado.</p></div>
+        <form class="gw-ct__bar" id="ctResFilter" autocomplete="off">
+          <div class="gw-field"><label class="gw-label" for="ctResFrom">Desde</label><input class="gw-input" type="date" id="ctResFrom"></div>
+          <div class="gw-field"><label class="gw-label" for="ctResTo">Hasta</label><input class="gw-input" type="date" id="ctResTo"></div>
+          <div class="gw-field"><label class="gw-label" for="ctResView">Ver por</label><select class="gw-select" id="ctResView"><option value="events">Evento</option><option value="by_client">Cliente</option><option value="by_month">Mes</option></select></div>
+          <button type="submit" class="gw-btn gw-btn--secondary">Actualizar</button>
+        </form>
+        <div class="gw-ct__stats" id="ctResTotals" aria-live="polite"></div>
+        <div id="ctResBody" aria-busy="true">{{ skeleton('list', rows=5, label='Calculando el resultado…') }}</div>
       </section>
 
       <section class="gw-tabpanel" role="tabpanel" id="ctLiq" aria-labelledby="ctTabLiq" hidden>

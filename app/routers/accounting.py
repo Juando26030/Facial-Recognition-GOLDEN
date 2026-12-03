@@ -38,7 +38,7 @@ from app import accounting as acc
 from app import audit_actions, company, event_archive, notify_hooks, pay_core, reminders
 from app.auth import get_event_for_staff, require_platform_role_or_any, require_role_excluding
 from app.database import get_db
-from app.models import (Event, EventCollection, EventInvoice, EventPaySettings, EventStaffAttendance, EventStaffRate, EventStaffShift, PayShiftType, StaffPaymentInfo, StaffPayout, StaffUser,
+from app.models import (Event, EventCollection, EventCost, EventInvoice, EventPaySettings, EventStaffAttendance, EventStaffRate, EventStaffShift, PayShiftType, Provider, StaffPaymentInfo, StaffPayout, StaffUser,
                         Tenant)
 from app.storage import get_storage, key_of
 from app.timeutil import utcnow
@@ -164,6 +164,7 @@ def _detail(db: Session, event: Event) -> dict:
         "team": [{"staff_id": s.id, "name": acc.staff_name(s), "username": s.username, "agreed": acc.f(agreed[s.id]) if s.id in agreed else None,
                   "own_rate": acc.f(own[s.id]) if own.get(s.id) is not None else None, "shifts": by_staff.get(s.id, []), "total": round(sum(j["total"] for j in by_staff.get(s.id, [])), 2)} for s in team],
         "collect_methods": list(acc.COLLECT_METHODS),
+        "costs": acc.event_costs_json(db, event.id), "cost_categories": [list(c) for c in acc.COST_CATEGORIES],
     }
 
 
@@ -326,6 +327,112 @@ def collection_file(collection_id: int, db: Session = Depends(get_db), staff: St
     if col is None or not col.file_key:
         raise HTTPException(status_code=404, detail="Ese cobro no tiene soporte")
     return get_storage().response(col.file_key, filename=col.file_name or f"cobro-{col.id}", headers={"Cache-Control": "no-store"})
+
+
+# ------------------------------------------------------------------ gastos del evento con proveedores y tablero de gerencia (docs/30, fase 4)
+def _provider(db: Session, name: Optional[str]) -> Optional[Provider]:
+    """El proveedor con ese nombre (sin distinguir mayúsculas); si no existe, se crea. Vacío = sin proveedor."""
+    clean = _text(name, 200)
+    if not clean:
+        return None
+    p = db.query(Provider).filter(Provider.name.ilike(clean.replace("%", "").replace("_", " "))).order_by(Provider.id).first()
+    if p is None:
+        p = Provider(name=clean, created_at=utcnow())
+        db.add(p)
+        db.flush()
+    elif p.archived_at is not None:
+        p.archived_at = None
+    return p
+
+
+@router.get("/accounting/providers")
+def list_providers(db: Session = Depends(get_db), staff: StaffUser = Depends(ACC)):
+    rows = db.query(Provider).filter(Provider.archived_at.is_(None)).order_by(Provider.name).limit(2000).all()
+    return _json({"providers": [{"id": p.id, "name": p.name, "tax_id": p.tax_id or "", "phone": p.phone or "", "email": p.email or ""} for p in rows]})
+
+
+class ProviderIn(BaseModel):
+    name: Optional[str] = Field(None, max_length=200)
+    tax_id: Optional[str] = Field(None, max_length=40)
+    phone: Optional[str] = Field(None, max_length=40)
+    email: Optional[str] = Field(None, max_length=200)
+    archived: Optional[bool] = None
+
+
+@router.put("/accounting/providers/{provider_id}")
+def edit_provider(provider_id: int, body: ProviderIn, db: Session = Depends(get_db), staff: StaffUser = Depends(ACC)):
+    p = db.get(Provider, provider_id)
+    if p is None:
+        raise HTTPException(status_code=404, detail="Ese proveedor no existe")
+    sent = body.model_dump(exclude_unset=True)
+    if "name" in sent:
+        name = _text(body.name, 200)
+        if not name:
+            raise HTTPException(status_code=400, detail="Escribe el nombre del proveedor")
+        p.name = name
+    for field, limit in (("tax_id", 40), ("phone", 40), ("email", 200)):
+        if field in sent:
+            setattr(p, field, _text(getattr(body, field), limit))
+    if body.archived is not None:
+        p.archived_at = utcnow() if body.archived else None
+    audit_actions.record(db, staff, "update", "provider", p.id, p.name, None)
+    db.commit()
+    return list_providers(db, staff)
+
+
+@router.post("/accounting/events/{event_id}/costs")
+def add_cost(event_id: int, category: str = Form("otros"), provider: str = Form(""), description: str = Form(""), amount: str = Form(...), cost_date: str = Form(...),
+             file: UploadFile = File(None), db: Session = Depends(get_db), staff: StaffUser = Depends(ACC)):
+    event = _event(db, event_id)
+    if category not in acc.COST_LABEL:
+        raise HTTPException(status_code=400, detail="Elige el tipo de gasto de la lista")
+    prov = _provider(db, provider)
+    cost = EventCost(event_id=event.id, category=category, provider_id=prov.id if prov else None, description=_text(description, 300),
+                     amount=_money(amount, "Valor", required=True, positive=True), cost_date=_day(cost_date, "Fecha", required=True), created_by_id=staff.id, created_at=utcnow())
+    db.add(cost)
+    db.flush()
+    cost.file_key, cost.file_name = _store("gastos", cost.id, file)
+    audit_actions.record(db, staff, "create", "event_cost", cost.id, None, f"evento {event.id}")
+    db.commit()
+    return _json(_detail(db, event))
+
+
+@router.delete("/accounting/costs/{cost_id}")
+def delete_cost(cost_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(ACC)):
+    cost = db.get(EventCost, cost_id)
+    if cost is None:
+        raise HTTPException(status_code=404, detail="Ese gasto no existe")
+    event, key = _event(db, cost.event_id), cost.file_key
+    audit_actions.record(db, staff, "delete", "event_cost", cost.id, None, f"evento {cost.event_id}")
+    db.delete(cost)
+    db.commit()
+    if key:
+        try:
+            get_storage().delete(key)
+        except Exception:  # noqa: BLE001
+            pass
+    return _json(_detail(db, event))
+
+
+@router.get("/accounting/costs/{cost_id}/file")
+def cost_file(cost_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(ACC)):
+    cost = db.get(EventCost, cost_id)
+    if cost is None or not cost.file_key:
+        raise HTTPException(status_code=404, detail="Ese gasto no tiene soporte")
+    return get_storage().response(cost.file_key, filename=cost.file_name or f"gasto-{cost.id}", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/accounting/management")
+def management(desde: Optional[str] = None, hasta: Optional[str] = None, db: Session = Depends(get_db), staff: StaffUser = Depends(ACC)):
+    """Tablero de gerencia: cotizado, facturado y cobrado frente a los gastos de cada evento (digitadores, proveedores, legalizaciones aprobadas e infraestructura), con utilidad y margen."""
+    today = acc.today()
+    end = _day(hasta, "Hasta") or today
+    start = _day(desde, "Desde") or (today.replace(day=1) - timedelta(days=150)).replace(day=1)
+    if start > end:
+        raise HTTPException(status_code=400, detail="La fecha inicial es posterior a la final")
+    if (end - start).days > 800:
+        raise HTTPException(status_code=400, detail="Elige un rango de máximo dos años")
+    return _json(acc.management(db, start, end))
 
 
 # ------------------------------------------------------------------ reglas de pago del evento
