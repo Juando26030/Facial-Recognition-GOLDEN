@@ -114,7 +114,7 @@ def notify(db: Session, staff_ids: Iterable[int], *, kind: str, title: str, body
     return created
 
 
-@jobs.handler(PUSH_KIND)
+@jobs.handler("notification_push")
 def run_push(payload: dict) -> None:
     """Manda el aviso a todos los celulares/navegadores suscritos de la cuenta. Idempotente a efectos prácticos (un reintento repite la notificación con el mismo `tag`: el sistema la reemplaza, no la duplica)."""
     if not webpush.enabled():

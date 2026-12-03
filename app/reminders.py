@@ -53,7 +53,7 @@ def _hhmm(when: Optional[datetime]) -> str:
     return to_local(when).strftime("%d/%m %H:%M") if when else ""
 
 
-@jobs.handler(KIND)
+@jobs.handler("reminder_fire")
 def run(payload: dict) -> None:
     src, ref_id, at = payload.get("src"), int(payload.get("id") or 0), payload.get("at")
     with SessionLocal() as db:

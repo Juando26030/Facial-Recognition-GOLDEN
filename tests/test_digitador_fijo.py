@@ -44,7 +44,7 @@ def test_login_from_two_devices_at_once_without_approval_and_asks_who_is_using_i
         r = c.post("/login", data={"username": "apoyo1", "password": pw}, follow_redirects=False)
         assert r.status_code in (302, 303) and "/ingreso/espera" not in r.headers["location"]          # sin fila de espera del coordinador
     assert a.get("/api/my-events").status_code == 403                                              # todavía no dijo quién es
-    assert a.get("/", follow_redirects=False).headers["location"] == "/quien-usa"
+    assert a.get("/", follow_redirects=False, headers={"accept": "text/html"}).headers["location"] == "/quien-usa"
     assert a.post("/quien-usa", data={"person": "x"}, follow_redirects=False).status_code == 400
     assert a.post("/quien-usa", data={"person": "Laura Gómez"}, follow_redirects=False).status_code == 303
     assert b.post("/quien-usa", data={"person": "Pedro Ruiz"}, follow_redirects=False).status_code == 303

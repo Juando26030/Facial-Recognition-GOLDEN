@@ -24,6 +24,8 @@ PUBLIC_ROUTES = {
     ("auth.py", "GET", "/login"), ("auth.py", "POST", "/login"), ("auth.py", "GET", "/api/session/idle"), ("auth.py", "POST", "/api/session/touch"),
     ("auth.py", "POST", "/logout"), ("auth.py", "GET", "/api/password-policy"), ("auth.py", "GET", "/olvide-contrasena"), ("auth.py", "POST", "/olvide-contrasena"),
     ("auth.py", "GET", "/restablecer/{token}"), ("auth.py", "POST", "/restablecer/{token}"), ("auth.py", "GET", "/cambiar-contrasena"), ("auth.py", "POST", "/cambiar-contrasena"),
+    ("auth.py", "GET", "/quien-usa"), ("auth.py", "POST", "/quien-usa"),          # 0175: cuenta fija; exigen la sesión ya abierta (staff_user_id) y la marca de cuenta compartida
+   
     ("certificates_public.py", "GET", "/c/{token}"), ("certificates_public.py", "GET", "/c/{token}/lookup"), ("certificates_public.py", "GET", "/c/{token}/asset/{tenant_id}/{filename}"),
     ("clean_url.py", "GET", "/{evento}"), ("clean_url.py", "GET", "/{evento}/{formulario}"),
     ("contacts.py", "GET", "/contacto/{token}"), ("contacts.py", "GET", "/contacto/{token}/data"), ("contacts.py", "POST", "/contacto/{token}/share"),
