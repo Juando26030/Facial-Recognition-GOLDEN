@@ -2785,3 +2785,72 @@ class BingoClaim(Base):
     balls_drawn = Column(Integer, nullable=False, default=0, server_default='0')
     checked_by_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+# ------------------------------------------------------------------ Asamblea (0179, docs/30 fase 6)
+class AssemblyConfig(Base):
+    """Ajustes de la asamblea de un evento (quórum, tope de poderes, área delimitada) y el código de su pantalla pública (/asamblea/<token>)."""
+    __tablename__ = 'assembly_configs'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, unique=True)
+    settings_json = Column(Text, nullable=True)
+    display_token = Column(String(64), nullable=True, unique=True)
+    updated_at = Column(DateTime, nullable=True, default=utcnow, onupdate=utcnow)
+
+
+class AssemblyVoter(Base):
+    """Persona del evento que vota. Peso que cuenta = `weight` + `extra_weight`. `proxy_voter_id` = a quién le dio poder (esa persona vota por ella). `token` = su enlace personal."""
+    __tablename__ = 'assembly_voters'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = Column(String, nullable=False)
+    name = Column(String(200), nullable=True)
+    unit = Column(String(80), nullable=True)
+    weight = Column(Numeric(12, 4), nullable=False, default=1, server_default='1')
+    extra_weight = Column(Numeric(12, 4), nullable=False, default=0, server_default='0')
+    extra_note = Column(String(200), nullable=True)
+    token = Column(String(64), nullable=False, unique=True)
+    proxy_voter_id = Column(Integer, ForeignKey('assembly_voters.id', ondelete='SET NULL'), nullable=True)
+    proxy_file_key = Column(String, nullable=True)
+    proxy_file_name = Column(String, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint('event_id', 'user_id', name='uq_assembly_voters_person'),)
+
+
+class AssemblyQuestion(Base):
+    """Pregunta de la asamblea. `kind` yes_no | single | multiple; `status` draft | open | closed. Al cerrarla el resultado queda congelado en `result_json`."""
+    __tablename__ = 'assembly_questions'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = Column(Integer, nullable=False, default=0, server_default='0')
+    text = Column(String(500), nullable=False)
+    kind = Column(String(10), nullable=False, default='yes_no', server_default='yes_no')
+    options_json = Column(Text, nullable=False)
+    majority = Column(String(10), nullable=False, default='simple', server_default='simple')
+    majority_percent = Column(Numeric(5, 2), nullable=False, default=50, server_default='50')
+    secret = Column(Boolean, nullable=False, default=False, server_default=text('false'))
+    status = Column(String(8), nullable=False, default='draft', server_default='draft')
+    opened_at = Column(DateTime, nullable=True)
+    closed_at = Column(DateTime, nullable=True)
+    result_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class AssemblyVote(Base):
+    """Un voto: uno por votante y pregunta, con el peso que tenía al votar. Solo se INSERTA. `voter_id` = de quién es el peso; `cast_by_voter_id` = quién lo emitió (distinto si fue por poder);
+    `via` phone | operator | proxy; `status` valid | annulled (fuera del área delimitada o sin ubicación)."""
+    __tablename__ = 'assembly_votes'
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    question_id = Column(Integer, ForeignKey('assembly_questions.id', ondelete='CASCADE'), nullable=False, index=True)
+    voter_id = Column(Integer, ForeignKey('assembly_voters.id', ondelete='CASCADE'), nullable=False)
+    cast_by_voter_id = Column(Integer, nullable=True)
+    options_json = Column(String(400), nullable=False)
+    weight = Column(Numeric(12, 4), nullable=False)
+    via = Column(String(10), nullable=False, default='phone', server_default='phone')
+    status = Column(String(10), nullable=False, default='valid', server_default='valid')
+    annul_reason = Column(String(120), nullable=True)
+    lat = Column(Float, nullable=True)
+    lng = Column(Float, nullable=True)
+    operator_id = Column(Integer, ForeignKey('staff_users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    __table_args__ = (UniqueConstraint('question_id', 'voter_id', name='uq_assembly_votes_once'),)

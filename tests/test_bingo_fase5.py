@@ -112,7 +112,7 @@ def test_chosen_winner_game_runs_ball_by_ball_and_only_that_card_wins(client, fa
     assert g["status"] == "ready" and g["balls"] == [] and g["is_random"] is False and g["stop_at"] is None
     d = client.post(f"{api}/games/{g['id']}/start").json()
     stop = d["current"]["stop_at"]
-    assert d["current"]["status"] == "running" and 5 <= stop <= 75 and "order" not in json.dumps(d)
+    assert d["current"]["status"] == "running" and 5 <= stop <= 75 and '"order_json"' not in json.dumps(d) and '"order":' not in json.dumps(d) and d["current"]["balls"] == []
     assert client.post(f"{api}/games/{g['id']}/pause").status_code == 400                                                    # la pausa es del ritmo automático
     seen = []
     for i in range(stop):

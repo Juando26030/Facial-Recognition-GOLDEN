@@ -1,0 +1,127 @@
+{# Asamblea (docs/30 fase 6): votación, votantes y ajustes. Solo tokens --gw-* y clases .gw-*; sin JS en línea (static/js/asamblea.js). La pantalla del proyector es /asamblea/<token>. #}
+{% macro ic(name, cls='') %}<svg class="gw-icon {{ cls }}" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-{{ name }}"/></svg>{% endmacro %}
+<!DOCTYPE html>
+{% from "_gw_skeleton.html" import skeleton %}
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Asamblea | Orum</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    {% include "_gw_head.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-asamblea.css') }}">
+    <script src="{{ url_for('static', path='js/toast.js') }}"></script>
+    <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
+    <script src="{{ url_for('static', path='js/theme.js') }}"></script>
+    <script src="{{ url_for('static', path='js/asamblea.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body class="gw-page gw-shell has-sidebar">
+<a class="gw-skip" href="#contenido">Ir al contenido</a>
+{% include "_sidebar.html" %}
+<header class="golden-header">
+  <div class="golden-header-container">
+    <a href="/kiosk/{{ event.id }}" class="golden-logo">
+      {% if event_logo_url(event) %}<img src="{{ event_logo_url(event) }}" alt="Logo" {{ event_logo_attrs(event) }}>{% endif %}
+    </a>
+    <nav class="golden-nav" aria-label="Sesión">
+      {% include "_gw_theme_toggle.html" %}
+      <span class="gw-shell__who" title="{{ staff_name }} ({{ staff_role }})">{{ staff_name }} ({{ staff_role }})</span>
+      <form action="/logout" method="post"><button type="submit" class="gw-btn gw-btn--secondary gw-btn--sm">Salir</button></form>
+    </nav>
+  </div>
+</header>
+<div class="golden-content-spacer"></div>
+<div class="golden-event-strip">
+  <div class="golden-event-strip-inner">
+    <span><strong>Cliente/Cuenta:</strong> {{ event.tenant.name }}</span>
+    <span><strong>Evento:</strong> {{ event.name }}</span>
+    <span><strong>Código:</strong> {{ event.event_code }}</span>
+  </div>
+</div>
+<main class="golden-main" id="contenido">
+  <div class="gw-container gw-stack-lg" id="asRoot" data-event="{{ event.id }}">
+    <div class="gw-page-head">
+      <div class="gw-page-head__text">
+        <p class="gw-eyebrow">{{ company_name }}</p>
+        <h1 class="gw-page-head__title">Asamblea</h1>
+        <p class="gw-page-head__sub">Cada persona vota desde su celular con el peso que le corresponde. Aquí preparas las preguntas, abres y cierras cada votación y ves el resultado al instante.</p>
+      </div>
+      <div class="gw-page-head__actions">
+        <a class="gw-btn gw-btn--secondary gw-btn--sm" id="asOpenDisplay" href="#" target="_blank" rel="noopener" hidden>{{ ic('link', 'gw-icon--sm') }} Abrir la pantalla pública</a>
+        <a class="gw-btn gw-btn--secondary gw-btn--sm" href="/api/events/{{ event.id }}/assembly/acta.pdf" target="_blank" rel="noopener">{{ ic('download', 'gw-icon--sm') }} Acta en PDF</a>
+      </div>
+    </div>
+    <div class="gw-as__stats" id="asQuorum" aria-live="polite"></div>
+    <div class="gw-tabs">
+      <div class="gw-tablist" role="tablist" aria-label="Secciones de la asamblea">
+        <button type="button" class="gw-tab" role="tab" id="asTabVot" data-as-tab="votacion" aria-controls="asVot" aria-selected="true">{{ ic('hand', 'gw-tab__icon') }}<span class="gw-tab__name">Votación</span><span class="gw-tab__sum" id="asTabVotSum">Preguntas y resultados</span></button>
+        <button type="button" class="gw-tab" role="tab" id="asTabPer" data-as-tab="votantes" aria-controls="asPer" aria-selected="false" tabindex="-1">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Votantes</span><span class="gw-tab__sum" id="asTabPerSum">Peso, poderes y enlaces</span></button>
+        <button type="button" class="gw-tab" role="tab" id="asTabAj" data-as-tab="ajustes" aria-controls="asAj" aria-selected="false" tabindex="-1">{{ ic('settings', 'gw-tab__icon') }}<span class="gw-tab__name">Ajustes</span><span class="gw-tab__sum">Quórum, poderes, área y pantalla</span></button>
+      </div>
+
+      <section class="gw-tabpanel" role="tabpanel" id="asVot" aria-labelledby="asTabVot">
+        <div id="asQuestions" aria-busy="true">{{ skeleton('list', rows=3, label='Cargando la asamblea…') }}</div>
+        <h2 class="gw-as__h">Agregar una pregunta</h2>
+        <form class="gw-card gw-as__form" id="asNew" autocomplete="off" novalidate>
+          <div class="gw-field"><label class="gw-label" for="asText">Pregunta</label><input class="gw-input" id="asText" maxlength="500" placeholder="Por ejemplo: ¿Aprueba el presupuesto del próximo año?"></div>
+          <div class="gw-as__two">
+            <div class="gw-field"><label class="gw-label" for="asKind">Cómo se responde</label><select class="gw-select" id="asKind"></select></div>
+            <div class="gw-field"><label class="gw-label" for="asMajority">Qué se necesita para aprobar</label><select class="gw-select" id="asMajority"></select><p class="gw-hint" id="asMajorityHint"></p></div>
+          </div>
+          <div class="gw-field" id="asOptionsBox" hidden><label class="gw-label" for="asOptions">Opciones (una por línea)</label><textarea class="gw-input" id="asOptions" rows="4" placeholder="Opción A&#10;Opción B"></textarea></div>
+          <div class="gw-as__two">
+            <div class="gw-field" id="asPercentBox" hidden><label class="gw-label" for="asPercent">Porcentaje del total que se exige</label><input class="gw-input" id="asPercent" type="number" min="1" max="100" step="0.01" value="70"></div>
+            <label class="gw-check"><input type="checkbox" id="asSecret"> <span>Voto secreto (el acta no dice quién votó qué)</span></label>
+          </div>
+          <div class="gw-as__actions"><button type="submit" class="gw-btn gw-btn--secondary">Agregar en borrador</button><button type="button" class="gw-btn gw-btn--primary" id="asNewOpen">Agregar y abrir ya</button></div>
+        </form>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="asPer" aria-labelledby="asTabPer" hidden>
+        <div class="gw-card gw-as__form">
+          <h2 class="gw-card__title">Quiénes votan</h2>
+          <p class="gw-hint">Los votantes salen de las personas del evento. «Presente» es quien ya se registró en la puerta. Para cargar unidades y coeficientes sube un Excel con tres columnas: cédula, unidad y coeficiente (la primera fila son los títulos).</p>
+          <div class="gw-as__actions"><button type="button" class="gw-btn gw-btn--primary" id="asSync">Traer a las personas del evento</button><label class="gw-btn gw-btn--secondary" for="asImport">Subir Excel de coeficientes</label><input class="gw-sr-only" type="file" id="asImport" accept=".xlsx"><button type="button" class="gw-btn gw-btn--secondary" id="asSend">Enviar a cada uno su enlace por correo</button></div>
+        </div>
+        <form class="gw-as__bar" id="asVoterFilter" autocomplete="off">
+          <div class="gw-field gw-as__grow"><label class="gw-label" for="asVoterQ">Buscar</label><input class="gw-input" type="search" id="asVoterQ" placeholder="Nombre o unidad"></div>
+          <button type="submit" class="gw-btn gw-btn--secondary">Buscar</button>
+        </form>
+        <div id="asVoters"></div>
+      </section>
+
+      <section class="gw-tabpanel" role="tabpanel" id="asAj" aria-labelledby="asTabAj" hidden>
+        <form class="gw-card gw-as__form" id="asSettings" autocomplete="off">
+          <h2 class="gw-card__title">Quórum y poderes</h2>
+          <div class="gw-as__two">
+            <div class="gw-field"><label class="gw-label" for="asBasis">El quórum se mide por</label><select class="gw-select" id="asBasis"><option value="weight">Coeficientes (peso)</option><option value="people">Número de personas</option></select></div>
+            <div class="gw-field"><label class="gw-label" for="asQPercent">Se necesita más de este porcentaje</label><input class="gw-input" id="asQPercent" type="number" min="0" max="100" step="0.01"></div>
+            <div class="gw-field"><label class="gw-label" for="asMaxProxies">Poderes que puede llevar una persona</label><input class="gw-input" id="asMaxProxies" type="number" min="0" max="500"><p class="gw-hint">0 = sin tope.</p></div>
+          </div>
+          <fieldset class="gw-as__set"><legend class="gw-label">Área delimitada</legend>
+            <label class="gw-check"><input type="checkbox" id="asGeo"> <span>Solo vale el voto de quien esté en el lugar. Fuera del área o sin ubicación, el voto por celular queda anulado.</span></label>
+            <div class="gw-as__two">
+              <div class="gw-field"><label class="gw-label" for="asLat">Centro: latitud</label><input class="gw-input" id="asLat" inputmode="decimal"></div>
+              <div class="gw-field"><label class="gw-label" for="asLng">Centro: longitud</label><input class="gw-input" id="asLng" inputmode="decimal"></div>
+              <div class="gw-field"><label class="gw-label" for="asRadius">Radio en metros</label><input class="gw-input" id="asRadius" type="number" min="20" max="5000"></div>
+            </div>
+            <div><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="asHere">Tomar mi ubicación como centro</button></div>
+            <p class="gw-hint">Párate en el salón y pulsa «Tomar mi ubicación». Deja un radio amplio (150 m o más): el GPS bajo techo puede fallar varias decenas de metros. El voto que digita el operador no pide ubicación.</p>
+          </fieldset>
+          <div><button type="submit" class="gw-btn gw-btn--primary">Guardar ajustes</button></div>
+        </form>
+        <div class="gw-card gw-as__form">
+          <h2 class="gw-card__title">Pantalla pública (proyector)</h2>
+          <p class="gw-hint">Muestra el quórum y la votación en curso. No pide usuario ni contraseña y nunca muestra cédulas.</p>
+          <p class="gw-as__link" id="asDisplayUrl">Todavía no se ha creado el enlace.</p>
+          <div class="gw-as__actions"><button type="button" class="gw-btn gw-btn--secondary" id="asLinkMake">Crear enlace</button><button type="button" class="gw-btn gw-btn--ghost" id="asLinkCopy" hidden>Copiar</button></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>

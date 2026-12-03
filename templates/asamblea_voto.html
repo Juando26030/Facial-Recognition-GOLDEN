@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Votar — {{ event_name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/fonts-propias.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-asamblea-display.css') }}">
+    <script src="{{ url_for('static', path='js/asamblea-voto.js') }}" defer></script>
+  <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+</head>
+<body data-gw-no-credit class="as-page" data-token="{{ token }}">
+<main class="as-vote">
+  <h1>{{ event_name }}</h1>
+  <div class="as-me" id="avMe"></div>
+  <p class="as-msg" id="avMsg" role="status" aria-live="assertive" hidden></p>
+  <div id="avQuestions" aria-live="polite"><p class="as-idle">Cargando…</p></div>
+</main>
+</body>
+</html>

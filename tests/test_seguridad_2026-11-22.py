@@ -51,6 +51,9 @@ PUBLIC_ROUTES = {
     ("parametros.py", "GET", "/email-assets/{tenant_id}/{filename}"),          # imágenes de correos: nombre UUID
     ("queue.py", "GET", "/turno/{event_id}"), ("queue.py", "POST", "/turno/{event_id}/buscar"), ("queue.py", "GET", "/turno/{event_id}/{token}"), ("queue.py", "GET", "/turno/{event_id}/{token}/state"),
     ("reprint.py", "GET", "/reimpresion/{token}"), ("reprint.py", "POST", "/reimpresion/{token}"),
+    ("bingo.py", "GET", "/bingo/{token}"), ("bingo.py", "GET", "/bingo/{token}/state"), ("bingo.py", "GET", "/bingo/c/{token}"), ("bingo.py", "GET", "/bingo/c/{token}/state"),          # pantalla y cartón del bingo: solo balotas que ya salieron y el cartón de ese enlace
+    ("assembly.py", "GET", "/asamblea/{token}"), ("assembly.py", "GET", "/asamblea/{token}/state"), ("assembly.py", "GET", "/asamblea/v/{token}"), ("assembly.py", "GET", "/asamblea/v/{token}/state"),
+    ("assembly.py", "POST", "/asamblea/v/{token}/vote"),          # asamblea: proyector y enlace PERSONAL del votante (el código secreto es la credencial)
     ("roulette.py", "GET", "/r/{token}"), ("roulette.py", "GET", "/r/{token}/state"), ("roulette.py", "POST", "/r/{token}/spin"), ("roulette.py", "GET", "/r/{token}/asset/{tenant_id}/{filename}"),
     ("server_keys.py", "POST", "/node/key/claim"),
     ("stats_links.py", "GET", "/ver/e/{token}"), ("stats_links.py", "GET", "/ver/tv/{token}"), ("stats_links.py", "GET", "/api/ver/{token}/tv"), ("stats_links.py", "GET", "/api/ver/{token}/logo"),

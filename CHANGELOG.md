@@ -8,6 +8,18 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-03 — Fase 6 del bloque de diciembre: asamblea con voto ponderado (migración `0179_asamblea`; **Rama**: pruebas con base solo en GitHub)
+- **Módulo «Asamblea» en el kiosco** (coordinador en adelante), para copropiedades o cualquier grupo que decide algo.
+- **Votantes:** salen de las personas del evento («Traer a las personas del evento») o de un Excel con cédula, unidad y coeficiente. Cada uno tiene su peso y, aparte, un **peso extra** que le dé la asamblea. «Presente» = registrado en la puerta.
+- **Poderes:** un votante le da poder a otro, con soporte adjunto; quien lo lleva vota también por su representado (votos separados, cada uno con su peso, marcados «por poder»). **Tope de poderes por persona** configurable; sin cadenas. Si el titular está presente, vota él.
+- **Quórum en vivo** por coeficientes o por personas, con el porcentaje que se exija.
+- **Preguntas:** sí/no/abstención, una opción o varias; mayoría simple, absoluta de los presentes o calificada del total (con su porcentaje); voto secreto o nominal; orden arrastrable; abrir y cerrar; **agregar preguntas y opciones en vivo**. Al cerrar, el resultado queda congelado.
+- **Votar:** cada persona desde su celular con su enlace personal (se copia o se envía por correo por la cola); quien no tenga celular vota por el operador (queda marcado). Un voto por persona y pregunta; los votos solo se insertan.
+- **Área delimitada (opcional):** centro («Tomar mi ubicación») y radio. Encendida, el voto por celular fuera del área o sin ubicación queda ANULADO, sin revisión manual; el celular se lo advierte antes de enviarlo.
+- **Pantalla pública** `/asamblea/<código>` con quórum, barras en vivo y decisión (una votación secreta abierta solo muestra cuántos han votado). **Acta en PDF** con quórum, resultados y votos nominales.
+- Costo de nube: las pantallas públicas leen una copia en memoria (la base se lee máximo cada 2 s por instancia con una votación abierta y cada 10 s sin ella) y solo consultan con la pestaña a la vista.
+- Pendiente: el acta con las plantillas del diseñador de PDF del CRM (hoy tiene un formato fijo) y dibujar el área sobre un mapa (hoy es centro + radio).
+
 ## 2026-12-03 — Fase 5 del bloque de diciembre: bingo del evento y voz en la ruleta (migración `0178_bingo`; **Rama**: pruebas con base solo en GitHub)
 - **Módulo «Bingo» en el kiosco** (junto a la Ruleta; coordinador en adelante): 75 balotas, figuras línea, fila, cuatro esquinas, X, L, marco, cartón lleno y figura propia dibujada en la cuadrícula.
 - **Tres tipos de cartón** (se encienden en Ajustes): **virtuales** (cada persona abre su enlace en el celular y las balotas se marcan solas), **impresos por Orum** (PDF, 4 por hoja, numerados y con el nombre) y **externos** (comprados: se digitan sus números para poder verificarlos o elegirlos).
