@@ -23,7 +23,9 @@ def _event_row(db: Session, e: Event) -> dict:
             "last_upload_at": e.local_last_upload_at.isoformat() if e.local_last_upload_at else None,
             "last_attempt_at": e.sync_attempt_at.isoformat() if e.sync_attempt_at else None,
             "error": e.sync_error, "pending": node_sync.pending_counts(db, e), "local_only": node_sync.local_only_changes(db, e),
-            "shared": bool(e.local_shared), "last_pull_at": peer_changes.last_pull_at(e)}
+            "shared": bool(e.local_shared), "last_pull_at": peer_changes.last_pull_at(e),
+            "released_at": e.sync_released_at.isoformat() if e.sync_released_at else None,          # 0182: pasó a internet desde otro servidor (aquí ya no se registra)
+            "late_deadline": node_sync.late_deadline(e).isoformat() if e.sync_released_at else None}
 
 
 @router.get("/node-sync/status")

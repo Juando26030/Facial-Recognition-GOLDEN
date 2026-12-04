@@ -4,7 +4,7 @@ Lo que sube un nodo reutiliza la lógica idempotente que ya existe (`access-logs
 solo puede escribir en eventos que la nube tiene ARRENDADOS a su nombre (`Event.local_node_name`). Nada de datos personales en logs.
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
@@ -114,7 +114,10 @@ def revoke_node(node_id: int, db: Session = Depends(get_db), staff: StaffUser = 
 
 
 # ------------------------------------------------------------------------------------------------ lo que usa el servidor local (token de nodo)
-def _leased_event(db: Session, event_id: int, node: LocalNode, lock: bool = False) -> Event:
+def _leased_event(db: Session, event_id: int, node: LocalNode, lock: bool = False, late_ok: bool = False) -> Event:
+    """El evento, si este servidor lo tiene. 0182 (Pieza 4): con `late_ok` (rutas de SUBIDA) también si quedó fuera cuando el evento pasó entero a internet y sigue en plazo
+    (LATE_UPLOAD_DAYS): «subida tardía», con las mismas reglas de fusión de siempre. Marca `event.late_upload = True` (atributo de paso, no se guarda).
+    Fuera de plazo: 409 con X-Node-Code «released_expired»; nunca fue del grupo: el 409 de siempre."""
     q = db.query(Event).filter(Event.id == event_id)
     event = (q.with_for_update() if lock else q).first()          # F5-9 A-06: liberar con la fila bloqueada
     if event is None:
@@ -122,9 +125,25 @@ def _leased_event(db: Session, event_id: int, node: LocalNode, lock: bool = Fals
     from app.routers.node_api import node_tenant_allows
     if not node_tenant_allows(getattr(node, "tenant_id", None), event.tenant_id):          # 0163: servidor con cliente fijo: nada de eventos de otro cliente (aunque un arriendo viejo lo nombre)
         raise HTTPException(status_code=404, detail="Evento no encontrado")
+    event.late_upload = False
     if not event_lease.is_writer(event, node.name):          # el que lo tiene (o uno del grupo, si el evento es compartido: 0160)
-        raise HTTPException(status_code=409, detail="Este evento no está asignado a este servidor local")
+        late_check(event, node.name, late_ok)
     return event
+
+
+def late_check(event: Event, node_name: str, late_ok: bool) -> None:
+    """Este servidor NO tiene el evento: ¿es una subida tardía permitida? Si no, el 409 que corresponde."""
+    from app.routers.node_api import RELEASED_CODE, released_error
+    if event_lease.late_allowed(event, node_name):
+        if late_ok:
+            event.late_upload = True
+            return
+        released_error(event, node_name)                     # quedó fuera y sigue en plazo, pero esto no es una subida (liberar, ver servidores…): «ya pasó a internet»
+    if event_lease.was_left_out(event, node_name):
+        raise HTTPException(status_code=409, headers={"X-Node-Code": RELEASED_CODE + "_expired"},
+                            detail=f"Este evento pasó a internet desde otro servidor hace más de {event_lease.late_upload_days()} días: la nube ya no recibe lo que quedó aquí. "
+                                   "La copia completa sigue en este servidor; avisa a soporte.")
+    raise HTTPException(status_code=409, detail="Este evento no está asignado a este servidor local")
 
 
 def _upload_staff(db: Session, node: LocalNode, event: Event) -> StaffUser:
@@ -143,20 +162,24 @@ def node_ping(request: Request, db: Session = Depends(get_db), node: LocalNode =
     evento se entera (en su siguiente ciclo) de que ahora es compartido y empieza a bajar lo de los demás. Una lectura liviana más (índice por evento)."""
     ok, msg = node_auth.schema_compatible(request.headers.get("X-Node-Schema"))
     shared = [eid for (eid,) in db.query(Event.id).join(EventLocalNode, EventLocalNode.event_id == Event.id).filter(Event.local_shared.is_(True), EventLocalNode.node_name == node.name)]
-    return {"ok": True, "node": node.name, "cloud": versioning.local_version(), "compatible": ok, "message": msg, "shared_events": shared}
+    # 0182 (Pieza 4): eventos que pasaron ENTEROS a internet dejando fuera a este servidor (en plazo de subida tardía): así se entera aunque no sea compartido.
+    since = utcnow() - timedelta(days=event_lease.late_upload_days())
+    released = [e.id for e in db.query(Event).filter(Event.local_left_out_at.isnot(None), Event.local_left_out_at >= since)
+                if not event_lease.is_writer(e, node.name) and event_lease.late_allowed(e, node.name)]
+    return {"ok": True, "node": node.name, "cloud": versioning.local_version(), "compatible": ok, "message": msg, "shared_events": shared, "released_events": released}
 
 
 @router.post("/node/events/{event_id}/access-logs")
 def node_access_logs(event_id: int, body: dict, request: Request, db: Session = Depends(get_db), node: LocalNode = Depends(node_auth.require_node)):
     node_auth.require_compatible(request)
-    _leased_event(db, event_id, node)
+    _leased_event(db, event_id, node, late_ok=True)
     return api.sync_access_logs(event_id, body, db, node_auth.node_staff(db, node, via=True))
 
 
 @router.post("/node/events/{event_id}/outbox")
 def node_outbox(event_id: int, body: dict, request: Request, db: Session = Depends(get_db), node: LocalNode = Depends(node_auth.require_node)):
     node_auth.require_compatible(request)
-    _leased_event(db, event_id, node)
+    _leased_event(db, event_id, node, late_ok=True)
     return api.outbox_sync(event_id, body, db, node_auth.node_staff(db, node, via=True))
 
 
@@ -173,7 +196,7 @@ def node_records(event_id: int, body: dict, request: Request, db: Session = Depe
     """Historial hecho en el servidor local: impresiones de escarapela (`print_logs`) y cambios de personas (`person_changes`). Desde 0160 el cambio también se APLICA: «No registrado» borra los
     registros de la persona hechos hasta ese momento y la fecha de nacimiento se pone (app/node_extra.py). Idempotente por llave natural (persona + momento + tipo): repetir un lote no duplica. Si la persona no existe en la nube, el registro se da por recibido sin guardarlo."""
     node_auth.require_compatible(request)
-    event = _leased_event(db, event_id, node)
+    event = _leased_event(db, event_id, node, late_ok=True)
     staff = _upload_staff(db, node, event)
     prints, changes = (body or {}).get("print_logs") or [], (body or {}).get("person_changes") or []
     if len(prints) + len(changes) > 1000:
@@ -218,7 +241,7 @@ def node_extra_upload(event_id: int, body: dict, request: Request, db: Session =
     """0160: lo que antes se quedaba en el servidor local: ediciones de datos de personas, movimientos de áreas, entregas de inventario, turnos (y su estado) y llamados.
     Idempotente por llave natural (repetir un lote no duplica). Ver app/node_extra.py."""
     node_auth.require_compatible(request)
-    event = _leased_event(db, event_id, node)
+    event = _leased_event(db, event_id, node, late_ok=True)
     _upload_staff(db, node, event)
     if node_extra.count(body) > 2000:
         raise HTTPException(status_code=413, detail="Lote demasiado grande")
@@ -238,7 +261,7 @@ def _store_backup(event_id: int, node_name: str, data: bytes, file_key: str = ""
         if event is None or (node_tenant and event.tenant_id != node_tenant):          # 0163: servidor con cliente fijo
             raise HTTPException(status_code=404, detail="Evento no encontrado")
         if not event_lease.is_writer(event, node_name):
-            raise HTTPException(status_code=409, detail="Este evento no está asignado a este servidor local")
+            late_check(event, node_name, True)          # 0182: la copia completa también sube como subida tardía
         folder = local_backup.prefix(event.tenant_id, event.id, node_name)
         st = get_storage()
         if file_key:
@@ -287,7 +310,9 @@ async def node_backup_file(event_id: int, request: Request, key: str, node: Loca
 def node_uploaded(event_id: int, request: Request, db: Session = Depends(get_db), node: LocalNode = Depends(node_auth.require_node)):
     """El nodo avisa que terminó una subida completa: solo actualiza «última subida» (la que ve el equipo en la nube)."""
     node_auth.require_compatible(request)
-    event = _leased_event(db, event_id, node)
+    event = _leased_event(db, event_id, node, late_ok=True)
+    if event.late_upload:
+        return {**event_lease.serialize(event), "released": True}          # 0182: subida tardía terminada; el evento ya está en internet (nada que marcar)
     event_lease.mark_uploaded(event)
     db.commit()
     return event_lease.serialize(event)
