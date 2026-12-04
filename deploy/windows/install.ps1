@@ -1,19 +1,66 @@
 ﻿# Instalación del servidor local (Fase 6). La corre el instalador (GoldenLocal.iss) con permisos de administrador; también se puede volver a correr (es repetible: no pisa la base ni los secretos).
 # Hace: carpetas, secretos, base PostgreSQL (servicio), migraciones, certificados HTTPS, servicios de Windows (app y actualizador), cortafuegos, energía y la primera copia de la base.
-param([string]$ProductionUrl = '')
+# -Continuar: la corre Windows al iniciar sesión después de reiniciar, cuando Visual C++ quedó esperando el reinicio (RunOnce «GoldenLocalContinuar», ver Register-ContinueAfterReboot en config.ps1).
+param([string]$ProductionUrl = '', [switch]$Continuar)
 . "$PSScriptRoot\config.ps1"
 $ErrorActionPreference = 'Stop'
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($Continuar -and -not $isAdmin) {
+    # Al continuar tras reiniciar no hay asistente que dé permisos: se piden (UAC) con los mismos parámetros.
+    $a = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Continuar"; if ($ProductionUrl) { $a += " -ProductionUrl `"$ProductionUrl`"" }
+    Start-Process powershell -Verb RunAs -ArgumentList $a; exit 0
+}
 # Todo error queda escrito en logs\instalador.log Y en logs\resultado-instalacion.txt (lo que el instalador le muestra a quien instala: qué paso falló y por qué). La instalación NUNCA se da por buena si algo falló.
 $script:Step = 'Inicio'
 $ResultFile = Join-Path $LogDir 'resultado-instalacion.txt'
+function Write-ResultFile([string[]]$Lines) {
+    # CODIFICACIÓN (4-dic-2026): GoldenLocal.iss lee este archivo con LoadStringFromFile (bytes crudos en un AnsiString) y lo convierte con la página ANSI del sistema (Windows-1252 en
+    # Windows en español o inglés). Por eso se escribe en ANSI («-Encoding Default» de Windows PowerShell 5.1), sin BOM: en UTF-8 las tildes saldrían «Ã³». La salida de PostgreSQL ya
+    # llega en inglés/ASCII (Invoke-Native en config.ps1), así que nada de lo que va aquí se daña («excepci¾n» venía de leer initdb con la página OEM de la consola).
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    Set-Content -Path $ResultFile -Value $Lines -Encoding Default
+}
+function Show-InstallResult {
+    # Solo con -Continuar (tras reiniciar no hay asistente que muestre el resultado): ventana con lo que dice resultado-instalacion.txt.
+    if (-not $Continuar) { return }
+    $txt = 'Revisa C:\GoldenLocal\logs\resultado-instalacion.txt'
+    try { $txt = Get-Content $ResultFile -Raw -Encoding Default } catch { }
+    try { Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show($txt, 'Golden Local - instalación') } catch { Write-Host $txt; Read-Host 'Pulsa Enter para cerrar' | Out-Null }
+}
+function Stop-ForReboot([string]$Why) {
+    # Visual C++ quedó esperando un reinicio y PostgreSQL todavía no arranca: se programa la continuación y se sale con 3010 (GoldenLocal.iss lo muestra como «falta reiniciar», no como error).
+    # Al continuar, el instalador repite todo: lo ya hecho (carpetas, llave, certificados, base si ya quedó) no se pisa.
+    if ($Continuar) { throw "Después de reiniciar, PostgreSQL sigue sin arrancar y Visual C++ vuelve a pedir reinicio ($Why)." }
+    Register-ContinueAfterReboot $ProductionUrl
+    Write-ResultFile @('REINICIO PENDIENTE. Reinicia el equipo; la instalación continúa sola al encender.', '',
+        'Se actualizó el componente Visual C++ de Windows (lo necesita la base de datos) y Windows pide reiniciar para terminar.',
+        'Al encender, inicia sesión con una cuenta de administrador: se abre una ventana y la instalación sigue donde iba (no se pierde nada).', '',
+        "Detalle: $Why", 'Detalle completo: C:\GoldenLocal\logs\instalador.log')
+    Write-Log "== Reinicio pendiente: la instalación continúa sola al encender ($Why) =="
+    exit 3010
+}
 trap {
-    $m = "ERROR en el paso «$($script:Step)»: $($PSItem.Exception.Message) (línea $($PSItem.InvocationInfo.ScriptLineNumber))"
+    $err = $PSItem
+    $m = "ERROR en el paso «$($script:Step)»: $($err.Exception.Message) (línea $($err.InvocationInfo.ScriptLineNumber))"
     Write-Log $m
-    try { Set-Content -Path $ResultFile -Value @('LA INSTALACIÓN FALLÓ.', '', "Paso: $($script:Step)", "Motivo: $($PSItem.Exception.Message)", '', 'Detalle completo: C:\GoldenLocal\logs\instalador.log') -Encoding Default } catch { }
+    $diag = $null
+    if ($script:Step -in @('Requisitos de Windows', 'Base de datos PostgreSQL')) {
+        try { $diag = Get-InstallDiagnostics; Write-Log "Diagnóstico: $($diag.Cause) | $($diag.Lines -join ' | ')" } catch { }
+    }
+    $out = @('LA INSTALACIÓN FALLÓ.', '')
+    if ($diag) { $out += $diag.Cause; $out += $diag.Advice; $out += '' }
+    $out += "Paso: $($script:Step)"; $out += "Motivo: $($err.Exception.Message)"
+    if ($diag) { $out += ''; $out += 'Diagnóstico del equipo:'; $out += $diag.Lines }
+    $out += ''; $out += 'Detalle completo: C:\GoldenLocal\logs\instalador.log'
+    try { Write-ResultFile $out } catch { }
+    try { Show-InstallResult } catch { }
     throw
 }
 Remove-Item $ResultFile -Force -ErrorAction SilentlyContinue
-if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Hay que ejecutarlo como administrador.' }
+if (-not $isAdmin) { throw 'Hay que ejecutarlo como administrador.' }
+Set-QuietErrorMode
+Unregister-ContinueAfterReboot          # una continuación que haya quedado de antes ya no hace falta: esta corrida hace todo
+if ($Continuar) { Write-Log '== Continuación de la instalación después de reiniciar ==' }
 
 $script:Step = 'Carpetas'
 Write-Log '== Instalación del servidor local =='
@@ -22,7 +69,9 @@ foreach ($d in @($ConfigDir, $DataDir, $FilesDir, $UpdateDir, $BackupDir, $LogDi
 # ---- Requisitos de Windows (Visual C++, red, puerto); falla con un mensaje claro si el equipo no sirve
 $script:Step = 'Requisitos de Windows'
 $env:GOLDEN_SILENT = '1'
+$global:GoldenRebootPending = $false
 & (Join-Path $ScriptsDir 'prereq.ps1'); if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw 'Los requisitos de Windows no se cumplieron (ver logs\instalador.log)' }
+if ($global:GoldenRebootPending) { Stop-ForReboot 'Visual C++ reparado; PostgreSQL arrancará después de reiniciar' }
 
 # ---- 0a. Instalador liviano (20-nov-2026): el .exe no trae el código de la app; si el asistente dejó una llave de producto, se reclama y se baja la aplicación (scripts\download-app.ps1).
 # Sin llave y sin app instalada no hay nada que instalar: se detiene con un mensaje claro.
@@ -110,21 +159,47 @@ Set-EnvKey 'PUBLIC_BASE_URL' "https://${primary}:$AppPort"
 
 # ---- 4. Base de datos PostgreSQL como servicio (corre como NetworkService: Postgres no arranca con permisos de administrador)
 $script:Step = 'Base de datos PostgreSQL'
+# Prueba previa (4-dic-2026): postgres.exe -V e initdb.exe -V. Si se caen (0xC0000005 / 0xC0000135 / 0xC000007B) se repara Visual C++ y se vuelve a probar (máximo 2 intentos; Repair-PgRuntime en config.ps1).
+$pgCheck = Repair-PgRuntime
+if (-not $pgCheck.Ok) {
+    if ($pgCheck.RebootPending) { Stop-ForReboot "PostgreSQL no arranca todavía: $($pgCheck.Detail)" }
+    throw "PostgreSQL no arranca en este equipo ($($pgCheck.Detail)) ni después de reparar Visual C++ 2 veces"
+}
 if (-not (Test-Path (Join-Path $PgData 'PG_VERSION'))) {
     # initdb se corre DIRECTO (no en una tarea programada: en algunos equipos la tarea se queda en «Queued» y nunca corre, y se daba por buena sin haber creado la base).
     # initdb de Windows suelta solo los privilegios de administrador (token restringido); después se le da el control de la carpeta a NetworkService, que es quien corre el servicio.
-    if (Test-Path $PgData) { Remove-Item $PgData -Recurse -Force }      # una carpeta a medias (sin PG_VERSION) impide crear la base
-    New-Item -ItemType Directory -Force -Path $PgData | Out-Null
+    # Si initdb falla porque postgres.exe se cayó (0xC0000005), se repara Visual C++ UNA vez y se reintenta desde cero (carpeta de datos a medias borrada, como siempre).
     $pwfile = Join-Path $ConfigDir 'pg.pw'
-    Write-Utf8NoBom $pwfile $cfg['LOCAL_DB_PASSWORD']
-    # initdb corre con un token SIN el grupo Administradores: no puede leer la clave ni escribir en la carpeta que creó un administrador. Acceso temporal para Usuarios (se retira al terminar).
-    & icacls $pwfile /grant '*S-1-5-32-545:R' | Out-Null
-    & icacls $PgData /grant '*S-1-5-32-545:(OI)(CI)F' | Out-Null
-    $initOut = & (Join-Path $PgDir 'bin\initdb.exe') -D $PgData -U golden --pwfile=$pwfile --auth=scram-sha-256 -E UTF8 --locale=C 2>&1
-    $initCode = $LASTEXITCODE
-    Remove-Item $pwfile -Force -ErrorAction SilentlyContinue
-    Set-Content -Path (Join-Path $LogDir 'initdb.log') -Value ($initOut | Out-String) -Encoding UTF8
-    if ($initCode -ne 0 -or -not (Test-Path (Join-Path $PgData 'PG_VERSION'))) { throw "No se pudo crear la base de datos (initdb código $initCode); ver logs\initdb.log" }
+    $vcReboot = $false
+    foreach ($try in 1..2) {
+        if (Test-Path $PgData) { Remove-Item $PgData -Recurse -Force }      # una carpeta a medias (sin PG_VERSION) impide crear la base
+        New-Item -ItemType Directory -Force -Path $PgData | Out-Null
+        Write-Utf8NoBom $pwfile $cfg['LOCAL_DB_PASSWORD']
+        # initdb corre con un token SIN el grupo Administradores: no puede leer la clave ni escribir en la carpeta que creó un administrador. Acceso temporal para Usuarios (se retira al terminar).
+        & icacls $pwfile /grant '*S-1-5-32-545:R' | Out-Null
+        & icacls $PgData /grant '*S-1-5-32-545:(OI)(CI)F' | Out-Null
+        # Invoke-Native: stderr no se vuelve excepción y los mensajes de PostgreSQL salen en inglés (sin tildes dañadas).
+        $init = Invoke-Native (Join-Path $PgDir 'bin\initdb.exe') @('-D', $PgData, '-U', 'golden', "--pwfile=$pwfile", '--auth=scram-sha-256', '-E', 'UTF8', '--locale=C')
+        $initCode = $init.Code
+        Remove-Item $pwfile -Force -ErrorAction SilentlyContinue
+        $logBody = @("== initdb intento $try (código $(Format-ExitCode $initCode)) ==", $init.Output)
+        if ($try -eq 1) { Set-Content -Path (Join-Path $LogDir 'initdb.log') -Value $logBody -Encoding UTF8 } else { Add-Content -Path (Join-Path $LogDir 'initdb.log') -Value $logBody -Encoding UTF8 }
+        Write-Log "initdb intento $try de 2: código $(Format-ExitCode $initCode)"
+        if ($initCode -eq 0 -and (Test-Path (Join-Path $PgData 'PG_VERSION'))) { break }
+        if ($try -eq 1 -and $init.Output -match 'C0000005') {
+            Write-Log 'initdb: postgres.exe se cayó (0xC0000005): se repara Visual C++ x64 y se reintenta una vez'
+            $v = Update-VcRuntime -ForceRepair
+            if ($v.RebootPending) { $vcReboot = $true }
+            continue
+        }
+        break
+    }
+    if ($initCode -ne 0 -or -not (Test-Path (Join-Path $PgData 'PG_VERSION'))) {
+        if ($vcReboot -and $init.Output -match 'C0000005') { Stop-ForReboot 'initdb: postgres.exe se cae (0xC0000005) hasta reiniciar' }
+        $last = (($init.Output -split "`n") | Where-Object { "$_".Trim() } | Select-Object -Last 1)
+        if ("$last".Length -gt 200) { $last = "$last".Substring(0, 200) }
+        throw "No se pudo crear la base de datos (initdb código $(Format-ExitCode $initCode)$(if ($last) { ": $("$last".Trim())" })); ver logs\initdb.log"
+    }
     & icacls $PgData /reset /T /C /Q | Out-Null                              # quita el acceso temporal: la carpeta vuelve a heredar solo SYSTEM, administradores y NetworkService
     & icacls $PgData /grant '*S-1-5-20:(OI)(CI)F' /T /C /Q | Out-Null
     $conf = Join-Path $PgData 'postgresql.conf'
@@ -224,13 +299,15 @@ $lines += ''
 foreach ($c in $checks) { $lines += ("[{0}] {1}{2}" -f $(if ($c.Ok) { 'OK' } else { 'FALLÓ' }), $c.Name, $(if ($c.Detail -and -not $c.Ok) { " - $($c.Detail)" } else { '' })) }
 foreach ($w in $warnings) { $lines += "[AVISO] $w" }
 $lines += ''; $lines += 'Detalle completo: C:\GoldenLocal\logs\instalador.log'
-Set-Content -Path $ResultFile -Value $lines -Encoding Default
+Write-ResultFile $lines
 
 if ($failed.Count -gt 0) {
     Write-Log '== Instalación CON FALLOS (ver arriba cuáles) =='
+    Show-InstallResult
     exit 1
 }
 $info = "Servidor local instalado.`r`nEntrar desde este equipo: https://localhost:$AppPort`r`nDesde otros equipos de la red: https://${primary}:$AppPort`r`nPara los celulares: instalar el archivo $CertDir\GoldenLocal-CA.cer (ver docs/17_SERVIDOR_LOCAL.md)."
 Set-Content -Path (Join-Path $Root 'LEEME-GOLDEN-LOCAL.txt') -Value $info -Encoding UTF8
 Write-Log $info
 Write-Log '== Instalación terminada: todas las comprobaciones OK =='
+Show-InstallResult

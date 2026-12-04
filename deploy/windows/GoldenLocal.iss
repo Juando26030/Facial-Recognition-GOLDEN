@@ -51,7 +51,7 @@ Source: "defaults.env"; DestDir: "{app}\scripts"; Flags: ignoreversion
 [Icons]
 Name: "{commondesktop}\Golden Local"; Filename: "https://localhost:8443"; Comment: "Abrir el servidor local"
 Name: "{commondesktop}\Golden Local - certificado para celulares"; Filename: "{app}\certs"
-Name: "{commondesktop}\Golden Local - verificar y reparar"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\prereq.ps1"""; Comment: "Comprueba Windows, la red y el cortafuegos (pide permisos de administrador)"
+Name: "{commondesktop}\Golden Local - verificar y reparar"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\prereq.ps1"""; Comment: "Comprueba Windows, Visual C++ (lo repara si PostgreSQL no arranca), la red y el cortafuegos (pide permisos de administrador)"
 
 [Run]
 Filename: "https://localhost:8443"; Description: "Abrir Golden Local ahora"; Flags: postinstall shellexec skipifsilent nowait; Check: InstallOk
@@ -202,10 +202,18 @@ end;
 var
   InstallResultCode: Integer;
   InstallRan: Boolean;
+  RebootPending: Boolean;
 
 function InstallOk(): Boolean;
 begin
   Result := InstallRan and (InstallResultCode = 0);
+end;
+
+// install.ps1 sale con 3010 (y resultado-instalacion.txt empieza con «REINICIO PENDIENTE») cuando Visual C++ quedó esperando un reinicio: dejó programado que la instalación siga sola
+// al iniciar sesión (RunOnce GoldenLocalContinuar). No es un error: el asistente lo dice así y, al terminar, ofrece reiniciar.
+function NeedRestart(): Boolean;
+begin
+  Result := RebootPending;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -226,9 +234,20 @@ begin
     WizardForm.StatusLabel.Caption := 'Instalando la base de datos, los servicios y los certificados (puede tardar unos minutos)...';
     InstallRan := Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\install.ps1') + '"', '', SW_HIDE, ewWaitUntilTerminated, InstallResultCode);
     if not InstallRan then InstallResultCode := -1;
-    if InstallResultCode <> 0 then
+    // CODIFICACIÓN: LoadStringFromFile lee los bytes crudos y String(Res) los convierte con la página ANSI del sistema; por eso install.ps1 escribe el archivo en ANSI
+    // («-Encoding Default» de Windows PowerShell 5.1, sin BOM). En UTF-8 las tildes saldrían dañadas («Ã³»).
+    ResFile := ExpandConstant('{app}\logs\resultado-instalacion.txt');
+    if InstallResultCode = 3010 then
     begin
-      ResFile := ExpandConstant('{app}\logs\resultado-instalacion.txt');
+      RebootPending := True;
+      Res := '';
+      LoadStringFromFile(ResFile, Res);
+      Log('install.ps1: reinicio pendiente (3010); la instalación continúa sola al encender');
+      if not WizardSilent then
+        MsgBox('FALTA REINICIAR EL EQUIPO.' + #13#10#13#10 + 'Reinicia el equipo; la instalación continúa sola al encender (inicia sesión con una cuenta de administrador y espera la ventana de Golden Local).' + #13#10#13#10 + Copy(String(Res), 1, 1500), mbInformation, MB_OK);
+    end
+    else if InstallResultCode <> 0 then
+    begin
       Res := '';
       if not LoadStringFromFile(ResFile, Res) then Res := 'No se pudo ejecutar la instalación (código ' + IntToStr(InstallResultCode) + '). Revisa C:\GoldenLocal\logs\instalador.log.';
       Log('install.ps1 terminó con código ' + IntToStr(InstallResultCode));

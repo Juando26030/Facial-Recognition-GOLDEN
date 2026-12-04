@@ -8,6 +8,14 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-04 — Instalador del servidor local: error 0xC0000005 al crear la base (rama `fix/instalador-postgres-0xc0000005`, sin desplegar; **Rama**: sin probar en Windows real)
+
+- **Visual C++ siempre al día:** el instalador compara la versión de Visual C++ 2015-2022 x64 del equipo con la que trae y la instala si es más vieja o falta; si PostgreSQL se cae, la repara (`/repair`).
+- **Prueba previa de PostgreSQL** (`postgres.exe -V`, `initdb.exe -V`) antes de crear la base; con 0xC0000005 / 0xC0000135 / 0xC000007B repara y reintenta (máximo 2). Si initdb falla con 0xC0000005, repara una vez y reintenta.
+- **Reinicio pendiente:** el asistente ya no lo muestra como error: «Reinicia el equipo; la instalación continúa sola al encender» (RunOnce `GoldenLocalContinuar` → `install.ps1 -Continuar`).
+- **Diagnóstico** en `logs\resultado-instalacion.txt` si aun así falla: posible causa en lenguaje sencillo, Windows, versiones de Visual C++, antivirus y la caída anotada en el Visor de eventos. Sin datos personales.
+- **Tildes bien** en la ventana y el archivo (initdb en inglés con `LC_MESSAGES=C`; archivo en ANSI, como lo lee el `.iss`). Detalle: `docs/17_SERVIDOR_LOCAL.md` § «Error 0xC0000005 al instalar».
+
 ## 2026-11-25 — Registro completo sin conexión (rama `feat/contingencia-completa`, sin desplegar; **Rama**: sin probar en equipo real)
 
 - **Registro sin red igual que con red:** lista con todos los datos, el modal normal de Editar (todos los campos, vaciar un dato, cambiar cédula, fecha de nacimiento, firmas, estado,
