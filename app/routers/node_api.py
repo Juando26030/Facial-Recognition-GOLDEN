@@ -87,7 +87,9 @@ def node_inventory_checklist(event_id: int, db: Session = Depends(get_db), node:
     event = _event_for_node(db, node, event_id)
     if not event_lease.is_writer(event, node.name):
         raise HTTPException(status_code=409, detail="Este evento no está asignado a este servidor local.")
-    return {"lines": event_checklist.cloud_lines(db, event.id)}
+    # 0182 (Pieza 2): de paso, el estado del evento en la nube. El servidor ya pide esto cada ~5 min: así un servidor con el evento en «creado» se entera de que otro lo puso
+    # «en proceso» sin consultar la nube más seguido que hoy.
+    return {"lines": event_checklist.cloud_lines(db, event.id), "status": event.status, "shared": event_lease.is_shared(event)}
 
 
 @router.post("/node/events/{event_id}/lease")
@@ -150,17 +152,46 @@ def node_changes(event_id: int, request: Request, db: Session = Depends(get_db),
     from app import node_auth
     node_auth.require_compatible(request)
     event = _event_for_node(db, node, event_id)
+    if not event_lease.is_writer(event, node.name):
+        released_error(event, node.name)
     if not event_lease.is_shared(event) or not event_lease.is_writer(event, node.name):
         raise HTTPException(status_code=409, detail="Este evento no es compartido o no está en este servidor local")
-    out = peer_changes.changes_since(db, event, peer_changes.clean_cursor(dict(request.query_params)))
+    # 0182: el servidor reporta en la misma consulta (sin peticiones de más) cuántos cambios tiene sin subir (Pieza 3) y el estado de su copia (Pieza 2).
+    qp = request.query_params
+    changed = False
+    if qp.get("pending", "").isdigit():
+        event_lease.note_report(event, node.name, int(qp["pending"]))
+        changed = True
+    status = qp.get("status") or ""
+    if status and event_lease.apply_node_status(db, event, status, qp.get("manual") == "1"):
+        _audit(db, node, "status_sync", event, f"Estado «{status}» puesto en el servidor local «{node.name}» (evento compartido)")
+        changed = True
+    if changed:
+        db.commit()
+    out = peer_changes.changes_since(db, event, peer_changes.clean_cursor(dict(qp)))
     out["nodes"] = event_lease.writers(event)
+    out["status"] = event.status
     return out
+
+
+RELEASED_CODE = "released"          # cabecera X-Node-Code: el servidor local distingue «el evento ya pasó a internet desde otro servidor» de cualquier otro 409
+
+
+def released_error(event, node_name) -> None:
+    """0182 (Pieza 4): si este servidor quedó fuera cuando el evento pasó entero a internet, 409 con código propio (y texto claro). Si no, no hace nada."""
+    if event_lease.was_left_out(event, node_name):
+        late = event_lease.late_allowed(event, node_name)
+        raise HTTPException(status_code=409, headers={"X-Node-Code": RELEASED_CODE},
+                            detail=("Este evento ya pasó a internet desde otro servidor. Lo que quedó en este servidor se sigue subiendo"
+                                    + (f" (plazo: {event_lease.late_upload_days()} días)." if late else ", pero ya se venció el plazo: avisa a soporte.")))
 
 
 def _shared_event_for_node(db: Session, node: LocalNode, event_id: int, request: Request, lock: bool = False) -> Event:
     from app import node_auth
     node_auth.require_compatible(request)
     event = _event_for_node(db, node, event_id, lock=lock)
+    if not event_lease.is_writer(event, node.name):
+        released_error(event, node.name)
     if not event_lease.is_shared(event) or not event_lease.is_writer(event, node.name):
         raise HTTPException(status_code=409, detail="Este evento no es compartido o no está en este servidor local")
     return event

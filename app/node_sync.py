@@ -40,7 +40,12 @@ _run_lock = threading.Lock()
 
 
 class SyncError(Exception):
-    """Fallo esperable (sin red, versión incompatible, la nube rechazó): se guarda su texto corto y se reintenta en el siguiente ciclo."""
+    """Fallo esperable (sin red, versión incompatible, la nube rechazó): se guarda su texto corto y se reintenta en el siguiente ciclo.
+    `code` (0182): el código que mandó la nube en la cabecera X-Node-Code (p. ej. «released»: el evento ya pasó a internet desde otro servidor)."""
+
+    def __init__(self, message="", code=None):
+        super().__init__(message)
+        self.code = code
 
 
 # ------------------------------------------------------------------------------------------------ configuración
@@ -123,7 +128,8 @@ def _call(method: str, path: str, body: Optional[dict] = None, timeout: Optional
             detail = None
         from app import server_lock
         server_lock.note_cloud_error(e.code, detail)
-        raise SyncError(str(detail)[:200] if isinstance(detail, str) else f"La nube respondió {e.code}")
+        code = (e.headers.get("X-Node-Code") if getattr(e, "headers", None) is not None else None) or None
+        raise SyncError(str(detail)[:200] if isinstance(detail, str) else f"La nube respondió {e.code}", code=code)
     except (urllib.error.URLError, OSError) as e:
         raise no_connection(e)
     except ValueError:
@@ -505,13 +511,46 @@ def _sync_config(db: Session, event: Event) -> dict:
         return {"sent": [], "got": []}
 
 
+def status_report(event: Event) -> dict:
+    """0182 (Pieza 2): lo que este servidor dice de su estado. `manual` = la copia cambió AQUÍ desde lo último que dijo la nube (alguien lo cambió a mano en este servidor)."""
+    seen = event.sync_status_seen
+    return {"status": event.status, "manual": 1 if seen and event.status != seen else 0}
+
+
+def apply_cloud_status(db: Session, event: Event, cloud_status) -> bool:
+    """0182 (Pieza 2): la nube dice en qué estado está el evento compartido. Se aplica aquí si la nube CAMBIÓ desde lo último que vimos y es hacia adelante
+    (creado → en proceso → finalizado). Nunca retrocede por sincronización: reabrir un evento finalizado es a mano en cada servidor. True si cambió la copia de aquí."""
+    from app import event_lease, event_rules
+    from app.models import EVENT_STATUSES
+    if cloud_status not in EVENT_STATUSES:
+        return False
+    changed = False
+    if cloud_status != event.sync_status_seen and event_lease.status_forward(event.status, cloud_status):
+        event.status = cloud_status
+        st = event_rules.default_state(db, cloud_status)
+        if st is not None:
+            event.state_id = st.id
+        changed = True
+        log.info("evento compartido %s: estado «%s» recibido de la nube", event.id, cloud_status)
+    event.sync_status_seen = cloud_status
+    return changed
+
+
 def pull_event(db: Session, event: Event, max_pages: int = 20) -> dict:
-    """Evento compartido: baja de la nube lo que hicieron los OTROS servidores desde el cursor y lo aplica aquí (sin duplicar). Lanza SyncError si no hay red."""
+    """Evento compartido: baja de la nube lo que hicieron los OTROS servidores desde el cursor y lo aplica aquí (sin duplicar). Lanza SyncError si no hay red.
+    0182: en la primera página reporta a la nube cuántos cambios tiene sin subir y el estado de su copia, y aplica el estado que responde la nube."""
+    from urllib.parse import urlencode
     total = {"persons": 0, "access_logs": 0, "print_logs": 0, "person_changes": 0}
     cur = peer_changes.clean_cursor(event.peer_cursor)
+    report = {**status_report(event), "pending": pending_counts(db, event)["total"]}
+    cloud_status = None
     for _ in range(max_pages):
         q = "&".join(f"{k}={cur[k]}" for k in peer_changes.KEYS)
+        if report:
+            q += "&" + urlencode(report)
+            report = None
         data = _call("GET", f"/api/node/events/{event.cloud_event_id}/changes?{q}")
+        cloud_status = data.get("status") or cloud_status
         added = peer_changes.apply_changes(db, event, data)
         for k, v in added.items():
             total[k] = total.get(k, 0) + v                    # `added` también trae las secciones de node_extra (edits, areas…): sin .get, la primera edición bajada daba KeyError
@@ -520,6 +559,9 @@ def pull_event(db: Session, event: Event, max_pages: int = 20) -> dict:
         db.commit()
         if not data.get("more"):
             break
+    if cloud_status:
+        apply_cloud_status(db, event, cloud_status)
+        db.commit()
     if any(total.values()):
         log.info("evento compartido %s: bajado de otros servidores %s", event.id, total)
     return total
@@ -611,7 +653,10 @@ def refresh_checklist(db: Session, ev: Event) -> bool:
     """Pone al día la foto del checklist de inventario de UN evento descargado (solo lectura; sin datos de personas). Sin internet o con un fallo, se conserva la anterior. True si se actualizó."""
     from app import cloud_client, event_checklist
     try:
-        event_checklist.save_snapshot(db, ev.id, cloud_client.inventory_checklist(ev.cloud_event_id))
+        info = cloud_client.inventory_checklist_info(ev.cloud_event_id)
+        event_checklist.save_snapshot(db, ev.id, info.get("lines", []))
+        if ev.local_shared and info.get("status"):
+            apply_cloud_status(db, ev, info["status"])          # 0182 (Pieza 2): el estado del evento compartido llega en la misma consulta de cada ~5 min
         db.commit()
         return True
     except Exception:                                        # noqa: BLE001  (sin internet: normal)
@@ -737,8 +782,11 @@ _shared = {"t": None, "backoff": {}}
 
 
 def shared_events_now(db: Session) -> list:
-    """Eventos compartidos que hay que mantener al día AHORA: bajados de la nube, compartidos y «En proceso» (fuera de eso no se consulta la nube: la base de la nube puede dormir)."""
-    return db.query(Event).filter(Event.cloud_event_id.isnot(None), Event.local_shared.is_(True), Event.status == "en_proceso").order_by(Event.id).all()
+    """Eventos compartidos que hay que mantener al día AHORA: bajados de la nube, compartidos y «En proceso» (fuera de eso no se consulta la nube: la base de la nube puede dormir).
+    0182: también si la NUBE dice que está «En proceso» aunque esta copia siga en «creado» (así se entera del cambio en segundos); nunca uno que ya pasó a internet desde otro servidor."""
+    return (db.query(Event).filter(Event.cloud_event_id.isnot(None), Event.local_shared.is_(True), Event.sync_released_at.is_(None),
+                                   or_(Event.status == "en_proceso", Event.sync_status_seen == "en_proceso"))
+            .order_by(Event.id).all())
 
 
 def _shared_loop() -> None:

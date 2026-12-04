@@ -399,6 +399,10 @@ class Event(Base):
     sync_bingo_at = Column(DateTime, nullable=True)      # 0181: hasta cuándo subieron los juegos de bingo terminados en el servidor local
     sync_attempt_at = Column(DateTime, nullable=True)    # último intento de subida (bien o mal)
     sync_error = Column(String(300), nullable=True)      # motivo del último fallo (sin datos personales); NULL = el último intento salió bien
+    local_left_out_json = Column(Text, nullable=True)    # 0182 (nube): servidores que quedaron FUERA al pasar el evento entero a internet ({"nodes": [{"node", "pending", "reported_at", "left_at", "ok"}]}); pueden subir tarde LATE_UPLOAD_DAYS días
+    local_left_out_at = Column(DateTime, nullable=True)  # 0182 (nube): la última vez que alguien quedó fuera (filtro del ping)
+    sync_status_seen = Column(String(12), nullable=True) # 0182 (servidor local): último estado del evento que dijo la nube (distingue un cambio hecho aquí a mano de uno que llegó de otro servidor)
+    sync_released_at = Column(DateTime, nullable=True)   # 0182 (servidor local): el evento pasó a internet desde OTRO servidor; desde aquí no se registra ni edita y se sube lo que quedó
     config_sync_json = Column(Text, nullable=True)  # 0173: versión y huella por sección de la configuración compartida entre servidores locales (app/config_sync.py)
 
     tenant = relationship("Tenant")
@@ -1320,6 +1324,9 @@ class EventLocalNode(Base):
     event_id = Column(Integer, ForeignKey('events.id', ondelete='CASCADE'), nullable=False)
     node_name = Column(String(60), nullable=False)
     joined_at = Column(DateTime, nullable=False, default=utcnow)
+    last_seen_at = Column(DateTime, nullable=True)          # 0182: última vez que este servidor reportó en su sincronización (hora de la nube)
+    pending_count = Column(Integer, nullable=True)          # 0182: cuántos cambios dijo tener sin subir en ese reporte
+    pending_reported_at = Column(DateTime, nullable=True)   # 0182: cuándo lo dijo («Pasar todo el evento a internet» exige reportes recientes con 0 o la palabra PASAR)
 
     __table_args__ = (UniqueConstraint('event_id', 'node_name', name='uq_event_local_node'),)
 
