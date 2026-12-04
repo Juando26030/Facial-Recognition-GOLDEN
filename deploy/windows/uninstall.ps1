@@ -8,4 +8,5 @@ foreach ($svc in @($SvcUpd, $SvcApp)) {
 }
 if (Get-Service $SvcPg -ErrorAction SilentlyContinue) { Stop-Service $SvcPg -Force -ErrorAction SilentlyContinue; & (Join-Path $PgDir 'bin\pg_ctl.exe') unregister -N $SvcPg }
 Get-NetFirewallRule -DisplayName 'Golden Local (HTTPS)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+Unregister-ContinueAfterReboot          # si quedó programado «seguir la instalación tras reiniciar» (Visual C++), se quita
 Write-Log 'Servicios y regla de cortafuegos retirados. Los datos quedan en C:\GoldenLocal\data y las copias en C:\GoldenLocal\backups (para borrarlos de forma segura: scripts\borrar-datos.ps1).'
