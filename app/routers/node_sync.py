@@ -1,6 +1,6 @@
 """Panel de sincronización del servidor LOCAL (Fase 6): estado de lo bajado y lo subido, subir ahora y «Pasar a internet». Solo existe con LOCAL_SERVER=1; en la nube responde 404.
 Quién: los mismos roles que llevan eventos a local (coordinador, comercial, admin, super_admin, almacén, contabilidad)."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import event_lease, node_sync, peer_changes, versioning
@@ -68,6 +68,35 @@ def release(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Dep
     if event is None or event.cloud_event_id is None:
         raise HTTPException(status_code=404, detail="Evento no encontrado entre los bajados de la nube")
     out = node_sync.release_event(db, event)
+    if not out["ok"]:
+        raise HTTPException(status_code=409, detail=out["error"])
+    return out
+
+
+def _synced(db: Session, event_id: int) -> Event:
+    event = db.get(Event, event_id)
+    if event is None or event.cloud_event_id is None:
+        raise HTTPException(status_code=404, detail="Evento no encontrado entre los bajados de la nube")
+    return event
+
+
+@router.get("/node-sync/events/{event_id}/nodes")
+def nodes(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(_who)):
+    """0182: la lista de servidores del evento con su último reporte y pendientes (la da la nube), para la ventana «Pasar a internet»."""
+    _only_local()
+    event = _synced(db, event_id)
+    try:
+        return node_sync.nodes_status(event)
+    except node_sync.SyncError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@router.post("/node-sync/events/{event_id}/release-all")
+def release_all(event_id: int, data: dict = Body(default=None), db: Session = Depends(get_db), staff: StaffUser = Depends(_who)):
+    """0182: «Pasar todo el evento a internet» desde este servidor ({"confirm": "PASAR"} si algún otro servidor no está al día)."""
+    _only_local()
+    event = _synced(db, event_id)
+    out = node_sync.release_all_event(db, event, str((data or {}).get("confirm") or ""))
     if not out["ok"]:
         raise HTTPException(status_code=409, detail=out["error"])
     return out

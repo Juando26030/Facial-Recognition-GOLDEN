@@ -35,7 +35,7 @@
           <p class="gw-card-row__meta">Pendientes: ${e.pending.total} (${e.pending.persons} altas, ${e.pending.logs} ingresos, ${e.pending.prints || 0} impresiones, ${e.pending.changes || 0} ediciones)</p>
           ${e.error ? `<p class="gw-text-danger">${esc(e.error)}</p>` : ''}
           ${bad ? `<p class="gw-text-danger">Registrado solo en este servidor (la sincronización todavía no lo envía a la nube): ${esc(Object.entries(e.local_only).map(([k, n]) => `${n} ${k}`).join(', '))}. Por eso «Pasar a internet» está protegido: se perdería. Avisa a soporte antes de liberar.</p>` : ''}</div>
-          <div class="gw-card-row__actions"><button type="button" class="gw-btn gw-btn--secondary" data-sync="${e.id}" title="Sube ahora lo pendiente de este evento, sin esperar los 30 minutos">Sincronizar</button><button type="button" class="gw-btn gw-btn--primary" data-release="${e.id}">Pasar a internet</button></div></div>`;
+          <div class="gw-card-row__actions"><button type="button" class="gw-btn gw-btn--secondary" data-sync="${e.id}" title="Sube ahora lo pendiente de este evento, sin esperar los 30 minutos">Sincronizar</button><button type="button" class="gw-btn gw-btn--primary" data-release="${e.id}"${e.shared ? ' data-shared="1"' : ''}>Pasar a internet</button></div></div>`;
       }).join('');
       box.innerHTML = warn + ver + netWarn + netInfo + `<div class="gw-toolbar"><button type="button" class="gw-btn gw-btn--secondary" data-run>Subir ahora</button><span class="gw-hint">Pendientes en total: ${d.pending_total}. Se sube solo cada ${d.interval_minutes} min.</span></div>` +
         (rows ? `<div class="ev-list sync-list">${rows}</div>` : '<div class="gw-state" role="status"><p class="gw-state__title">No hay eventos bajados de la nube en este servidor</p></div>');
@@ -70,6 +70,23 @@
         const old = b.textContent; b.textContent = 'Sincronizando…';
         try { const r = await post(`/api/node-sync/events/${b.dataset.sync}/run`); showToast(r.pending ? `Sincronizado; quedan ${r.pending} por subir` : 'Sincronizado: todo subido', r.pending ? 'warning' : 'success'); }
         finally { b.disabled = false; b.textContent = old; }
+        await loadLocal();
+      } else if (b.dataset.release && b.dataset.shared && window.GWReleaseAll) {
+        /* 0182: evento compartido: la ventana sube lo propio, muestra cada servidor (✓ / ⚠) y deja pasar TODO el evento (PASAR si hay ⚠) o salir solo este servidor. */
+        const id = b.dataset.release;
+        b.disabled = true;
+        try {
+          const done = await window.GWReleaseAll.run({
+            title: 'Pasar a internet (evento compartido)',
+            intro: 'Ya se subió lo de este servidor. Así están los servidores de este evento:',
+            prepare: async () => { b.textContent = 'Subiendo lo de este servidor…'; const r = await post(`/api/node-sync/events/${id}/run`); if (r.pending) throw new Error(`Quedan ${r.pending} cambios de este servidor por subir: revisa el internet y vuelve a intentar.`); },
+            loadNodes: () => api(`/api/node-sync/events/${id}/nodes`),
+            releaseAll: (confirm) => post(`/api/node-sync/events/${id}/release-all`, { confirm }),
+            leaveOne: () => post(`/api/node-sync/events/${id}/release`),
+          });
+          if (done === 'all') showToast('Todo el evento volvió a internet', 'success');
+          else if (done === 'one') showToast('Este servidor salió del evento; los demás siguen con él', 'success');
+        } finally { b.disabled = false; b.textContent = 'Pasar a internet'; }
         await loadLocal();
       } else if (b.dataset.release) {
         if (!(await showConfirm('Se sube todo lo pendiente y el evento vuelve a editarse en la nube; este servidor deja de ser el dueño del evento. ¿Pasarlo a internet?', { variant: 'warning', confirmLabel: 'Sí, pasar a internet' }))) return;

@@ -309,3 +309,55 @@ def node_release(event_id: int, body: dict, request: Request, db: Session = Depe
     db.commit()
     log.info("node_release event=%s node=%s", event.id, node.id)
     return event_lease.serialize(event)
+
+
+# ------------------------------------------------------------------------------------------------ 0182: «Pasar todo el evento a internet» desde UN servidor (docs/23 § 4-dic-2026)
+CONFIRM_WORD = "PASAR"
+
+
+def confirm_ok(body) -> bool:
+    """¿Escribió PASAR? (mayúsculas, tildes y espacios de más no cuentan, como en las demás confirmaciones «con palabra»)."""
+    import unicodedata
+    raw = str((body or {}).get("confirm") or "")
+    norm = "".join(c for c in unicodedata.normalize("NFD", raw) if unicodedata.category(c) != "Mn")
+    return " ".join(norm.split()).upper() == CONFIRM_WORD
+
+
+def nodes_payload(event: Event, caller=None) -> dict:
+    states = event_lease.node_states(event, caller)
+    return {"shared": event_lease.is_shared(event), "leased": event_lease.is_leased(event), "fresh_minutes": event_lease.report_fresh_minutes(),
+            "nodes": states, "needs_word": any(not (s["ok"] or s["is_caller"]) for s in states), "word": CONFIRM_WORD}
+
+
+@router.get("/node/events/{event_id}/nodes")
+def node_nodes(event_id: int, request: Request, db: Session = Depends(get_db), node: LocalNode = Depends(node_auth.require_node)):
+    """Estado de cada servidor del evento (último reporte, pendientes, si es el que pregunta): lo que muestra la ventana «Pasar a internet» del servidor local."""
+    node_auth.require_compatible(request)
+    event = _leased_event(db, event_id, node)
+    return nodes_payload(event, node.name)
+
+
+@router.post("/node/events/{event_id}/release-all")
+def node_release_all(event_id: int, body: dict, request: Request, db: Session = Depends(get_db), node: LocalNode = Depends(node_auth.require_node)):
+    """«Pasar todo el evento a internet» desde UN servidor del grupo: el evento entero vuelve a la nube. El que llama debe estar al día (`pending` = 0, como en /release).
+    Si algún OTRO servidor no reportó hace poco (≤ SHARED_REPORT_FRESH_MINUTES) con 0 pendientes, hace falta {"confirm": "PASAR"}. Los que quedan fuera pueden seguir subiendo lo suyo
+    LATE_UPLOAD_DAYS días (subida tardía). Queda en la auditoría quién, cuándo y cómo estaba cada servidor."""
+    node_auth.require_compatible(request)
+    event = _leased_event(db, event_id, node, lock=True)
+    pending = (body or {}).get("pending")
+    if not isinstance(pending, int) or pending != 0:
+        raise HTTPException(status_code=409, detail="Todavía hay datos pendientes de subir en este servidor: no se puede pasar a internet")
+    event_lease.note_report(event, node.name, 0)
+    event_lease.mark_uploaded(event)
+    info = nodes_payload(event, node.name)
+    word = confirm_ok(body)
+    if info["needs_word"] and not word:
+        raise HTTPException(status_code=409, detail="Hay servidores que no han reportado hace poco o tienen datos sin subir. Para pasar todo el evento a internet de todas formas, "
+                                                    "escribe PASAR (lo que tengan sin subir llegará cuando vuelvan a tener internet).")
+    states = event_lease.release_all(event, node.name)
+    detail = (f"Todo el evento volvió a internet desde el servidor local «{node.name}»{' (confirmado con PASAR)' if info['needs_word'] else ''}. "
+              f"Servidores: {event_lease.states_summary(states)}")
+    db.add(AuditAction(actor_id=node.created_by_id, actor_role="nodo", action="lease_release_all", entity="event", entity_id=str(event.id), entity_name=event.name, detail=detail[:500]))
+    db.commit()
+    log.info("node_release_all event=%s node=%s nodes=%s", event.id, node.id, len(states))
+    return {**event_lease.serialize(event), "nodes": states}

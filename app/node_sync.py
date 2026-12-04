@@ -713,6 +713,35 @@ def release_event(db: Session, event: Event) -> dict:
     return {"ok": True, "pending": 0, "purge": purge}
 
 
+def nodes_status(event: Event) -> dict:
+    """0182 (Pieza 3): cómo está cada servidor del evento según la nube (último reporte y pendientes). Lanza SyncError si no hay red."""
+    return _call("GET", f"/api/node/events/{event.cloud_event_id}/nodes")
+
+
+def release_all_event(db: Session, event: Event, confirm: str = "") -> dict:
+    """0182 (Pieza 3): «Pasar TODO el evento a internet» desde este servidor. Igual que `release_event` (sube todo, exige 0 pendientes y nada «solo local»), pero la nube suelta el
+    evento entero: los demás servidores quedan fuera y siguen subiendo lo suyo como subida tardía (Pieza 4). Si alguno no está al día, la nube exige la palabra PASAR."""
+    out = upload_event(db, event, force=True)
+    if not out["ok"] or out["pending"] != 0:
+        return {"ok": False, "error": out.get("error") or "Todavía hay datos pendientes de subir", "pending": out["pending"]}
+    local_only = local_only_changes(db, event)
+    if local_only and not allow_local_only_loss():
+        detail = ", ".join(f"{n} {label}" for label, n in local_only.items())
+        return {"ok": False, "pending": 0, "local_only": local_only,
+                "error": f"No se puede pasar a internet: en este servidor hay datos que todavía no se suben a la nube ({detail}). Avise a soporte antes de liberar este evento."}
+    try:
+        res = _call("POST", f"/api/node/events/{event.cloud_event_id}/release-all", {"pending": 0, "confirm": str(confirm or "")[:20]})
+    except SyncError as e:
+        event.sync_error = str(e)[:300]
+        db.commit()
+        return {"ok": False, "error": str(e), "pending": 0}
+    event.cloud_event_id = None                      # igual que release_event: la copia local queda inerte y se borran los rostros de este portátil
+    event.sync_error = None
+    db.commit()
+    purge = purge_returned(db, event)
+    return {"ok": True, "pending": 0, "purge": purge, "nodes": res.get("nodes") or []}
+
+
 def purge_returned(db: Session, event: Event) -> dict:
     """Purga local de un evento devuelto a internet (app/privacy.purge_returned_event). Nunca deshace la devolución: si falla deja `sync_error` = «Purga local pendiente»."""
     from app import privacy
