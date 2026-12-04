@@ -88,7 +88,8 @@ def test_f5_9_cloud_kiosk_sync_cannot_write_into_a_leased_event(client, factory,
     assert client.post(f"/api/events/{ev_id}/access-logs/sync", json=body).status_code == 423
     ops = {"ops": [{"op_id": "k1-p1", "type": "create_person", "fields": {"id": "2002", "first_name": "A", "last_name": "B"}}]}
     assert client.post(f"/api/events/{ev_id}/outbox/sync", json=ops).status_code == 423
-    assert client.post(f"/api/events/{ev_id}/lease/release").status_code == 200
+    assert client.post(f"/api/events/{ev_id}/lease/release").status_code == 409          # 0182: el servidor nunca subió nada: ya no se suelta a ciegas
+    assert client.post(f"/api/events/{ev_id}/lease/release", json={"confirm": "PASAR"}).status_code == 200
     assert client.post(f"/api/events/{ev_id}/access-logs/sync", json=body).status_code == 200
 
 

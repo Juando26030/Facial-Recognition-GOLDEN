@@ -8,6 +8,13 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-04 — Evento compartido a prueba de fallas (migración `0182_compartido_a_prueba`; **Rama** `fix/evento-compartido-a-prueba-de-fallas`: pruebas con base solo en GitHub)
+Detalle: `docs/23_EVENTO_COMPARTIDO_NUBE.md` § 9. Pruebas: `tests/test_evento_compartido_seguro.py`, `tests/js/release_all_check.js`. Todos los servidores locales deben actualizarse (esquema `0182`).
+- **Un solo estado para todos:** si en un servidor ponen el evento «en proceso» o «finalizado», los demás lo reciben solos en segundos (o en ≤ 5 min si estaban en «creado»). Nunca retrocede por sincronización; reabrir es a mano en cada servidor.
+- **«Pasar a internet» desde un solo servidor:** cada servidor reporta cuántos cambios tiene sin subir; la ventana muestra cada servidor con ✓ / ⚠ y permite «Pasar todo el evento a internet» (escribiendo PASAR si alguno no está al día) o «Salir solo este servidor».
+- **La nube ya no suelta a ciegas:** «Pasar a internet» de Editar evento muestra la misma lista y pide PASAR si algún servidor tiene pendientes o no ha reportado hace poco.
+- **Nada se pierde en el servidor que quedó fuera:** deja de registrar, sigue subiendo lo suyo hasta 7 días (subida tardía, sin duplicar) y solo se limpia con 0 pendientes; nunca borra con pendientes.
+
 ## 2026-12-03 — Lo nuevo se usa igual que el resto: guardado único, pestañas comunes y cuestionario (sin migración; **Rama**: pruebas con base solo en GitHub)
 Revisión completa y lo que queda por decidir: `docs/32_REVISION_USO_Y_ESTETICA_DIC_2026.md`.
 - Bingo, Asamblea, Pollas y Contabilidad usan las pestañas comunes (recuerdan la última) y **una sola barra «Guardar cambios»** por pantalla; desaparecen los botones «Guardar ajustes» propios.

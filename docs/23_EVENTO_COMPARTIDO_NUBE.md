@@ -97,7 +97,7 @@ Pedido de Juan David: «las configuraciones también se sincronicen, los paráme
 - **Configuración del evento hecha en el servidor local** (parámetros, campos, plantilla de escarapela, áreas o ítems nuevos): queda en la copia completa, pero NO se fusiona sola en la nube.
   Un movimiento de un área o una entrega de un ítem que solo existe en el servidor se omite en la fusión (queda en la copia). Recomendación: configurar el evento en la nube antes de bajarlo.
 - **Rostros/biometría:** el servidor local no hace reconocimiento facial; no hay nada que subir.
-- **Estado del evento:** cada servidor pone su copia «En proceso» como siempre; la sincronización rápida solo corre en ese estado.
+- **Estado del evento:** desde el 4-dic-2026 es UNO para todos (ver § 9): lo que se cambia a mano en un servidor llega a los demás; solo avanza por sincronización.
 
 ## 5. Costo
 Por servidor: 1 subida (solo si hay algo nuevo) + 1 consulta de cambios cada 15 s ≈ 240 peticiones/hora, unos pocos KB cada una. En Cloud Run es del orden de centavos de dólar por evento.
@@ -118,3 +118,55 @@ el ping avisa; aplicar lo bajado es idempotente, salta el eco propio y no pisa d
 - **Hotfix del formulario público del evento 14 («Error de red al subir el archivo» en celulares):** `static/js/direct-upload.js` copia el archivo a memoria al elegirlo (en Android un PDF de Drive/WhatsApp puede dejar de poderse leer) y reintenta 4 veces con una URL firmada nueva. Mismo flujo y mismos textos; su huella está renovada en `tests/test_publico_congelado.py`.
 - **Pruebas automáticas en verde por primera vez en semanas** (4.570 pasan, 0 fallan): 47 pruebas viejas se pusieron al día; las que mostraron errores reales se arreglaron en la app (imprimir a alguien de otro evento ya no revela su nombre; la consulta de categoría respeta la base archivada; preimpresiones sin script en línea; ícono en las etiquetas QR; mensaje al eliminar un producto con objetos con serial).
 - La CI sale en verde cuando todo está bien: una ✗ roja ahora SÍ significa que algo se dañó.
+
+## 9. 4-dic-2026: a prueba de fallas (migración `0182_compartido_a_prueba`; rama `fix/evento-compartido-a-prueba-de-fallas`)
+Pedido de Juan David (aprobado: piezas 2, 3, 4 y 5; la «pieza 1» no se hizo). Pruebas: `tests/test_evento_compartido_seguro.py` (con base, corren en la CI) y `tests/js/release_all_check.js`.
+**Versión mínima:** la regla de siempre (`node_auth.require_compatible`): con la nube en `0182`, un servidor local con un esquema anterior recibe 409 «desactualizado» al subir hasta que
+se actualiza (paquete de actualización con esta rama). No hace falta otra constante: todo servidor que trabaje un evento compartido debe tener `0182` o más.
+
+### 9.1 Un solo estado para todos (pieza 2)
+- Cada servidor manda, **en la misma consulta de cambios de cada 15 s** (`GET /api/node/events/{id}/changes?…&status=…&manual=0|1&pending=N`), el estado de su copia y si lo cambiaron
+  ALLÍ a mano (`manual` = su estado es distinto del último que le dijo la nube: `events.sync_status_seen`). Ninguna petición de más.
+- La nube solo se mueve con un cambio **a mano** y **hacia adelante** (creado → en proceso → finalizado), guarda el estado en el evento (`status` y el estado configurable por
+  defecto de ese tipo) y lo deja en la auditoría (`status_sync`). Responde su estado.
+- El servidor aplica el estado de la nube si la nube **cambió** desde lo último que vio y es hacia adelante. **Nunca retrocede por sincronización.**
+- **Reabrir** (finalizado → en proceso) es **a mano en cada servidor**: la reapertura no sube a la nube ni a los demás (decisión: lo más seguro; un cambio viejo hecho sin red
+  no puede reabrir lo que otro ya finalizó) y tampoco se deshace sola en el servidor donde se hizo.
+- **El ciclo rápido** corre si la copia está «en proceso» **o** si la nube dice «en proceso» (aunque aquí siga en «creado»). Un servidor en «creado» se entera del cambio por la consulta
+  del checklist de inventario que ya hacía cada ~5 min (ahora trae `status`) o al pulsar «Sincronizar»: **no se consulta la nube más seguido que antes fuera de «en proceso»**.
+
+### 9.2 «Pasar a internet» desde un solo servidor (pieza 3)
+- Cada servidor reporta, en cada sincronización (ciclo de 15 s y ciclo largo, que también baja cambios), **cuántos cambios tiene sin subir**; la nube lo guarda por servidor
+  (`event_local_nodes.last_seen_at`, `pending_count`, `pending_reported_at`, con la hora de la NUBE).
+- `GET /api/node/events/{id}/nodes` (servidor) y `GET /api/events/{id}/lease/nodes` (nube): nombre, último reporte, pendientes, si es el que pregunta, `ok` y `needs_word`.
+- `POST /api/node/events/{id}/release-all` `{"pending": 0, "confirm": "PASAR"?}`: el que llama debe estar al día (0 pendientes, como `/release`). Si algún OTRO servidor no reportó en
+  los últimos **5 min** (`SHARED_REPORT_FRESH_MINUTES`) con 0 pendientes, exige `PASAR` (mayúsculas, tildes y espacios no cuentan). Antes de soltar guarda en el evento quién quedó
+  fuera y cómo estaba (`events.local_left_out_json` / `local_left_out_at`) y deja la auditoría `lease_release_all` (servidor, hora, lista de servidores con sus pendientes y reporte).
+- **Servidor local › Sincronización:** en un evento compartido, «Pasar a internet» sube primero lo propio, muestra la lista («Servidor B: reportó hace 1 min, 0 pendientes ✓»,
+  «Servidor C: sin reporte hace 3 h ⚠ — lo que tenga sin subir llegará cuando vuelva a tener internet») y ofrece **«Pasar todo el evento a internet»** (pide escribir PASAR solo si hay ⚠)
+  o **«Salir solo este servidor»** (lo de antes: sale este y el siguiente pasa a ser el principal). Ventana común: `static/js/gw-release-all.js`.
+- **Nube › Editar evento › «Pasar a internet»:** ya no suelta a ciegas: misma lista y PASAR si algún servidor tiene pendientes o no reportó hace poco. Sin compartir hay un solo servidor
+  y su «reporte» es la **última subida completa** (siempre con 0 pendientes): si no es de los últimos 5 min, pide PASAR. Permisos: los de siempre para llevar eventos a local.
+- Decisión: desde la nube el evento SIEMPRE se suelta entero (compartido o no) y el servidor que lo tenía queda en la lista de «quedaron fuera» → también aplica la pieza 4.
+
+### 9.3 Nada se pierde en el servidor que quedó fuera (pieza 4)
+- **Nube:** un servidor que quedó fuera puede seguir **subiendo** durante **7 días** (`LATE_UPLOAD_DAYS`, por servidor desde que quedó fuera) por las MISMAS rutas (`/outbox`,
+  `/access-logs`, `/records`, `/extra`, `/backup`, `/backup-file`, `/uploaded`) con las mismas reglas de fusión idempotentes: «subida tardía». Lo demás (`/changes`, `/config`,
+  `/release`, `/nodes`…) responde 409 con la cabecera `X-Node-Code: released`; fuera de plazo, las subidas responden 409 `released_expired`; si nunca fue del grupo, el 409 de siempre.
+  El ping trae `released_events` (eventos en plazo que lo dejaron fuera), así se entera también un servidor sin compartir.
+- **Servidor local:** al enterarse (ping o 409 con código) marca `events.sync_released_at` y:
+  - **bloquea** registrar y editar ese evento en ese servidor (`event_lease.assert_editable`/`assert_writable_by`/`require_event_in_progress` → 423 «Este evento ya está en internet…»);
+    en Sincronización sale el letrero «Este evento ya está en internet. Lo que quedó aquí se está subiendo» y desaparece «Pasar a internet»;
+  - **no bloquea** la repetición de la cola de un quiosco que trabajó sin red ANTES del cambio (`api` › sincronización de quioscos): eso se guarda y sube como subida tardía;
+  - sigue subiendo lo pendiente (ciclo largo, «Subir ahora», «Sincronizar») y la copia completa (`local_backup.py`, lista de § 3b sin cambios); **solo con 0 pendientes** (y nada
+    «solo local») hace lo mismo que `release_event` al terminar: `cloud_event_id = None` y purga de rostros. **Nunca borra ni purga con pendientes.**
+  - vencido el plazo con pendientes: deja el aviso («Venció el plazo… No se borró nada») y la copia completa en el portátil; ya no insiste.
+- Límite conocido: si el evento se vuelve a llevar a un servidor local mientras otro aún está en su subida tardía, la nube vuelve a ser de «un solo escritor» y las subidas tardías de
+  registros de ese otro reciben 423 hasta que el evento vuelva a internet (lo demás sigue entrando). Recomendación: esperar a que todos digan 0 pendientes.
+
+### 9.4 Variables de entorno nuevas
+`SHARED_REPORT_FRESH_MINUTES` (nube, 5) y `LATE_UPLOAD_DAYS` (nube y servidor local, 7). Sin valor, los de fábrica.
+
+### 9.5 Qué no se pudo comprobar en la sesión que lo construyó
+Sin FastAPI/SQLAlchemy ni internet: se revisó con `py_compile`, `ruff`, las pruebas de texto y de JS. Las pruebas con base (`tests/test_evento_compartido_seguro.py`) corren en la CI.
+Falta el ensayo real con dos servidores (§ 7.1), ahora incluyendo: cambiar el estado en uno, «Pasar todo el evento a internet» con el otro apagado, y prenderlo después.
