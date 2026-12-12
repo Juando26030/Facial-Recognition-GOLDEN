@@ -261,6 +261,8 @@
 <datalist id="modalCommercialList"></datalist>
 
 <script src="{{ url_for('static', path='js/gw-busy.js') }}"></script>
+<script src="{{ url_for('static', path='js/gw-confirm-typed.js') }}"></script>
+<script src="{{ url_for('static', path='js/gw-release-all.js') }}"></script>
 <script src="{{ url_for('static', path='js/direct-upload.js') }}"></script>
 <script src="{{ url_for('static', path='js/gw-super-eventos.js') }}"></script>
 <script src="{{ url_for('static', path='js/color-library.js') }}"></script>
@@ -630,11 +632,24 @@
       if (savedCallback) savedCallback();
     });
   });
+  /* 0182 (4-dic-2026): ya no suelta a ciegas. La misma ventana del servidor local (static/js/gw-release-all.js): cada servidor con su último reporte y sus pendientes (✓ / ⚠);
+     si alguno tiene ⚠ hay que escribir PASAR. Los servidores que quedan fuera siguen subiendo lo suyo (hasta 7 días) y no borran nada mientras les quede algo. */
   document.getElementById('eeLocalRelease').addEventListener('click', async (e) => {
-    if (!(await showConfirm('El evento volverá a editarse en la nube. Antes, el servidor local debe haber subido todo lo pendiente (sincronizar con la nube). ¿Pasarlo a internet ahora?', { variant: 'warning', confirmLabel: 'Sí, pasar a internet' }))) return;
-    await busy(e.currentTarget, async () => {
-      const data = await leaseCall('/release');
-      if (!data) return;
+    const btn = e.currentTarget;
+    await busy(btn, async () => {
+      let data = null;
+      const done = await window.GWReleaseAll.run({
+        title: 'Pasar a internet',
+        intro: 'El evento volverá a editarse en la nube. Así están los servidores locales que lo tienen:',
+        loadNodes: async () => {
+          const res = await fetch(`/api/events/${current.id}/lease/nodes`);
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'No se pudo consultar los servidores');
+          return d;
+        },
+        releaseAll: async (confirm) => { data = await leaseCall('/release', { confirm }); if (!data) throw new Error('No se pasó a internet'); },
+      }).catch((err) => { if (err && err.message !== 'No se pasó a internet') showToast(err.message, 'error'); return null; });
+      if (done !== 'all' || !data) return;
       current.local = data; paintLocal(current);
       showToast('El evento volvió a internet: ya se puede editar en la nube.', 'success');
       if (savedCallback) savedCallback();

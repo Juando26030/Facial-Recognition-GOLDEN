@@ -1,6 +1,6 @@
 """Arrendamiento de un evento por un servidor local (Fase 6): ponerlo en local, marcar lo subido y devolverlo a internet. Ver app/event_lease.py y docs/FASE_6_SERVIDOR_LOCAL.md.
 Quién: cualquiera de la empresa (coordinador, comercial, admin, super_admin, almacén, contabilidad; rol principal o sumado) sobre CUALQUIER evento de su empresa; digitadores y clientes no."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app import event_lease
@@ -52,17 +52,31 @@ def lease_uploaded(event_id: int, db: Session = Depends(get_db), staff: StaffUse
     return event_lease.serialize(event)
 
 
+@router.get("/events/{event_id}/lease/nodes")
+def lease_nodes(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(_who)):
+    """0182: cómo está cada servidor que tiene el evento (último reporte y pendientes), para la ventana «Pasar a internet» de Editar evento."""
+    from app.routers.nodes import nodes_payload
+    return nodes_payload(_event(db, event_id, staff))
+
+
 @router.post("/events/{event_id}/lease/release")
-def release_lease(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(_who)):
-    """«Pasar a internet»: el evento vuelve a editarse en la nube. El servidor local sube lo pendiente ANTES de llamar aquí (sincronizar con la nube)."""
+def release_lease(event_id: int, data: dict = Body(default=None), db: Session = Depends(get_db), staff: StaffUser = Depends(_who)):
+    """«Pasar a internet» desde la nube: el evento ENTERO vuelve a editarse aquí. 0182: ya no suelta a ciegas: si algún servidor tiene datos sin subir o no ha reportado hace poco
+    (sin compartir: su última subida completa no es reciente), hay que escribir PASAR ({"confirm": "PASAR"}). Los servidores que quedan fuera siguen subiendo lo suyo
+    LATE_UPLOAD_DAYS días (subida tardía) y después se limpian solos; nunca borran lo que no hayan subido."""
+    from app.routers.nodes import confirm_ok, nodes_payload
     event = _event(db, event_id, staff, lock=True)
     if not event_lease.is_leased(event):
         return event_lease.serialize(event)
+    info = nodes_payload(event)
+    if info["needs_word"] and not confirm_ok(data):
+        raise HTTPException(status_code=409, detail="Hay servidores locales con datos sin subir o sin reporte reciente. Para pasar el evento a internet de todas formas escribe PASAR "
+                                                    "(lo que tengan sin subir llegará cuando vuelvan a tener internet).")
     node = event.local_node_name
-    event_lease.release(event)
-    _audit(db, staff, "lease_release", event, f"Volvió a internet desde el servidor local «{node}»")
+    states = event_lease.release_all(event, None)
+    _audit(db, staff, "lease_release", event, f"Volvió a internet desde la nube (antes en «{node}»){' con PASAR' if info['needs_word'] else ''}. Servidores: {event_lease.states_summary(states)}")
     db.commit()
-    return event_lease.serialize(event)
+    return {**event_lease.serialize(event), "nodes": states}
 
 
 def _apply_mode(db: Session, event, staff: StaffUser, mode: str):

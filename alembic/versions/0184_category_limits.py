@@ -5,14 +5,14 @@ inventory_items.allowed_categories  categorías de persona a las que se puede en
 
 Escrita a mano; sin SET de sesión (pooler de Neon). Id <= 32 caracteres.
 
-Revision ID: 0183_category_limits
-Revises: 0182_preprint_register
+Revision ID: 0184_category_limits
+Revises: 0183_preprint_register
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0183_category_limits"
-down_revision = "0182_preprint_register"
+revision = "0184_category_limits"
+down_revision = "0183_preprint_register"
 branch_labels = None
 depends_on = None
 

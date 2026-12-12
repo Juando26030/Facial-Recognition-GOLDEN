@@ -112,6 +112,12 @@ def inventory_checklist(cloud_event_id: int) -> list:
     return _request("GET", f"/api/node/events/{int(cloud_event_id)}/inventory-checklist").get("lines", [])
 
 
+def inventory_checklist_info(cloud_event_id: int) -> dict:
+    """Lo mismo, con lo que la nube agrega desde 0182: el estado del evento (`status`) y si es compartido. Una nube vieja solo trae `lines`."""
+    out = _request("GET", f"/api/node/events/{int(cloud_event_id)}/inventory-checklist")
+    return out if isinstance(out, dict) else {"lines": []}
+
+
 def take_lease(cloud_event_id: int) -> dict:
     """Pone el evento en ESTE servidor (la nube lo muestra en solo lectura). Idempotente para el mismo nombre; 409 si ya está en otro."""
     return _request("POST", f"/api/node/events/{int(cloud_event_id)}/lease", {"node_name": node_name()})

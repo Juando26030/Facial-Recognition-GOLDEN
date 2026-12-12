@@ -40,7 +40,12 @@ _run_lock = threading.Lock()
 
 
 class SyncError(Exception):
-    """Fallo esperable (sin red, versión incompatible, la nube rechazó): se guarda su texto corto y se reintenta en el siguiente ciclo."""
+    """Fallo esperable (sin red, versión incompatible, la nube rechazó): se guarda su texto corto y se reintenta en el siguiente ciclo.
+    `code` (0182): el código que mandó la nube en la cabecera X-Node-Code (p. ej. «released»: el evento ya pasó a internet desde otro servidor)."""
+
+    def __init__(self, message="", code=None):
+        super().__init__(message)
+        self.code = code
 
 
 # ------------------------------------------------------------------------------------------------ configuración
@@ -123,7 +128,8 @@ def _call(method: str, path: str, body: Optional[dict] = None, timeout: Optional
             detail = None
         from app import server_lock
         server_lock.note_cloud_error(e.code, detail)
-        raise SyncError(str(detail)[:200] if isinstance(detail, str) else f"La nube respondió {e.code}")
+        code = (e.headers.get("X-Node-Code") if getattr(e, "headers", None) is not None else None) or None
+        raise SyncError(str(detail)[:200] if isinstance(detail, str) else f"La nube respondió {e.code}", code=code)
     except (urllib.error.URLError, OSError) as e:
         raise no_connection(e)
     except ValueError:
@@ -505,13 +511,46 @@ def _sync_config(db: Session, event: Event) -> dict:
         return {"sent": [], "got": []}
 
 
+def status_report(event: Event) -> dict:
+    """0182 (Pieza 2): lo que este servidor dice de su estado. `manual` = la copia cambió AQUÍ desde lo último que dijo la nube (alguien lo cambió a mano en este servidor)."""
+    seen = event.sync_status_seen
+    return {"status": event.status, "manual": 1 if seen and event.status != seen else 0}
+
+
+def apply_cloud_status(db: Session, event: Event, cloud_status) -> bool:
+    """0182 (Pieza 2): la nube dice en qué estado está el evento compartido. Se aplica aquí si la nube CAMBIÓ desde lo último que vimos y es hacia adelante
+    (creado → en proceso → finalizado). Nunca retrocede por sincronización: reabrir un evento finalizado es a mano en cada servidor. True si cambió la copia de aquí."""
+    from app import event_lease, event_rules
+    from app.models import EVENT_STATUSES
+    if cloud_status not in EVENT_STATUSES:
+        return False
+    changed = False
+    if cloud_status != event.sync_status_seen and event_lease.status_forward(event.status, cloud_status):
+        event.status = cloud_status
+        st = event_rules.default_state(db, cloud_status)
+        if st is not None:
+            event.state_id = st.id
+        changed = True
+        log.info("evento compartido %s: estado «%s» recibido de la nube", event.id, cloud_status)
+    event.sync_status_seen = cloud_status
+    return changed
+
+
 def pull_event(db: Session, event: Event, max_pages: int = 20) -> dict:
-    """Evento compartido: baja de la nube lo que hicieron los OTROS servidores desde el cursor y lo aplica aquí (sin duplicar). Lanza SyncError si no hay red."""
+    """Evento compartido: baja de la nube lo que hicieron los OTROS servidores desde el cursor y lo aplica aquí (sin duplicar). Lanza SyncError si no hay red.
+    0182: en la primera página reporta a la nube cuántos cambios tiene sin subir y el estado de su copia, y aplica el estado que responde la nube."""
+    from urllib.parse import urlencode
     total = {"persons": 0, "access_logs": 0, "print_logs": 0, "person_changes": 0}
     cur = peer_changes.clean_cursor(event.peer_cursor)
+    report = {**status_report(event), "pending": pending_counts(db, event)["total"]}
+    cloud_status = None
     for _ in range(max_pages):
         q = "&".join(f"{k}={cur[k]}" for k in peer_changes.KEYS)
+        if report:
+            q += "&" + urlencode(report)
+            report = None
         data = _call("GET", f"/api/node/events/{event.cloud_event_id}/changes?{q}")
+        cloud_status = data.get("status") or cloud_status
         added = peer_changes.apply_changes(db, event, data)
         for k, v in added.items():
             total[k] = total.get(k, 0) + v                    # `added` también trae las secciones de node_extra (edits, areas…): sin .get, la primera edición bajada daba KeyError
@@ -520,6 +559,9 @@ def pull_event(db: Session, event: Event, max_pages: int = 20) -> dict:
         db.commit()
         if not data.get("more"):
             break
+    if cloud_status:
+        apply_cloud_status(db, event, cloud_status)
+        db.commit()
     if any(total.values()):
         log.info("evento compartido %s: bajado de otros servidores %s", event.id, total)
     return total
@@ -541,6 +583,10 @@ def sync_shared(db: Session, event: Event) -> dict:
     except SyncError as e:
         db.rollback()
         ev = db.get(Event, event.id)
+        if e.code in RELEASED_CODES:                    # 0182: el evento pasó a internet desde otro servidor: dejar de registrar aquí y subir lo que quedó
+            mark_released(db, ev, expired=e.code != RELEASED_CODE)
+            out = upload_released(db, ev)
+            return {"ok": out["ok"], "released": True, "error": out.get("error")}
         ev.sync_error = str(e)[:300]
         db.commit()
         return {"ok": False, "error": str(e)}
@@ -566,13 +612,18 @@ def upload_event(db: Session, event: Event, *, force: bool = False) -> dict:
     """Sube lo pendiente de UN evento. Devuelve {"ok", "pending", "error"}. No lanza: guarda el motivo en `sync_error`."""
     if event.cloud_event_id is None:
         return {"ok": False, "pending": 0, "error": "Este evento no es una copia de la nube"}
+    if event.sync_released_at is not None:
+        return upload_released(db, event)           # 0182: ya pasó a internet desde otro servidor: solo subida tardía de lo que quedó
     now = utcnow()
     if not force and event.sync_attempt_at is not None and now - event.sync_attempt_at < MIN_GAP:
         return {"ok": True, "pending": pending_counts(db, event)["total"], "error": None, "skipped": True}
     event.sync_attempt_at = now
     db.commit()
     try:
-        cloud_ping()
+        ping = cloud_ping()
+        if event.cloud_event_id in (ping.get("released_events") or []):
+            mark_released(db, event)
+            return upload_released(db, event)
         if event.local_shared:
             _sync_config(db, event)              # 1-dic-2026: compartido: configuración del evento al día entre servidores (app/config_sync.py)
         _push_persons(db, event)             # primero las personas nuevas: los ingresos de esa misma gente ya las encuentran
@@ -592,10 +643,93 @@ def upload_event(db: Session, event: Event, *, force: bool = False) -> dict:
     except SyncError as e:
         db.rollback()
         ev = db.get(Event, event.id)
+        if e.code in RELEASED_CODES:
+            mark_released(db, ev, expired=e.code != RELEASED_CODE)
+            return upload_released(db, ev)
         ev.sync_error = str(e)[:300]
         db.commit()
         log.warning("subida del evento local %s falló: %s", event.id, e)
         return {"ok": False, "pending": pending_counts(db, ev)["total"], "error": str(e)}
+
+
+# ------------------------------------------------------------------------------------------------ 0182 (Pieza 4): el evento pasó a internet desde OTRO servidor
+RELEASED_CODE = "released"
+RELEASED_CODES = (RELEASED_CODE, RELEASED_CODE + "_expired")
+
+
+def late_deadline(event: Event):
+    from app import event_lease
+    return event.sync_released_at + timedelta(days=event_lease.late_upload_days()) if event.sync_released_at else None
+
+
+def mark_released(db: Session, event: Event, expired: bool = False) -> None:
+    """Este servidor se enteró de que el evento ya está en internet (lo pasaron desde otro servidor o desde la nube). Desde aquí: no se registra ni edita en este servidor
+    (event_lease.assert_editable da 423), se sigue subiendo lo pendiente como subida tardía y solo con 0 pendientes se limpia. `expired`: la nube dice que el plazo ya venció."""
+    from app import event_lease
+    if event.sync_released_at is None or expired:
+        event.sync_released_at = utcnow() - (timedelta(days=event_lease.late_upload_days(), seconds=1) if expired else timedelta(0))
+        db.commit()
+        log.warning("evento local %s: pasó a internet desde otro servidor; queda bloqueado aquí y sube lo que quedó", event.id)
+
+
+def released_message(event: Event, pending: int) -> str:
+    if pending:
+        return (f"Este evento ya está en internet (lo pasaron desde otro servidor). Quedan {pending} cambios de este servidor por subir: se suben solos cuando haya internet "
+                f"(plazo hasta el {late_deadline(event).strftime('%d/%m/%Y')} UTC). No se borra nada mientras quede algo.")
+    return "Este evento ya está en internet (lo pasaron desde otro servidor). Lo de este servidor ya subió."
+
+
+def upload_released(db: Session, event: Event) -> dict:
+    """Subida tardía de un evento que pasó a internet desde otro servidor: sube lo que quedó (mismas rutas y reglas de siempre) y la copia completa. SOLO con 0 pendientes (y nada
+    «solo local») hace lo que hace `release_event` al terminar: suelta la copia (cloud_event_id = None) y purga los rostros. Vencido el plazo con pendientes: deja el aviso y la copia
+    completa en este portátil; nunca borra. No lanza."""
+    counts = pending_counts(db, event)
+    if utcnow() > late_deadline(event):
+        msg = (f"Venció el plazo para subir lo que quedó en este servidor ({counts['total']} cambios sin subir). La copia completa sigue en este portátil: avisa a soporte. "
+               "No se borró nada.") if counts["total"] else "Este evento ya está en internet y se venció el plazo de subida tardía. No se borró nada de este portátil: avisa a soporte."
+        event.sync_error = msg[:300]
+        db.commit()
+        return {"ok": False, "pending": counts["total"], "error": msg, "released": True, "expired": True}
+    event.sync_attempt_at = utcnow()
+    db.commit()
+    try:
+        _push_persons(db, event)
+        _push_logs(db, event)
+        _push_records(db, event)
+        _push_extra(db, event)
+        push_backup(db, event)                   # la copia completa también (por si la fusión no cubre algo)
+        counts = pending_counts(db, event)
+        local_only = local_only_changes(db, event)
+        if counts["total"] == 0 and (not local_only or allow_local_only_loss()):
+            event.cloud_event_id = None          # igual que release_event al terminar: la copia local queda inerte
+            event.sync_error = None
+            db.commit()
+            purge = purge_returned(db, event)
+            log.info("evento local %s: subida tardía completa; copia soltada", event.id)
+            return {"ok": True, "pending": 0, "error": None, "released": True, "finished": True, "purge": purge}
+        event.sync_error = released_message(event, counts["total"] or sum(local_only.values()))[:300]
+        db.commit()
+        return {"ok": True, "pending": counts["total"], "error": None, "released": True}
+    except SyncError as e:
+        db.rollback()
+        ev = db.get(Event, event.id)
+        if e.code == RELEASED_CODE + "_expired":
+            mark_released(db, ev, expired=True)
+            return upload_released(db, ev)
+        n = pending_counts(db, ev)["total"]
+        ev.sync_error = (released_message(ev, n) + (" Ahora: " + str(e) if is_offline_error(e) else " Último intento: " + str(e)))[:300]
+        db.commit()
+        return {"ok": False, "pending": n, "error": str(e), "released": True}
+
+
+def _refresh_released(db: Session, ping: dict) -> None:
+    """La nube dice (en el ping) qué eventos de este servidor pasaron enteros a internet dejándolo fuera."""
+    ids = {int(x) for x in (ping.get("released_events") or []) if isinstance(x, int)}
+    if not ids:
+        return
+    for ev in synced_events(db):
+        if ev.cloud_event_id in ids and ev.sync_released_at is None:
+            mark_released(db, ev)
 
 
 def _refresh_accounts(db: Session) -> None:
@@ -611,7 +745,10 @@ def refresh_checklist(db: Session, ev: Event) -> bool:
     """Pone al día la foto del checklist de inventario de UN evento descargado (solo lectura; sin datos de personas). Sin internet o con un fallo, se conserva la anterior. True si se actualizó."""
     from app import cloud_client, event_checklist
     try:
-        event_checklist.save_snapshot(db, ev.id, cloud_client.inventory_checklist(ev.cloud_event_id))
+        info = cloud_client.inventory_checklist_info(ev.cloud_event_id)
+        event_checklist.save_snapshot(db, ev.id, info.get("lines", []))
+        if ev.local_shared and info.get("status"):
+            apply_cloud_status(db, ev, info["status"])          # 0182 (Pieza 2): el estado del evento compartido llega en la misma consulta de cada ~5 min
         db.commit()
         return True
     except Exception:                                        # noqa: BLE001  (sin internet: normal)
@@ -633,7 +770,9 @@ def upload_all(db: Session, *, force: bool = False) -> dict:
         return {"configured": True, "busy": True, "events": 0}
     try:
         try:
-            _refresh_shared_flags(db, cloud_ping())
+            ping = cloud_ping()
+            _refresh_released(db, ping)                      # 0182: antes que lo compartido (un evento soltado deja de ser compartido en la nube)
+            _refresh_shared_flags(db, ping)
         except SyncError:
             pass                                             # sin red: cada evento lo reintenta abajo y guarda su motivo
         _refresh_accounts(db)                                # al conectarse y en cada ciclo de ~30 min: cuentas y contraseñas de la nube (la nube manda)
@@ -647,6 +786,9 @@ def upload_all(db: Session, *, force: bool = False) -> dict:
 def release_event(db: Session, event: Event) -> dict:
     """«Pasar a internet» desde el servidor local: sube TODO y, solo si no quedó nada pendiente, pide a la nube liberar el evento. Si algo falla el evento NO se libera."""
     out = upload_event(db, event, force=True)
+    if out.get("released"):                          # 0182: ya lo pasaron a internet desde otro servidor: no hay nada que liberar, solo terminar la subida tardía
+        return {"ok": bool(out.get("finished")), "pending": out["pending"], "released": True,
+                "error": None if out.get("finished") else (out.get("error") or released_message(event, out["pending"]))}
     if not out["ok"] or out["pending"] != 0:
         return {"ok": False, "error": out.get("error") or "Todavía hay datos pendientes de subir", "pending": out["pending"]}
     local_only = local_only_changes(db, event)
@@ -666,6 +808,38 @@ def release_event(db: Session, event: Event) -> dict:
     db.commit()
     purge = purge_returned(db, event)                # ya está en la nube: ahora se borran los rostros de este portátil (si falla, queda marcado y se reintenta)
     return {"ok": True, "pending": 0, "purge": purge}
+
+
+def nodes_status(event: Event) -> dict:
+    """0182 (Pieza 3): cómo está cada servidor del evento según la nube (último reporte y pendientes). Lanza SyncError si no hay red."""
+    return _call("GET", f"/api/node/events/{event.cloud_event_id}/nodes")
+
+
+def release_all_event(db: Session, event: Event, confirm: str = "") -> dict:
+    """0182 (Pieza 3): «Pasar TODO el evento a internet» desde este servidor. Igual que `release_event` (sube todo, exige 0 pendientes y nada «solo local»), pero la nube suelta el
+    evento entero: los demás servidores quedan fuera y siguen subiendo lo suyo como subida tardía (Pieza 4). Si alguno no está al día, la nube exige la palabra PASAR."""
+    out = upload_event(db, event, force=True)
+    if out.get("released"):                          # 0182: ya lo pasaron a internet desde otro servidor: no hay nada que liberar, solo terminar la subida tardía
+        return {"ok": bool(out.get("finished")), "pending": out["pending"], "released": True,
+                "error": None if out.get("finished") else (out.get("error") or released_message(event, out["pending"]))}
+    if not out["ok"] or out["pending"] != 0:
+        return {"ok": False, "error": out.get("error") or "Todavía hay datos pendientes de subir", "pending": out["pending"]}
+    local_only = local_only_changes(db, event)
+    if local_only and not allow_local_only_loss():
+        detail = ", ".join(f"{n} {label}" for label, n in local_only.items())
+        return {"ok": False, "pending": 0, "local_only": local_only,
+                "error": f"No se puede pasar a internet: en este servidor hay datos que todavía no se suben a la nube ({detail}). Avise a soporte antes de liberar este evento."}
+    try:
+        res = _call("POST", f"/api/node/events/{event.cloud_event_id}/release-all", {"pending": 0, "confirm": str(confirm or "")[:20]})
+    except SyncError as e:
+        event.sync_error = str(e)[:300]
+        db.commit()
+        return {"ok": False, "error": str(e), "pending": 0}
+    event.cloud_event_id = None                      # igual que release_event: la copia local queda inerte y se borran los rostros de este portátil
+    event.sync_error = None
+    db.commit()
+    purge = purge_returned(db, event)
+    return {"ok": True, "pending": 0, "purge": purge, "nodes": res.get("nodes") or []}
 
 
 def purge_returned(db: Session, event: Event) -> dict:
@@ -737,8 +911,11 @@ _shared = {"t": None, "backoff": {}}
 
 
 def shared_events_now(db: Session) -> list:
-    """Eventos compartidos que hay que mantener al día AHORA: bajados de la nube, compartidos y «En proceso» (fuera de eso no se consulta la nube: la base de la nube puede dormir)."""
-    return db.query(Event).filter(Event.cloud_event_id.isnot(None), Event.local_shared.is_(True), Event.status == "en_proceso").order_by(Event.id).all()
+    """Eventos compartidos que hay que mantener al día AHORA: bajados de la nube, compartidos y «En proceso» (fuera de eso no se consulta la nube: la base de la nube puede dormir).
+    0182: también si la NUBE dice que está «En proceso» aunque esta copia siga en «creado» (así se entera del cambio en segundos); nunca uno que ya pasó a internet desde otro servidor."""
+    return (db.query(Event).filter(Event.cloud_event_id.isnot(None), Event.local_shared.is_(True), Event.sync_released_at.is_(None),
+                                   or_(Event.status == "en_proceso", Event.sync_status_seen == "en_proceso"))
+            .order_by(Event.id).all())
 
 
 def _shared_loop() -> None:

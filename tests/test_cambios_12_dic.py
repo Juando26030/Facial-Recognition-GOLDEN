@@ -44,12 +44,12 @@ def test_la_restriccion_esta_cableada_en_zonas_y_entrega():
     assert "cat_restrict.problem(cat_restrict.effective(area, parent)" in src and '"result": "RESTRICTED"' in src
     assert "cat_restrict.problem(cat_restrict.effective(item" in src
     assert "RESTRICTED" in _read("static/js/areas.js")
-    assert "0183_category_limits" in _read("alembic/versions/0183_category_limits.py") and len("0183_category_limits") <= 32
+    assert "0184_category_limits" in _read("alembic/versions/0184_category_limits.py") and len("0184_category_limits") <= 32
 
 
-def test_cadena_de_migraciones_0182_0183():
-    assert 'down_revision = "0182_preprint_register"' in _read("alembic/versions/0183_category_limits.py")
-    assert 'down_revision = "0181_consumo_y_bingo_sync"' in _read("alembic/versions/0182_preprint_register.py")
+def test_cadena_de_migraciones_0182_0183_0184():
+    assert 'down_revision = "0182_compartido_a_prueba"' in _read("alembic/versions/0183_preprint_register.py")
+    assert 'down_revision = "0183_preprint_register"' in _read("alembic/versions/0184_category_limits.py")
 
 
 # --- Excel: los gráficos se ligan a la tabla con fórmulas -----------------------------------------------------------------------------------------------------------------

@@ -4,14 +4,14 @@ events.preprint_register  interruptor por evento: al preimprimir escarapelas (m√
 
 Escrita a mano; sin SET de sesi√≥n (pooler de Neon). Id <= 32 caracteres.
 
-Revision ID: 0182_preprint_register
-Revises: 0181_consumo_y_bingo_sync
+Revision ID: 0183_preprint_register
+Revises: 0182_compartido_a_prueba
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0182_preprint_register"
-down_revision = "0181_consumo_y_bingo_sync"
+revision = "0183_preprint_register"
+down_revision = "0182_compartido_a_prueba"
 branch_labels = None
 depends_on = None
 
