@@ -192,6 +192,6 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 
 /* Categorías permitidas por zona/ítem (12-dic-2026): lista desplegable con casillas normales */
 .gw-catpick { min-width: 11rem; }
-.gw-catpick > summary { cursor: pointer; padding: var(--gw-space-2) var(--gw-space-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); color: var(--gw-text); font-size: var(--gw-text-sm); }
-.gw-catpick[open] > summary { border-color: var(--gw-primary); }
-.gw-catpick > .gw-check { display: flex; gap: var(--gw-space-2); align-items: center; padding: var(--gw-space-1) var(--gw-space-2); }
+.gw-catpick > summary { cursor: pointer; padding: var(--gw-sp-2) var(--gw-sp-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); color: var(--gw-text); font-size: var(--gw-fs-sm); }
+.gw-catpick[open] > summary { border-color: var(--gw-gold-1); }
+.gw-catpick > .gw-check { display: flex; gap: var(--gw-sp-2); align-items: center; padding: var(--gw-sp-1) var(--gw-sp-2); }
