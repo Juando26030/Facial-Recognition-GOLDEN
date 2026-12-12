@@ -127,26 +127,65 @@
   });
 
   /* ---------------------------------------------------------------- arranque */
-  /* Historial de cotizaciones de la oportunidad: versión, estado, total, fecha, anotación, «Ver» y «Descargar PDF» de cada una. */
+  /* 12-dic-2026 (Juan David): varias cotizaciones por oportunidad, cada una con SU estado. Se agrupan por número (cada número = una alternativa); se ve la versión vigente con su estado,
+     se cambia el estado ahí mismo y las versiones anteriores quedan plegadas. «La que toma el inventario» = la aprobada más reciente (o la más reciente si ninguna está aprobada). */
+  const Q_STAGE = { borrador: "Borrador", enviada: "Enviada", negociada: "En negociación", aprobada: "Aprobada", rechazada: "Rechazada", vencida: "Vencida" };
+  const Q_BADGE = { borrador: "", enviada: "gw-badge--info", negociada: "gw-badge--info", aprobada: "gw-badge--ok", rechazada: "gw-badge--err", vencida: "gw-badge--warn" };
+  const Q_NEXT = { borrador: ["enviada"], enviada: ["negociada", "aprobada", "rechazada"], negociada: ["aprobada", "rechazada"], aprobada: ["rechazada"], rechazada: ["aprobada"], vencida: [] };
+  let quoteRows = [];
   async function loadQuotes() {
     const box = $("opQuotes");
     try {
-      const d = await api("GET", "/api/crm/opportunities/" + id + "/quotes"); box.replaceChildren();
-      if (!d.items.length) { box.appendChild(el("p", "gw-hint", "Todavía no hay cotizaciones de esta oportunidad.")); return; }
-      const ul = el("ul", "crm-history-list");
-      d.items.forEach((q) => {
-        const li = document.createElement("li"), head = el("div", "crm-name-wrap");
-        head.appendChild(el("span", "crm-name", "Cotización " + q.number + " · versión " + q.version + (q.is_last ? " · la última" : "") + (q.archived ? " · archivada" : "")));
-        head.appendChild(el("span", "crm-sub", q.stage + " · " + fmtMoney(q.total, q.currency) + " · " + fmtDateTime(q.created_at)));
-        head.appendChild(el("span", "crm-sub", q.meeting_notes ? "Anotación: " + q.meeting_notes : "Sin anotación"));
-        const acts2 = el("div", "crm-card-actions"), v = el("a", "gw-btn gw-btn--secondary gw-btn--sm", "Ver"), p = el("a", "gw-btn gw-btn--secondary gw-btn--sm", "Descargar PDF");
-        v.href = "/crm/cotizaciones/" + q.id; v.setAttribute("aria-label", "Ver la cotización " + q.number + " versión " + q.version);
-        p.href = "/api/crm/quotes/" + q.id + "/pdf"; p.target = "_blank"; p.rel = "noopener"; p.setAttribute("aria-label", "Descargar el PDF de la cotización " + q.number + " versión " + q.version);
-        acts2.appendChild(v); acts2.appendChild(p); li.appendChild(head); li.appendChild(acts2); ul.appendChild(li);
+      const d = await api("GET", "/api/crm/opportunities/" + id + "/quotes"); box.replaceChildren(); quoteRows = d.items;
+      if (!d.items.length) { box.appendChild(el("p", "gw-hint", "Todavía no hay cotizaciones de esta oportunidad. Usa «Nueva cotización».")); return; }
+      const groups = new Map(); d.items.forEach((q) => { if (!groups.has(q.number)) groups.set(q.number, []); groups.get(q.number).push(q); });          // ya vienen de la más nueva a la más vieja
+      const ul = el("ul", "crm-quote-alts");
+      groups.forEach((list) => {
+        const q = list[0], li = el("li", "crm-quote-alt" + (q.is_last || list.some((x) => x.is_last) ? " crm-quote-alt--main" : ""));
+        const head = el("div", "crm-quote-alt__head");
+        head.appendChild(el("span", "gw-badge " + (Q_BADGE[q.stage] || ""), Q_STAGE[q.stage] || q.stage));
+        const t = el("a", "crm-name", q.title || ("Cotización " + q.number)); t.href = "/crm/cotizaciones/" + q.id; head.appendChild(t);
+        if (list.some((x) => x.is_last)) head.appendChild(el("span", "gw-badge gw-badge--ok", "Toma el inventario"));
+        li.appendChild(head);
+        li.appendChild(el("p", "crm-sub", "N.º " + q.number + " · versión " + q.version + " · " + fmtMoney(q.total, q.currency) + " · " + fmtDateTime(q.created_at) + (q.archived ? " · archivada" : "")));
+        if (q.meeting_notes) li.appendChild(el("p", "crm-sub", "Anotación: " + q.meeting_notes));
+        const acts2 = el("div", "crm-card-actions");
+        const v = el("a", "gw-btn gw-btn--secondary gw-btn--sm", "Abrir"); v.href = "/crm/cotizaciones/" + q.id; v.setAttribute("aria-label", "Abrir la cotización " + q.number); acts2.appendChild(v);
+        const p = el("a", "gw-btn gw-btn--secondary gw-btn--sm", "PDF"); p.href = "/api/crm/quotes/" + q.id + "/pdf"; p.target = "_blank"; p.rel = "noopener"; p.setAttribute("aria-label", "Descargar el PDF de la cotización " + q.number); acts2.appendChild(p);
+        const next = q.archived ? [] : (Q_NEXT[q.stage] || []);
+        if (next.length) {
+          const sel = el("select", "gw-select crm-quote-stage"); sel.setAttribute("aria-label", "Cambiar el estado de la cotización " + q.number); sel.dataset.quoteStage = String(q.id);
+          sel.appendChild(new Option("Cambiar estado…", "")); next.forEach((s2) => sel.appendChild(new Option("Pasar a «" + (Q_STAGE[s2] || s2) + "»", s2))); acts2.appendChild(sel);
+        }
+        li.appendChild(acts2);
+        if (list.length > 1) {
+          const det = el("details", "crm-quote-alt__old"), sum = el("summary", "", "Versiones anteriores (" + (list.length - 1) + ")"); det.appendChild(sum);
+          const ol = el("ul", "crm-history-list");
+          list.slice(1).forEach((o) => { const r = el("li", ""), a2 = el("a", "", "Versión " + o.version + " · " + (Q_STAGE[o.stage] || o.stage) + " · " + fmtMoney(o.total, o.currency)); a2.href = "/crm/cotizaciones/" + o.id; r.appendChild(a2); ol.appendChild(r); });
+          det.appendChild(ol); li.appendChild(det);
+        }
+        ul.appendChild(li);
       });
       box.appendChild(ul);
-    } catch (e) { box.replaceChildren(stateBlock("error", "No se pudo cargar las cotizaciones", e.message, loadQuotes)); }
+    } catch (e) { box.replaceChildren(stateBlock("error", "No se pudieron cargar las cotizaciones", e.message, loadQuotes)); }
   }
+  $("opQuotes").addEventListener("change", async (e) => {
+    const sel = e.target.closest("[data-quote-stage]"); if (!sel || !sel.value) return;
+    const q = quoteRows.find((x) => String(x.id) === sel.dataset.quoteStage), to = sel.value; sel.value = "";
+    if (!q) return;
+    if ((to === "aprobada" || to === "rechazada") && !await showConfirm("", { variant: to === "rechazada" ? "warning" : "info", title: to === "aprobada" ? "Aprobar cotización" : "Rechazar cotización",
+      text: "La cotización «" + (q.title || q.number) + "» pasa a «" + Q_STAGE[to] + "». La oportunidad no cambia de etapa por esto." + (to === "aprobada" ? " El inventario del evento tomará esta cotización." : ""), confirmLabel: Q_STAGE[to] })) return;
+    try { await api("POST", "/api/crm/quotes/" + q.id + "/stage", { stage: to, updated_at: q.updated_at }); showToast("Cotización en «" + Q_STAGE[to] + "».", "success"); loadQuotes(); } catch (err) { showToast(err.message, "error"); loadQuotes(); }
+  });
+  $("opNewQuote").addEventListener("click", async (e) => {
+    if (!opp) return;
+    const title = await showPrompt("Ponle un nombre que la distinga de las otras (por ejemplo «Con computadores»).", { title: "Nueva cotización para esta oportunidad", confirmLabel: "Crear y abrir" });
+    if (!title || !String(title).trim()) return;
+    await X.busy(e.currentTarget, async () => {
+      try { const q = await api("POST", "/api/crm/quotes", { account_id: opp.account_id, opportunity_id: id, title: String(title).trim() }); window.location.href = "/crm/cotizaciones/" + q.id; }
+      catch (err) { showToast(err.message, "error"); }
+    });
+  });
 
   async function init() {
     try {
@@ -158,7 +197,8 @@
       } catch (e) { /* sin contactos: el campo queda en «Sin contacto» */ }
       fill(); if (window.GWParams) GWParams.markClean("oportunidad"); $("opLoading").hidden = true; $("opMain").hidden = false; $("opActions").hidden = false;
       loadQuotes();
-      acts = X.activityList($("opActs"), { opportunity_id: id }, () => { /* la fecha de la próxima actividad se ve al recargar la ficha */ });
+      acts = X.activityList($("opActs"), { opportunity_id: id, _account: opp.account_id },          // 12-dic-2026: «_account» = para ofrecer los contactos de la cuenta (no se envía)
+        () => { /* la fecha de la próxima actividad se ve al recargar la ficha */ });
     } catch (e) { showError(e.status === 404 ? "No encontramos esta oportunidad" : "No se pudo cargar la oportunidad", e.status === 404 ? "Puede que se haya borrado. Vuelve a la lista." : e.message, e.status === 404 ? null : init); }
   }
   [$("opSchedule"), $("opSchedule2")].forEach((b) => b.addEventListener("click", () => acts && acts.schedule()));

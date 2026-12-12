@@ -17,10 +17,11 @@
         <div class="crm-card-actions"><button type="button" class="gw-btn gw-btn--primary gw-btn--sm" id="prodNew">{{ ic('plus', 'gw-icon--sm') }} Nuevo producto</button></div></div>
       <form class="crm-filters" id="prodFilters" role="search">
         <div class="gw-field crm-filters__wide"><label class="gw-label" for="prodQ">Buscar</label><input type="search" class="gw-input" id="prodQ" maxlength="100" placeholder="Nombre o código (SKU)" autocomplete="off"></div>
+        <div class="gw-field"><label class="gw-label" for="prodInv">Inventario asignado</label><select class="gw-select" id="prodInv"><option value="">Todos</option><option value="missing">Sin inventario (por asignar)</option><option value="has">Con inventario</option></select></div>
         <div class="crm-filters__actions"><button type="submit" class="gw-btn gw-btn--primary">{{ ic('search', 'gw-icon--sm') }} Buscar</button></div>
       </form>
       <div id="prodResults" aria-live="polite"><div class="gw-table-wrap"><table class="gw-table gw-table-cards crm-table">
-        <thead><tr><th scope="col">Producto</th><th scope="col">Código</th><th scope="col">Precio</th><th scope="col">Impuesto</th><th scope="col">Almacén</th><th scope="col">Estado</th><th scope="col"><span class="gw-sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th scope="col">Producto</th><th scope="col">Código</th><th scope="col">Precio</th><th scope="col">Impuesto</th><th scope="col">Tiene inventario</th><th scope="col">Estado</th><th scope="col"><span class="gw-sr-only">Acciones</span></th></tr></thead>
         <tbody id="prodBody"></tbody></table></div><div id="prodPager"></div></div>
       <div id="prodState" hidden></div>
     </section>

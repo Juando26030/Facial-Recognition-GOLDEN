@@ -265,10 +265,18 @@
     // Documento con letras (pasaporte): se escribe como texto, pero si es IGUAL al documento guardado es cédula exacta.
     if (!persona.__local && q.compact && /\d/.test(q.compact) && /[a-z]/.test(q.compact) && k.id === q.compact) return hit(MOTIVOS.cedula, 0);
     const inName = prefixMatch(k.name, q.words), inEntity = prefixMatch(k.entity, q.words);
-    const exact = (inName === 2 || inEntity === 2) ? 2 : 2.5;                       // lo escrito bien primero; lo que solo coincide corrigiendo un error de tipeo, después
+    /* 12-dic-2026 (Juan David): dentro de «lo escrito bien», primero quien tiene lo escrito como PALABRA COMPLETA («Top» → «Top Brand» antes que «Topografía»), y si además
+       empieza por ahí, más arriba. Se queda entre 1,82 y 2 para no pasar por encima de cédula ni código (1,6-1,8). */
+    const wholeBonus = (words) => {
+      if (!q.words.length || !words.length) return 0;
+      const all = q.words.every((w) => words.indexOf(w) >= 0), any = q.words.some((w) => words.indexOf(w) >= 0);
+      return (all ? 0.1 : any ? 0.05 : 0) + (words[0].startsWith(q.words[0]) ? 0.03 : 0);
+    };
+    const bonus = Math.max(inName === 2 ? wholeBonus(k.name) : 0, inEntity === 2 ? wholeBonus(k.entity) : 0);
+    const exact = (inName === 2 || inEntity === 2) ? 2 - bonus : 2.5;                       // lo escrito bien primero; lo que solo coincide corrigiendo un error de tipeo, después
     if (inName && inEntity) return hit(MOTIVOS.ambos, exact);
-    if (inName) return hit(MOTIVOS.nombre, inName === 2 ? 2 : 2.5);
-    if (inEntity) return hit(MOTIVOS.empresa, inEntity === 2 ? 2 : 2.5);
+    if (inName) return hit(MOTIVOS.nombre, inName === 2 ? 2 - bonus : 2.5);
+    if (inEntity) return hit(MOTIVOS.empresa, inEntity === 2 ? 2 - bonus : 2.5);
     if (containsMatch(k.name.concat(k.entity), q.words)) return hit(MOTIVOS.nombreContiene, 3);        // un tramo del medio de una palabra («lex» en «Alexander»): al final, para que nunca parezca que la búsqueda falla
     return NO;
   }

@@ -52,20 +52,39 @@
     const sku = input("text", 60), name = input("text", 200), cat = input("text", 80), price = input("text"), cost = input("text"), tax = input("text"), cur = select(["COP", "USD", "EUR"].map((c) => ({ value: c, label: c }))), desc = area(20000, 3);
     if (p) { sku.value = p.sku || ""; name.value = p.name; cat.value = p.category || ""; price.value = p.price; cost.value = p.cost; tax.value = p.tax_percent; cur.value = p.currency; desc.value = p.description || ""; } else { price.value = "0"; cost.value = "0"; tax.value = "19"; }
     [price, cost, tax].forEach((c) => { c.inputMode = "decimal"; });
-    const photo = p ? photoControl(p) : null, implica = implicaControl(p);
-    editor(p ? "Editar producto" : "Nuevo producto", [["pdName", "Nombre", name], ["pdSku", "Código (SKU, opcional)", sku], ["pdCat", "Categoría (opcional)", cat], ["pdPrice", "Precio", price], ["pdCost", "Costo (opcional)", cost], ["pdCur", "Moneda", cur], ["pdTax", "Impuesto (%)", tax], ["pdDesc", "Descripción (opcional)", desc]].concat(photo ? [["pdPhoto", "Foto para la cotización (opcional)", photo]] : []).concat([["pdImplica", "Qué categorías de Almacén implica (opcional)", implica]]), async () => {
-      await implica.ready; if (!implica.failed && !implica.valid()) throw new Error("Cada categoría necesita elegirse una sola vez y llevar una cantidad de 1 o más.");
+    const photo = p ? photoControl(p) : null;
+    editor(p ? "Editar producto" : "Nuevo producto", [["pdName", "Nombre", name], ["pdSku", "Código (SKU, opcional)", sku], ["pdCat", "Categoría (opcional)", cat], ["pdPrice", "Precio", price], ["pdCost", "Costo (opcional)", cost], ["pdCur", "Moneda", cur], ["pdTax", "Impuesto (%)", tax], ["pdDesc", "Descripción (opcional)", desc]].concat(photo ? [["pdPhoto", "Foto para la cotización (opcional)", photo]] : []), async () => {
       const data = { name: name.value.trim(), sku: sku.value.trim() || null, category: cat.value.trim() || null, price: price.value.replace(",", "."), cost: cost.value.replace(",", "."), currency: cur.value, tax_percent: tax.value.replace(",", "."), description: desc.value };
-      const saved = p ? await api("PUT", "/api/crm/products/" + p.id, Object.assign(data, { updated_at: p.updated_at })) : await api("POST", "/api/crm/products", data);
-      if (!implica.failed) await api("PUT", "/api/crm/products/" + (saved && saved.id ? saved.id : p.id) + "/inventory", { items: implica.items() });
-      showToast("Producto guardado.", "success"); loadProducts();
+      p ? await api("PUT", "/api/crm/products/" + p.id, Object.assign(data, { updated_at: p.updated_at })) : await api("POST", "/api/crm/products", data);
+      showToast(p ? "Producto guardado." : "Producto creado. Ahora puedes asignarle el inventario con «Asignar inventario».", "success"); loadProducts();
+    });
+  }
+  /* 12-dic-2026 (Juan David): asignar el inventario es un paso APARTE de «Editar» (botón «Asignar inventario»), con la columna «Tiene inventario» para ver de un vistazo cuáles faltan. */
+  function inventoryDialog(p) {
+    const implica = implicaControl(p), err = errorBox(), body = el("div", "gw-stack");
+    body.appendChild(el("p", "crm-sub", p.name)); body.appendChild(err); body.appendChild(implica);
+    const d = dialog({ title: "Asignar inventario", bodyHtml: "", onEscape: () => d.close(), buttons: [{ id: "invCancel", cls: "gw-btn--secondary", label: "Cancelar" }, { id: "invSave", cls: "gw-btn--primary", label: "Guardar inventario" }] });
+    d.dlg.querySelector(".gw-modal__body").replaceChildren(body); d.dlg.querySelector("#invCancel").addEventListener("click", () => d.close());
+    implica.ready.then(() => { if (!implica.items().length) implica.querySelector("button").click(); const f = body.querySelector("select"); if (f) f.focus(); });
+    d.dlg.querySelector("#invSave").addEventListener("click", async (e) => {
+      err.clear();
+      try {
+        await busy(e.currentTarget, async () => {
+          await implica.ready; if (implica.failed) throw new Error("No se pudo leer el inventario del producto. Cierra y vuelve a intentar.");
+          const items = implica.items().filter((it) => it.key);
+          if (!items.every((i) => Number.isFinite(i.qty_per_unit) && i.qty_per_unit >= 1) || new Set(items.map((i) => i.key)).size !== items.length) throw new Error("Cada categoría se elige una sola vez y lleva una cantidad de 1 o más.");
+          await api("PUT", "/api/crm/products/" + p.id + "/inventory", { items });
+          d.close(); showToast(items.length ? "Inventario asignado a «" + p.name + "»." : "«" + p.name + "» quedó sin inventario.", "success"); loadProducts();
+        });
+      } catch (x) { err.show(x.message); }
     });
   }
   function productRow(p) {
     const tr = document.createElement("tr"), cell = (label, v) => { const td = document.createElement("td"); td.dataset.label = label; if (v instanceof Node) td.appendChild(v); else td.textContent = v == null || v === "" ? "—" : v; tr.appendChild(td); return td; };
-    cell("Producto", p.name); cell("Código", p.sku); cell("Precio", p.currency + " " + Number(p.price).toLocaleString("es-CO", { minimumFractionDigits: 2 })); cell("Impuesto", Number(p.tax_percent) + " %"); cell("Almacén", p.inventory_n ? p.inventory_n + " categoría(s)" : "Sin declarar");
+    cell("Producto", p.name); cell("Código", p.sku); cell("Precio", p.currency + " " + Number(p.price).toLocaleString("es-CO", { minimumFractionDigits: 2 })); cell("Impuesto", Number(p.tax_percent) + " %"); cell("Tiene inventario", el("span", "gw-badge " + (p.inventory_n ? "gw-badge--ok" : "gw-badge--warn"), p.inventory_n ? "✓ Sí · " + p.inventory_n + (p.inventory_n === 1 ? " categoría" : " categorías") : "Falta asignar"));
     cell("Estado", el("span", "gw-badge " + (p.active ? "gw-badge--ok" : ""), p.active ? "Activo" : "Inactivo"));
     const td = cell("Acciones", document.createDocumentFragment()); td.classList.add("crm-actions-cell");
+    const inv = el("button", "gw-btn gw-btn--" + (p.inventory_n ? "secondary" : "primary") + " gw-btn--sm", "Asignar inventario"); inv.type = "button"; inv.dataset.inv = String(p.id); inv.setAttribute("aria-label", "Asignar inventario a " + p.name); td.appendChild(inv);
     const ed = el("button", "gw-btn gw-btn--secondary gw-btn--sm", "Editar"); ed.type = "button"; ed.dataset.edit = String(p.id); ed.setAttribute("aria-label", "Editar " + p.name); td.appendChild(ed);
     const tg = el("button", "gw-btn gw-btn--secondary gw-btn--sm", p.active ? "Desactivar" : "Activar"); tg.type = "button"; tg.dataset.toggle = String(p.id); tg.setAttribute("aria-label", (p.active ? "Desactivar " : "Activar ") + p.name); td.appendChild(tg);
     return tr;
@@ -74,7 +93,7 @@
     const mine = ++seq, body = $("prodBody"), state = $("prodState"), res = $("prodResults");
     try {
       const size = window.GW && GW.pageSize ? GW.pageSize(PAGER_KEY) : 20;
-      const data = await api("GET", "/api/crm/products" + qs({ q: $("prodQ").value.trim(), page, size })); if (mine !== seq) return;
+      const data = await api("GET", "/api/crm/products" + qs({ q: $("prodQ").value.trim(), inventory: $("prodInv").value, page, size })); if (mine !== seq) return;
       if (!data.items.length && data.total > 0 && page > 1) { page = 1; return loadProducts(); }
       products = data.items; body.replaceChildren(); $("prodPager").replaceChildren();
       if (!data.total) { res.hidden = true; state.hidden = false; state.replaceChildren(stateBlock("empty", "Todavía no hay productos", "Crea el primero con «Nuevo producto».", null, "sheet")); return; }
@@ -83,11 +102,13 @@
     } catch (e) { if (mine === seq) { res.hidden = true; state.hidden = false; state.replaceChildren(stateBlock("error", "No se pudo cargar el catálogo", e.message, loadProducts)); } }
   }
   $("prodBody").addEventListener("click", async (e) => {
+    const iv = e.target.closest("[data-inv]"); if (iv) { const p = products.find((x) => String(x.id) === iv.dataset.inv); if (p) inventoryDialog(p); return; }
     const ed = e.target.closest("[data-edit]"), tg = e.target.closest("[data-toggle]");
     if (ed) { const p = products.find((x) => String(x.id) === ed.dataset.edit); if (p) productDialog(p); }
     if (tg) { const p = products.find((x) => String(x.id) === tg.dataset.toggle); if (!p) return; try { await api("PUT", "/api/crm/products/" + p.id, { active: !p.active, updated_at: p.updated_at }); showToast(p.active ? "Producto desactivado." : "Producto activado.", "success"); loadProducts(); } catch (x) { showToast(x.message, "error"); } }
   });
   $("prodFilters").addEventListener("submit", (e) => { e.preventDefault(); page = 1; loadProducts(); });
+  $("prodInv").addEventListener("change", () => { page = 1; loadProducts(); });
   $("prodNew").addEventListener("click", () => productDialog(null));
 
   /* ---------------------------------------------------------------- condiciones */

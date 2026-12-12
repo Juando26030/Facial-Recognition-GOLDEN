@@ -51,8 +51,8 @@
     const w = el("div", "gw-field"), l = el("label", "gw-label", label); l.htmlFor = id; pk.input.id = id; w.appendChild(l); w.appendChild(pk.el); if (hint) w.appendChild(el("p", "gw-hint", hint)); return w;
   }
   /* Cuentas: nombre, código o NIT. Oportunidades de una cuenta: `accountId()` devuelve la cuenta elegida (o vacío = cualquiera). */
-  function accountPicker(id, placeholder) {
-    return picker({ id, placeholder: placeholder || "Escribe el nombre, el código o el NIT de la cuenta…",
+  function accountPicker(id, placeholder, onPick) {
+    return picker({ id, onPick, placeholder: placeholder || "Escribe el nombre, el código o el NIT de la cuenta…",
       fetch: async (q) => (await api("GET", "/api/crm/accounts" + qs({ q, size: 8 }))).items.map((a) => ({ id: a.id, label: a.name, sub: "Cód. " + a.code })) });
   }
   function opportunityPicker(id, accountId) {

@@ -337,7 +337,7 @@
     const el = card.querySelector('[data-events-container]');
     const q = stripAccents(searchInput.value.trim()).toLowerCase();
     if (!q) { renderEventRows(events, el); return; }
-    renderEventRows(events.filter((ev) => stripAccents(`${ev.name} ${ev.event_code || ''}`).toLowerCase().includes(q)), el);
+    renderEventRows(window.GWRank ? GWRank.rank(events, q, (ev) => `${ev.name} ${ev.event_code || ''}`) : events.filter((ev) => stripAccents(`${ev.name} ${ev.event_code || ''}`).toLowerCase().includes(q)), el);          // 12-dic-2026: por fragmentos y relevancia
   });
 
   listEl.addEventListener('change', async (e) => {
@@ -382,7 +382,7 @@
   // Búsqueda: solo por nombre de cliente (pedido explícito), en memoria sobre lo que ya trajo /api/tenants.
   document.getElementById('searchBox').addEventListener('input', (e) => {
     const q = stripAccents(e.target.value.trim()).toLowerCase();
-    renderTenants(q ? allTenants.filter((t) => stripAccents(t.name || '').toLowerCase().includes(q)) : allTenants);
+    renderTenants(q ? (window.GWRank ? GWRank.rank(allTenants, q, (t) => t.name || '') : allTenants.filter((t) => stripAccents(t.name || '').toLowerCase().includes(q))) : allTenants);          // 12-dic-2026: «Top» → «Top Brand» primero
   });
 
   const archToggle = document.getElementById('showArchived');

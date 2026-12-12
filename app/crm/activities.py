@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.crm.accounts import MAX_ID, MAX_PAGE, _check_owner, _check_version
 from app.crm.errors import CrmError
-from app.crm.pipeline_rules import ACTIVITY_KINDS, RESULTS, check_attached, clean_activity, clean_result, next_due
+from app.crm.pipeline_rules import ACTIVITY_KINDS, PRIORITIES, RESULTS, check_attached, clean_activity, clean_done_note, clean_result, next_due
 from app.models import CrmAccount, CrmActivity, CrmContact, CrmLead, CrmOpportunity, StaffUser
 from app.timeutil import utcnow
 
@@ -93,8 +93,17 @@ def update_activity(db: Session, staff: StaffUser, a: CrmActivity, data: dict, e
     if a.status != "planned":
         raise CrmError("Solo se edita una actividad pendiente.", 409)
     fields = clean_activity(data, creating=False)
-    for key in ("account_id", "contact_id", "lead_id", "opportunity_id"):
-        fields.pop(key, None)          # las ligas no se cambian: se crea otra actividad
+    for key in ("account_id", "lead_id"):
+        fields.pop(key, None)          # la cuenta y el lead no se cambian: se crea otra actividad
+    # 12-dic-2026: el contacto y la oportunidad SÍ se pueden cambiar al editar, siempre dentro de la misma cuenta (o quitarlos con null)
+    if "contact_id" in fields or "opportunity_id" in fields:
+        probe = {"account_id": a.account_id, "contact_id": fields.get("contact_id", a.contact_id), "opportunity_id": fields.get("opportunity_id", a.opportunity_id)}
+        _resolve_links(db, probe)
+        if a.account_id is not None and probe["account_id"] != a.account_id:
+            raise CrmError("El contacto y la oportunidad deben ser de la misma cuenta de la tarea.")
+    if fields.get("kind") == "note" and a.kind != "note":
+        raise CrmError("Una tarea pendiente no se convierte en nota.")
+    opp_before = a.opportunity_id
     _check_owner(db, fields.get("owner_staff_id"))
     if "due_at" in fields or "remind_at" in fields:
         due, remind = fields.get("due_at", a.due_at), fields.get("remind_at", a.remind_at)
@@ -106,14 +115,18 @@ def update_activity(db: Session, staff: StaffUser, a: CrmActivity, data: dict, e
     a.updated_at = utcnow()
     db.flush()
     refresh_next(db, a.opportunity_id)
+    if opp_before != a.opportunity_id:
+        refresh_next(db, opp_before)
     _after_change(db, staff, a, owner_before)
     return a
 
 
-def complete(db: Session, staff: StaffUser, a: CrmActivity, result=None) -> CrmActivity:
+def complete(db: Session, staff: StaffUser, a: CrmActivity, result=None, note=None) -> CrmActivity:
+    """Marca hecha; `note` = observación opcional («me dijeron que llamara el martes») que queda para consultarla después."""
     if a.status != "planned":
         raise CrmError("La actividad ya estaba cerrada.", 409)
     a.result = clean_result(result)
+    a.done_note = clean_done_note(note)
     a.status, a.done_at, a.updated_at = "done", utcnow(), utcnow()
     db.flush()
     refresh_next(db, a.opportunity_id)
@@ -130,7 +143,7 @@ def cancel(db: Session, staff: StaffUser, a: CrmActivity) -> CrmActivity:
 
 
 def delete_activity(db: Session, staff: StaffUser, a: CrmActivity) -> None:
-    if a.created_by_id != staff.id and staff.role not in ("admin", "super_admin"):
+    if a.created_by_id != staff.id and staff.role not in ("comercial", "admin", "super_admin"):
         raise CrmError("Solo quien creó la actividad o un administrador puede borrarla.", 403)
     opp_id = a.opportunity_id
     db.delete(a)
@@ -138,8 +151,36 @@ def delete_activity(db: Session, staff: StaffUser, a: CrmActivity) -> None:
     refresh_next(db, opp_id)
 
 
-def serialize(a: CrmActivity, owner_name: Optional[str] = None) -> dict:
+def names_for(db: Session, acts: list) -> dict:
+    """{id de actividad: {account_name, contact_name, opportunity_name, opportunity_code, lead_name}} en 4 consultas para toda la lista (para mostrar TODA la información de la tarea)."""
+    def ids(attr):
+        return {getattr(a, attr) for a in acts if getattr(a, attr)}
+    acc = dict(db.query(CrmAccount.id, CrmAccount.name).filter(CrmAccount.id.in_(ids("account_id"))).all()) if ids("account_id") else {}
+    con = {i: " ".join(x for x in (f, ln) if x) for i, f, ln in db.query(CrmContact.id, CrmContact.first_name, CrmContact.last_name).filter(CrmContact.id.in_(ids("contact_id"))).all()} if ids("contact_id") else {}
+    opp = {i: (n, c) for i, n, c in db.query(CrmOpportunity.id, CrmOpportunity.name, CrmOpportunity.code).filter(CrmOpportunity.id.in_(ids("opportunity_id"))).all()} if ids("opportunity_id") else {}
+    led = {i: (" ".join(x for x in (f, ln) if x) or co) for i, f, ln, co in db.query(CrmLead.id, CrmLead.first_name, CrmLead.last_name, CrmLead.company_name).filter(CrmLead.id.in_(ids("lead_id"))).all()} if ids("lead_id") else {}
+    out = {}
+    for a in acts:
+        o = opp.get(a.opportunity_id) if a.opportunity_id else None
+        out[a.id] = {"account_name": acc.get(a.account_id), "contact_name": con.get(a.contact_id), "opportunity_name": o[0] if o else None, "opportunity_code": o[1] if o else None,
+                     "lead_name": led.get(a.lead_id)}
+    return out
+
+
+def serialize(a: CrmActivity, owner_name: Optional[str] = None, names: Optional[dict] = None) -> dict:
+    out = _serialize(a, owner_name)
+    out.update(names or {})
+    return out
+
+
+def detail(db: Session, a: CrmActivity) -> dict:
+    owner = db.query(StaffUser.full_name).filter(StaffUser.id == a.owner_staff_id).first() if a.owner_staff_id else None
+    return serialize(a, owner[0] if owner else None, names_for(db, [a]).get(a.id))
+
+
+def _serialize(a: CrmActivity, owner_name: Optional[str] = None) -> dict:
     return {"id": a.id, "kind": a.kind, "kind_label": ACTIVITY_KINDS.get(a.kind, a.kind), "status": a.status, "subject": a.subject, "description": a.description,
+            "priority": a.priority or "normal", "priority_label": PRIORITIES.get(a.priority or "normal", "Normal"), "done_note": a.done_note,
             "due_at": a.due_at.isoformat() if a.due_at else None, "remind_at": a.remind_at.isoformat() if a.remind_at else None, "done_at": a.done_at.isoformat() if a.done_at else None,
             "result": a.result, "result_label": RESULTS.get(a.result) if a.result else None, "account_id": a.account_id, "contact_id": a.contact_id, "lead_id": a.lead_id,
             "opportunity_id": a.opportunity_id, "owner_staff_id": a.owner_staff_id, "owner_name": owner_name, "created_at": a.created_at.isoformat(), "updated_at": a.updated_at.isoformat()}
@@ -162,4 +203,5 @@ def list_for(db: Session, *, account_id=None, contact_id=None, lead_id=None, opp
     page = max(1, min(int(page or 1), MAX_PAGE))
     rows = (query.order_by((CrmActivity.status != "planned"), CrmActivity.due_at.asc().nulls_last(), CrmActivity.created_at.desc(), CrmActivity.id.desc())
             .offset((page - 1) * LIST_MAX).limit(LIST_MAX).all())
-    return {"items": [serialize(a, name) for a, name in rows], "total": total, "page": page, "size": LIST_MAX}
+    names = names_for(db, [a for a, _ in rows])
+    return {"items": [serialize(a, name, names.get(a.id)) for a, name in rows], "total": total, "page": page, "size": LIST_MAX}

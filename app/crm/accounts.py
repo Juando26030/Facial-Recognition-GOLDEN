@@ -15,6 +15,7 @@ from typing import Optional
 from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.orm import Session
 
+from app import textrank
 from app.crm import history, normalize, validate_status
 from app.crm.codes import next_code
 from app.crm.errors import CrmError  # noqa: F401  (se re-exporta: el router y las pruebas lo usan como svc.CrmError)
@@ -186,10 +187,10 @@ def search_clause(q: str):
     q = (q or "").strip()
     norm = normalize(q)
     parts = []
-    if norm:
-        parts.append(CrmAccount.name_norm.like(_like(norm), escape="\\"))
+    if norm:          # 12-dic-2026: por fragmentos («asoc cundi» = «%asoc%» y «%cundi%») en el nombre, o en un contacto de la cuenta (app/textrank.py)
+        parts.append(textrank.sql_match(CrmAccount.name_norm, q))
         parts.append(exists().where(and_(CrmContact.account_id == CrmAccount.id,
-                                         or_(CrmContact.full_name_norm.like(_like(norm), escape="\\"), CrmContact.email_norm.like(_like(norm), escape="\\")))))
+                                         or_(textrank.sql_match(CrmContact.full_name_norm, q), CrmContact.email_norm.like(_like(norm), escape="\\")))))
     if q.isdigit() and len(q) <= 12:
         parts.append(CrmAccount.code == int(q))
     clean = re.sub(r"[^0-9A-Za-z]", "", q)
@@ -218,7 +219,8 @@ def list_accounts(db: Session, *, q: str = "", status: str = "", owner_id: Optio
     total = query.count()
     size = max(1, min(int(size or PAGE_SIZE), 200))
     page = max(1, min(int(page or 1), MAX_PAGE))
-    rows = query.order_by(CrmAccount.name_norm, CrmAccount.id).offset((page - 1) * size).limit(size).all()
+    order = [textrank.sql_rank(CrmAccount.name_norm, q)] if clause is not None else []          # «Top» → «Top Brand» primero (palabra completa)
+    rows = query.order_by(*order, CrmAccount.name_norm, CrmAccount.id).offset((page - 1) * size).limit(size).all()
     primaries = {}
     if rows:
         for c in db.query(CrmContact).filter(CrmContact.account_id.in_([r.id for r in rows]), CrmContact.is_primary.is_(True)).all():

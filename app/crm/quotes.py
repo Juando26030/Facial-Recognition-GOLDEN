@@ -9,9 +9,10 @@ import json
 from datetime import date
 from typing import Optional
 
-from sqlalchemy import func
+from sqlalchemy import exists, func
 from sqlalchemy.orm import Session
 
+from app import textrank
 from app.crm import doc_assets, history, normalize
 from app.crm import quote_layout as ql
 from app.crm import quote_rules as qr
@@ -75,18 +76,23 @@ def update_product(db: Session, product_id: int, data: dict, expected: Optional[
     return p
 
 
-def list_products(db: Session, *, q: str = "", category: str = "", active: Optional[bool] = None, page: int = 1, size: int = PAGE_SIZE) -> dict:
+def list_products(db: Session, *, q: str = "", category: str = "", active: Optional[bool] = None, page: int = 1, size: int = PAGE_SIZE, inventory: str = "") -> dict:
     query = db.query(CrmProduct)
+    if inventory in ("has", "missing"):          # 12-dic-2026: «Asignar inventario» — ver solo los que ya lo tienen o solo los que faltan
+        from app.models import CrmProductCategory
+        has = exists().where(CrmProductCategory.crm_product_id == CrmProduct.id)
+        query = query.filter(has if inventory == "has" else ~has)
     if q.strip():
         n = normalize(q)
-        query = query.filter(CrmProduct.name_norm.like(f"%{n}%") | (func.lower(CrmProduct.sku) == q.strip().lower()))
+        query = query.filter(textrank.sql_match(CrmProduct.name_norm, n) | (func.lower(CrmProduct.sku) == q.strip().lower()))          # 12-dic-2026: por fragmentos
     if category:
         query = query.filter(CrmProduct.category == category)
     if active is not None:
         query = query.filter(CrmProduct.active == active)
     total = query.count()
     page, size = _page(page, size)
-    rows = query.order_by(CrmProduct.name_norm, CrmProduct.id).offset((page - 1) * size).limit(size).all()
+    order = [textrank.sql_rank(CrmProduct.name_norm, q)] if q.strip() else []
+    rows = query.order_by(*order, CrmProduct.name_norm, CrmProduct.id).offset((page - 1) * size).limit(size).all()
     return {"items": [serialize_product(p) for p in rows], "total": total, "page": page, "size": size}
 
 
@@ -368,7 +374,7 @@ def list_quotes(db: Session, *, q: str = "", stage: str = "", account_id: Option
     query = query.filter(CrmQuote.archived_at.isnot(None) if archived else CrmQuote.archived_at.is_(None))
     if q.strip():
         n = normalize(q)
-        query = query.filter(CrmAccount.name_norm.like(f"%{n}%") | fold(CrmQuote.title).like(f"%{n}%") | (CrmQuote.number == int(q) if q.strip().isdigit() else False))
+        query = query.filter(textrank.sql_match(CrmAccount.name_norm, n) | textrank.sql_match(fold(CrmQuote.title), n) | (CrmQuote.number == int(q) if q.strip().isdigit() else False))          # 12-dic-2026: por fragmentos
     if stage in qr.QUOTE_STAGES:
         query = query.filter(CrmQuote.stage == stage)
     if account_id:

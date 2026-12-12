@@ -7,7 +7,7 @@
   const { api, el, icon } = C;
   const $ = (id) => document.getElementById(id);
   const busy = (btn, work) => (window.GW && GW.busy ? GW.busy(btn, work) : Promise.resolve(work()));
-  const TABS = ["datos", "contactos", "notas", "historial"];
+  const TABS = ["datos", "contactos", "tareas", "notas", "historial"];
   const loaded = {};
   let contactsActive = [], contactsAll = {};
 
@@ -21,7 +21,7 @@
       if (on && focus) b.focus();
     });
     try { window.history.replaceState(null, "", window.location.pathname + window.location.search + (name === "datos" ? "" : "#" + name)); } catch (e) { /* sin historial */ }
-    const loader = { contactos: loadContacts, notas: loadNotes, historial: loadHistory }[name];
+    const loader = { contactos: loadContacts, tareas: loadTasks, notas: loadNotes, historial: loadHistory }[name];
     if (loader && !loaded[name]) { loaded[name] = true; loader(); }
   }
   document.querySelector(".crm-tablist").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) select(b.dataset.tab); });
@@ -30,6 +30,14 @@
     if (i < 0 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
     e.preventDefault(); select(TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length], true);
   });
+
+  /* ---------------------------------------------------------------- tareas (12-dic-2026): lista y «Nueva tarea» ligada a ESTA cuenta (y, si se elige, a un contacto y una oportunidad) */
+  let tasks = null;
+  function loadTasks() {
+    if (!window.CRMX) { $("crmTasks").textContent = "No se pudieron cargar las tareas. Recarga la página."; return; }
+    tasks = window.CRMX.activityList($("crmTasks"), { account_id: C.id }, null);
+  }
+  $("crmNewTask").addEventListener("click", () => { if (!tasks) loadTasks(); if (tasks) tasks.schedule(); });
 
   /* ---------------------------------------------------------------- utilidades */
   function stateBlock(kind, title, text, retry) {

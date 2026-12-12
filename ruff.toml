@@ -18,6 +18,7 @@ ignore = ["F401"]        # los routers reexportan/importan por efecto lateral en
 "tests/test_crm_supresion.py" = ["F811"]
 "tests/test_crm_pantallas.py" = ["F811"]
 "tests/test_crm_limites.py" = ["F811"]
+"tests/test_crm_dic12.py" = ["F811"]
 "tests/test_crm_pipeline.py" = ["F811"]
 "tests/test_crm_actividades.py" = ["F811"]
 "tests/test_crm_oportunidades.py" = ["F811"]

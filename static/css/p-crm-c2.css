@@ -28,3 +28,30 @@
 .crm-act__meta { margin: 0; color: var(--gw-text-muted); font-size: var(--gw-fs-sm); }
 .crm-act__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .crm-act__actions { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); margin-top: var(--gw-sp-1); }
+
+/* 12-dic-2026: tareas con prioridad (rojo urgente, amarillo prioridad, verde normal), detalle completo y observación al cerrar. */
+.crm-act--prio-urgent, .crm-task--prio-urgent { border-left: 4px solid var(--gw-err-line); }
+.crm-act--prio-high, .crm-task--prio-high { border-left: 4px solid var(--gw-warn-line); }
+.crm-act--prio-normal, .crm-task--prio-normal { border-left: 4px solid var(--gw-ok-line); }
+.crm-act--closed, .crm-task--done { border-left-color: var(--gw-border); }
+.crm-act__note, .crm-task__note { margin: 0; padding: var(--gw-sp-2) var(--gw-sp-3); border-radius: var(--gw-radius-md); background: var(--gw-surface-2); color: var(--gw-text); font-size: var(--gw-fs-sm); }
+.crm-linkbtn { background: none; border: 0; padding: 0; color: var(--gw-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.crm-linkbtn:focus-visible { outline: 2px solid var(--gw-gold-1); outline-offset: 2px; }
+.crm-task { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2) var(--gw-sp-3); align-items: center; justify-content: space-between; padding: var(--gw-sp-2) var(--gw-sp-3); border-radius: var(--gw-radius-md); background: var(--gw-surface); }
+.crm-task__top { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); align-items: center; }
+.crm-task__desc { color: var(--gw-text-muted); font-size: var(--gw-fs-sm); white-space: pre-line; }
+.crm-task__acts { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); }
+.crm-task-detail__title { margin: 0; font-size: var(--gw-fs-lg); font-weight: 700; }
+.crm-task-detail__list { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr; gap: var(--gw-sp-2) var(--gw-sp-4); margin: 0; }
+.crm-task-detail__list dt { color: var(--gw-text-muted); }
+.crm-task-detail__list dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 40rem) { .crm-task-detail__list { grid-template-columns: 1fr; } .crm-task-detail__list dd { margin-bottom: var(--gw-sp-2); } }
+
+/* 12-dic-2026: cotizaciones de una oportunidad (varias alternativas, cada una con su estado). */
+.crm-quote-alts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gw-sp-3); }
+.crm-quote-alt { display: grid; gap: var(--gw-sp-2); padding: var(--gw-sp-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); }
+.crm-quote-alt--main { border-color: var(--gw-ok-line); }
+.crm-quote-alt__head { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); align-items: center; }
+.crm-quote-alt p { margin: 0; }
+.crm-quote-stage { width: auto; min-width: 12rem; }
+.crm-quote-alt__old > summary { cursor: pointer; color: var(--gw-text-muted); font-size: var(--gw-fs-sm); }

@@ -12,7 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.crm import opportunities as opp_svc, pipeline as pipe
-from app.crm.pipeline_rules import ACTIVITY_KINDS
+from app.crm.pipeline_rules import ACTIVITY_KINDS, PRIORITIES, RESULTS
 from app.models import CrmAccount, CrmActivity, CrmOpportunity, CrmQuote, CrmStage, StaffUser
 from app.timeutil import local_to_utc, to_local, utcnow
 
@@ -20,6 +20,7 @@ LIST_LIMIT = 50
 DAY_OPTIONS = (30, 90, 365)
 CLOSE_SOON_DAYS = 14
 QUOTE_SOON_DAYS = 7
+DONE_DAYS = 30          # «Hechas»: las de los últimos 30 días
 OPEN_QUOTE_STAGES = ("borrador", "enviada", "negociada")
 
 
@@ -36,9 +37,22 @@ def _money(v) -> str:
 
 
 def _act(a: CrmActivity, account_name, opp_name) -> dict:
-    return {"id": a.id, "kind": a.kind, "kind_label": ACTIVITY_KINDS.get(a.kind, a.kind), "subject": a.subject, "due_at": a.due_at.isoformat() if a.due_at else None,
+    """12-dic-2026: con TODO lo de la tarea (descripción, prioridad, contacto, responsable) para verla completa y editarla desde «Mi día» sin otra consulta. El contacto se completa en `_with_names`."""
+    return {"id": a.id, "kind": a.kind, "kind_label": ACTIVITY_KINDS.get(a.kind, a.kind), "subject": a.subject, "description": a.description, "status": a.status,
+            "priority": a.priority or "normal", "priority_label": PRIORITIES.get(a.priority or "normal", "Normal"), "due_at": a.due_at.isoformat() if a.due_at else None,
             "remind_at": a.remind_at.isoformat() if a.remind_at else None, "account_id": a.account_id, "account_name": account_name, "opportunity_id": a.opportunity_id, "opportunity_name": opp_name,
-            "lead_id": a.lead_id, "contact_id": a.contact_id, "updated_at": a.updated_at.isoformat()}
+            "lead_id": a.lead_id, "contact_id": a.contact_id, "owner_staff_id": a.owner_staff_id, "created_at": a.created_at.isoformat(), "updated_at": a.updated_at.isoformat()}
+
+
+def _with_names(db: Session, items: list) -> list:
+    """Agrega el nombre del contacto y del lead (una consulta para toda la lista)."""
+    from app.crm.activities import names_for
+    acts = db.query(CrmActivity).filter(CrmActivity.id.in_([i["id"] for i in items])).all() if items else []
+    names = names_for(db, acts)
+    for i in items:
+        n = names.get(i["id"]) or {}
+        i["contact_name"], i["lead_name"], i["opportunity_code"] = n.get("contact_name"), n.get("lead_name"), n.get("opportunity_code")
+    return items
 
 
 def my_day(db: Session, staff_id: int, now=None) -> dict:
@@ -67,7 +81,21 @@ def my_day(db: Session, staff_id: int, now=None) -> dict:
               for q, an in (db.query(CrmQuote, CrmAccount.name).join(CrmAccount, CrmAccount.id == CrmQuote.account_id)
                             .filter(CrmQuote.owner_staff_id == staff_id, CrmQuote.stage.in_(OPEN_QUOTE_STAGES), CrmQuote.archived_at.is_(None), CrmQuote.valid_until.isnot(None),
                                     CrmQuote.valid_until <= today + timedelta(days=QUOTE_SOON_DAYS)).order_by(CrmQuote.valid_until).limit(LIST_LIMIT).all())]
-    return {"today": today.isoformat(), "overdue": overdue, "overdue_total": overdue_total, "due_today": due_today, "reminders": [_act(a, an, on) for a, an, on in remind],
+    reminders = [_act(a, an, on) for a, an, on in remind]
+    _with_names(db, overdue + due_today + reminders)
+    upcoming = [_act(a, an, on) for a, an, on in base_act.filter(CrmActivity.due_at >= end).order_by(CrmActivity.due_at).limit(LIST_LIMIT).all()]          # 12-dic-2026: lo que viene (para verlo y editarlo)
+    _with_names(db, upcoming)
+    done_rows = (db.query(CrmActivity, CrmAccount.name, CrmOpportunity.name).join(CrmAccount, CrmAccount.id == CrmActivity.account_id, isouter=True)
+                 .join(CrmOpportunity, CrmOpportunity.id == CrmActivity.opportunity_id, isouter=True)
+                 .filter(CrmActivity.owner_staff_id == staff_id, CrmActivity.status == "done", CrmActivity.kind != "note", CrmActivity.done_at >= now - timedelta(days=DONE_DAYS))
+                 .order_by(CrmActivity.done_at.desc()).limit(LIST_LIMIT).all())
+    done = []
+    for a, an, on in done_rows:          # 12-dic-2026: las hechas, con su observación y su resultado, para consultarlas
+        d = _act(a, an, on)
+        d.update({"done_at": a.done_at.isoformat() if a.done_at else None, "done_note": a.done_note, "result": a.result, "result_label": RESULTS.get(a.result) if a.result else None})
+        done.append(d)
+    _with_names(db, done)
+    return {"today": today.isoformat(), "overdue": overdue, "overdue_total": overdue_total, "due_today": due_today, "reminders": reminders, "upcoming": upcoming, "done_recent": done, "done_days": DONE_DAYS,
             "no_next_activity": no_next[:LIST_LIMIT], "no_next_activity_more": len(no_next) > LIST_LIMIT, "closing_soon": closing, "quotes_expiring": quotes,
             "close_soon_days": CLOSE_SOON_DAYS, "quote_soon_days": QUOTE_SOON_DAYS}
 

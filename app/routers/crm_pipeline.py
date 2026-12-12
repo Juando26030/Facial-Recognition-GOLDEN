@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import audit_actions
 from app.crm import activities as act_svc, lead_erase, leads as lead_svc, opportunities as opp_svc, pipeline as pipe_svc
-from app.crm.pipeline_rules import ACTIVITY_KINDS, CURRENCIES, LEAD_STATUSES, RESULTS
+from app.crm.pipeline_rules import ACTIVITY_KINDS, CURRENCIES, LEAD_STATUSES, PRIORITIES, RESULTS
 from app.database import get_db
 from app.models import CrmChangeLog, StaffUser
 from app.routers import crm as crm_router
@@ -106,11 +106,13 @@ class ActivityIn(BaseModel):
     lead_id: Optional[Union[int, str]] = None
     opportunity_id: Optional[Union[int, str]] = None
     owner_staff_id: Optional[Union[int, str]] = None
+    priority: Optional[str] = None
     updated_at: Optional[str] = None
 
 
 class CompleteIn(BaseModel):
     result: Optional[str] = None
+    note: Optional[str] = None          # 12-dic-2026: observación al marcarla hecha
 
 
 def _fields(model: BaseModel, drop: tuple = ()) -> dict:
@@ -118,14 +120,14 @@ def _fields(model: BaseModel, drop: tuple = ()) -> dict:
 
 
 def _is_admin(staff: StaffUser) -> bool:
-    return staff.role in ("admin", "super_admin")
+    return staff.role in ("comercial", "admin", "super_admin")          # 12-dic-2026: todo el CRM es de la comercial también
 
 
 # ------------------------------------------------------------------ metadatos
 @router.get("/pipeline/meta")
 def pipeline_meta(db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     """Listas cerradas para formularios y filtros: tipos y resultados de actividad, monedas, estados de lead y los embudos vigentes con sus etapas (del catálogo en memoria)."""
-    return {"activity_kinds": [{"key": k, "label": v} for k, v in ACTIVITY_KINDS.items()], "results": [{"key": k, "label": v} for k, v in RESULTS.items()],
+    return {"activity_kinds": [{"key": k, "label": v} for k, v in ACTIVITY_KINDS.items()], "results": [{"key": k, "label": v} for k, v in RESULTS.items()], "priorities": [{"key": k, "label": v} for k, v in PRIORITIES.items()],
             "currencies": list(CURRENCIES), "lead_statuses": list(LEAD_STATUSES), "pipelines": pipe_svc.live_catalog(db), "is_admin": _is_admin(staff)}
 
 
@@ -383,7 +385,7 @@ def list_activities(account_id: Optional[int] = None, contact_id: Optional[int] 
 
 @router.get("/activities/{activity_id}")
 def get_activity(activity_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    return _run(db, lambda: act_svc.serialize(act_svc.get_activity(db, activity_id)))
+    return _run(db, lambda: act_svc.detail(db, act_svc.get_activity(db, activity_id)))          # 12-dic-2026: con cuenta, contacto, oportunidad y responsable
 
 
 @router.post("/activities")
@@ -401,7 +403,7 @@ def update_activity(activity_id: int, data: ActivityIn, db: Session = Depends(ge
 
 @router.post("/activities/{activity_id}/complete")
 def complete_activity(activity_id: int, data: CompleteIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    return _run(db, lambda: act_svc.serialize(act_svc.complete(db, staff, act_svc.get_activity(db, activity_id), data.result)))
+    return _run(db, lambda: act_svc.serialize(act_svc.complete(db, staff, act_svc.get_activity(db, activity_id), data.result, data.note)))
 
 
 @router.post("/activities/{activity_id}/cancel")

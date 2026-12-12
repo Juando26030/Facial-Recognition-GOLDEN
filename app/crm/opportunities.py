@@ -20,7 +20,7 @@ from app.crm.sqlfold import fold
 from app.crm.pipeline_rules import BOARD_PAGE, board_paging, clean_opportunity, effective_probability, move_effects
 from app.models import CrmAccount, CrmContact, CrmOpportunity, CrmStage, Event, StaffUser
 from app.timeutil import utcnow
-from app import notify_hooks
+from app import notify_hooks, textrank
 
 CLOSED_DAYS = 90          # en el tablero, ganadas y perdidas se muestran si cerraron en los últimos N días (la lista las trae todas)
 TEXT_MAX = 200
@@ -196,10 +196,10 @@ def _filtered(query, f: dict):
         query = query.filter(CrmOpportunity.outcome == "open", CrmOpportunity.next_activity_at.is_(None))
     q = (f.get("q") or "").strip()[:TEXT_MAX]
     if q:
-        parts = [fold(CrmOpportunity.name).like(_like(normalize(q)), escape="\\")]
+        parts = [textrank.sql_match(fold(CrmOpportunity.name), q)]          # 12-dic-2026: por fragmentos (app/textrank.py)
         norm = normalize(q)[:NORM_MAX["name_norm"]]
         if norm:
-            parts.append(CrmAccount.name_norm.like(_like(norm), escape="\\"))
+            parts.append(textrank.sql_match(CrmAccount.name_norm, norm))
         if q.isdigit() and len(q) <= 12:
             parts.append(CrmOpportunity.code == int(q))
         query = query.filter(or_(*parts))

@@ -27,13 +27,13 @@ def _expected(data: dict):
 def quotes_meta(db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     from app.crm import quote_rules as qr
     return {"stages": list(qr.QUOTE_STAGES), "approvals": list(qr.APPROVALS), "invoice_statuses": list(qr.INVOICE_STATUSES), "proforma_statuses": list(qr.PROFORMA_STATUSES), "currencies": list(qr.CURRENCIES),
-            "terms": svc.list_terms(db), "templates": svc.list_templates(db), "is_admin": staff.role in ("admin", "super_admin")}
+            "terms": svc.list_terms(db), "templates": svc.list_templates(db), "is_admin": staff.role in ("comercial", "admin", "super_admin")}
 
 
 # ------------------------------------------------------------------ productos
 @router.get("/products")
-def list_products(q: str = "", category: str = "", active: Optional[bool] = None, page: int = 1, size: int = svc.PAGE_SIZE, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    out = svc.list_products(db, q=q, category=category, active=active, page=page, size=size)
+def list_products(q: str = "", category: str = "", active: Optional[bool] = None, page: int = 1, size: int = svc.PAGE_SIZE, inventory: str = "", db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
+    out = svc.list_products(db, q=q, category=category, active=active, page=page, size=size, inventory=inventory)
     from app import crm_inventory
     per = crm_inventory.per_unit_map(db, [p["id"] for p in out["items"]])
     for p in out["items"]:
@@ -57,13 +57,15 @@ def update_product(product_id: int, data: dict = Body(...), db: Session = Depend
 
 @router.get("/opportunities/{opportunity_id}/quotes")
 def opportunity_quotes(opportunity_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    """Historial de cotizaciones de una oportunidad (todas las versiones, la más nueva primero) con su anotación; `is_last` marca la que toma el inventario del evento al ganar."""
+    """Cotizaciones de una oportunidad (todas las versiones, la más nueva primero) con su anotación y su ESTADO propio; `is_last` marca la que toma el inventario del evento
+    (la aprobada más reciente o, si no hay, la más reciente). La pantalla las agrupa por número: cada número es una alternativa distinta."""
     from app import crm_inventory
     from app.models import CrmQuote
     rows = db.query(CrmQuote).filter(CrmQuote.opportunity_id == opportunity_id).order_by(CrmQuote.id.desc()).all()
     last = crm_inventory.last_quote(db, opportunity_id)
     return {"items": [{"id": r.id, "number": r.number, "version": r.version, "title": r.title, "stage": r.stage, "total": str(r.total), "currency": r.currency, "created_at": r.created_at.isoformat() if r.created_at else None,
-                       "meeting_notes": r.meeting_notes, "archived": r.archived_at is not None, "is_last": last is not None and last.id == r.id} for r in rows]}
+                       "meeting_notes": r.meeting_notes, "archived": r.archived_at is not None, "is_last": last is not None and last.id == r.id,
+                       "updated_at": r.updated_at.isoformat() if r.updated_at else None, "valid_until": r.valid_until.isoformat() if r.valid_until else None} for r in rows]}
 
 
 @router.get("/products/{product_id}/inventory")
@@ -269,7 +271,7 @@ def product_image(product_id: int, db: Session = Depends(get_db), staff: StaffUs
 @router.get("/quotes")
 def list_quotes(q: str = "", stage: str = "", account_id: Optional[int] = None, opportunity_id: Optional[int] = None, owner_id: Optional[int] = None, archived: bool = False, page: int = 1,
                 size: int = svc.PAGE_SIZE, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    if archived and staff.role not in ("admin", "super_admin"):
+    if archived and staff.role not in ("comercial", "admin", "super_admin"):
         raise HTTPException(status_code=403, detail="Solo un administrador ve las archivadas.")
     return svc.list_quotes(db, q=q, stage=stage, account_id=account_id, opportunity_id=opportunity_id, owner_id=owner_id, archived=archived, page=page, size=size)
 

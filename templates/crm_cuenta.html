@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-admin-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-crm.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-crm-nav.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/p-crm-c2.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -96,6 +97,7 @@
       <div class="gw-tablist crm-tablist" role="tablist" aria-label="Secciones de la cuenta" data-gw-tour-step="4" data-gw-tour-title="Contactos, notas e historial" data-gw-tour-text="Las personas de la cuenta, las notas del equipo y todo lo que se ha cambiado.">
         <button type="button" class="gw-tab" role="tab" id="tab_datos" data-tab="datos" aria-controls="panel_datos" aria-selected="true">{{ ic('building', 'gw-tab__icon') }}<span class="gw-tab__name">Datos</span></button>
         <button type="button" class="gw-tab" role="tab" id="tab_contactos" data-tab="contactos" aria-controls="panel_contactos" aria-selected="false" tabindex="-1">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Contactos</span></button>
+        <button type="button" class="gw-tab" role="tab" id="tab_tareas" data-tab="tareas" aria-controls="panel_tareas" aria-selected="false" tabindex="-1">{{ ic('check', 'gw-tab__icon') }}<span class="gw-tab__name">Tareas</span></button>
         <button type="button" class="gw-tab" role="tab" id="tab_notas" data-tab="notas" aria-controls="panel_notas" aria-selected="false" tabindex="-1">{{ ic('form', 'gw-tab__icon') }}<span class="gw-tab__name">Notas</span></button>
         <button type="button" class="gw-tab" role="tab" id="tab_historial" data-tab="historial" aria-controls="panel_historial" aria-selected="false" tabindex="-1">{{ ic('clock', 'gw-tab__icon') }}<span class="gw-tab__name">Historial</span></button>
       </div>
@@ -201,6 +203,15 @@
         <div id="crmContacts" aria-live="polite">{{ skeleton('cards', rows=2, label='Cargando contactos…') }}</div>
       </div>
 
+      {# 12-dic-2026: tareas de la cuenta (llamadas, tareas y reuniones) creadas aquí mismo, ligadas a la cuenta y, si se quiere, a un contacto y una oportunidad. #}
+      <div class="crm-panel" role="tabpanel" id="panel_tareas" aria-labelledby="tab_tareas" data-panel="tareas" hidden>
+        <div class="crm-panel__bar">
+          <div><h2 class="crm-panel__title">Tareas</h2><p class="gw-hint">Llamadas, tareas y reuniones de esta cuenta. Las pendientes salen primero; las hechas muestran su observación.</p></div>
+          <button type="button" class="gw-btn gw-btn--primary" id="crmNewTask">{{ ic('plus', 'gw-icon--sm') }} Nueva tarea</button>
+        </div>
+        <div id="crmTasks" aria-live="polite"></div>
+      </div>
+
       <div class="crm-panel" role="tabpanel" id="panel_notas" aria-labelledby="tab_notas" data-panel="notas" hidden>
         <div class="crm-panel__bar"><div><h2 class="crm-panel__title">Notas</h2><p class="gw-hint">Lo que el equipo quiere recordar de esta cuenta. No escribas aquí datos sensibles de personas.</p></div></div>
         <form id="crmNoteForm" class="gw-stack" novalidate>
@@ -228,6 +239,8 @@
 <script src="{{ url_for('static', path='js/gw-pager.js') }}"></script>
 <script src="{{ url_for('static', path='js/crm_fold.js') }}"></script>
 {% if not is_new %}<script src="{{ url_for('static', path='js/params-save.js') }}"></script>{% endif %}
+{% if not is_new %}<script src="{{ url_for('static', path='js/crm_common.js') }}"></script>
+<script src="{{ url_for('static', path='js/crm_live.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', path='js/crm_cuenta.js') }}"></script>
 {% if not is_new %}<script src="{{ url_for('static', path='js/crm_cuenta_tabs.js') }}"></script>{% endif %}
 </body>

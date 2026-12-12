@@ -2386,6 +2386,8 @@ class CrmActivity(Base):
     remind_at = Column(DateTime, nullable=True)
     done_at = Column(DateTime, nullable=True)
     result = Column(String(24))
+    priority = Column(String(8), nullable=False, default='normal', server_default='normal')          # 0185: urgent (rojo) | high (amarillo) | normal (verde)
+    done_note = Column(Text, nullable=True)          # 0185: observación al marcarla hecha («me dijeron que llamara el martes»)
     account_id = Column(Integer, ForeignKey('crm_accounts.id', ondelete='CASCADE'), nullable=True)
     contact_id = Column(Integer, ForeignKey('crm_contacts.id', ondelete='CASCADE'), nullable=True)
     lead_id = Column(Integer, ForeignKey('crm_leads.id', ondelete='CASCADE'), nullable=True)

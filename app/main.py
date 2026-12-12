@@ -712,7 +712,7 @@ def _crm_page(request: Request, template: str, **extra):
         "staff_name": request.session.get("staff_name"),
         "staff_role": _display_role(request.session.get("staff_role"), request.session.get("staff_secondary_role")),
         "sidebar_active": "crm",
-        "can_admin": bool({"admin", "super_admin"} & roles),
+        "can_admin": bool({"comercial", "admin", "super_admin"} & roles),          # 12-dic-2026: todo lo del CRM le aparece a la comercial
     }
     context["crm_nav"] = crm_pkg.sections(context["can_admin"])
     context.update(extra)
@@ -754,7 +754,7 @@ def crm_embudos_page(request: Request):
     from app.crm import crm_enabled
     if not crm_enabled():
         raise HTTPException(status_code=404, detail="No encontrado")
-    redirect = _require_page_role(request, "admin")
+    redirect = _require_page_role(request, "comercial")
     if redirect:
         return redirect
     return _crm_page(request, "crm_embudos.html")
@@ -765,10 +765,10 @@ def crm_importar_page(request: Request):
     from app.crm import crm_enabled
     if not crm_enabled():
         raise HTTPException(status_code=404, detail="No encontrado")
-    redirect = _require_page_role(request, "admin")          # sin sesión → /login
+    redirect = _require_page_role(request, "comercial")          # sin sesión → /login
     if redirect:
         if request.session.get("staff_role"):
-            raise HTTPException(status_code=403, detail="Solo un administrador puede importar.")          # con sesión pero rol menor: 403, no redirección
+            raise HTTPException(status_code=403, detail="Solo la comercial o un administrador pueden importar.")          # con sesión pero rol menor: 403, no redirección
         return redirect
     return _crm_page(request, "crm_importar.html")
 
@@ -804,7 +804,7 @@ def crm_plantilla_disenador_page(request: Request, template_id: int):
     from app.crm import crm_enabled
     if not crm_enabled():
         raise HTTPException(status_code=404, detail="No encontrado")
-    redirect = _require_page_role(request, "admin")
+    redirect = _require_page_role(request, "comercial")
     if redirect:
         return redirect
     return _crm_page(request, "crm_plantilla.html", template_id=template_id)
@@ -815,7 +815,7 @@ def crm_productos_page(request: Request):
     from app.crm import crm_enabled
     if not crm_enabled():
         raise HTTPException(status_code=404, detail="No encontrado")
-    redirect = _require_page_role(request, "admin")
+    redirect = _require_page_role(request, "comercial")
     if redirect:
         return redirect
     return _crm_page(request, "crm_productos.html")

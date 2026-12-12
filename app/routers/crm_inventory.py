@@ -3,7 +3,7 @@ Ver: mismos roles que el inventario del evento. Cambiar (agregar un producto del
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app import audit_actions, crm_inventory
+from app import audit_actions, crm_inventory, textrank
 from app.tenant_scope import staff_tenant_enforced
 from app.crm.errors import CrmError
 from app.database import get_db
@@ -51,8 +51,8 @@ def crm_product_options(event_id: int, q: str = "", db: Session = Depends(get_db
     from app.crm import normalize
     query = db.query(CrmProduct).filter(CrmProduct.active.is_(True))
     if q.strip():
-        query = query.filter(CrmProduct.name_norm.like(f"%{normalize(q)}%"))
-    rows = query.order_by(CrmProduct.name_norm, CrmProduct.id).limit(50).all()
+        query = query.filter(textrank.sql_match(CrmProduct.name_norm, normalize(q)))          # 12-dic-2026: por fragmentos y por relevancia
+    rows = query.order_by(*([textrank.sql_rank(CrmProduct.name_norm, q)] if q.strip() else []), CrmProduct.name_norm, CrmProduct.id).limit(50).all()
     per = crm_inventory.per_unit_map(db, [p.id for p in rows])
     return {"items": [{"id": p.id, "name": p.name, "sku": p.sku, "implies": len(per.get(p.id, []))} for p in rows]}
 

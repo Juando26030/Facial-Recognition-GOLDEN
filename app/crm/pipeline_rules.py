@@ -24,6 +24,9 @@ LEAD_STATUSES = ("nuevo", "contactado", "calificado", "convertido", "descartado"
 LEAD_OPEN_STATUSES = ("nuevo", "contactado", "calificado")
 ACTIVITY_KINDS = {"call": "Llamada", "task": "Tarea", "meeting": "Reunión", "note": "Nota"}
 ACTIVITY_STATUSES = ("planned", "done", "cancelled")
+# 12-dic-2026: prioridad de la tarea (llave → texto). Rojo, amarillo y verde en «Mi día».
+PRIORITIES = {"urgent": "Urgente", "high": "Prioridad", "normal": "Normal"}
+DONE_NOTE_MAX = 4000
 # Resultado de una actividad: lista cerrada y corta (llave guardada → texto en pantalla). Para cambiarla basta editar este diccionario: no hay restricción en la base.
 RESULTS = {"portfolio_sent": "Portafolio enviado", "quote_sent": "Cotización enviada", "po_pending": "Orden de compra pendiente", "no_answer": "Sin respuesta",
            "meeting_held": "Reunión realizada", "other": "Otro"}
@@ -267,7 +270,19 @@ def clean_activity(data: dict, *, creating: bool) -> dict:
     for key in ("owner_staff_id", "account_id", "contact_id", "lead_id", "opportunity_id"):
         if key in data:
             out[key] = clean_id(data[key], key)
+    if "priority" in data or creating:
+        p = str(data.get("priority") or "normal").strip().lower()
+        if p not in PRIORITIES:
+            raise CrmError("La prioridad debe ser urgente, prioridad o normal.")
+        out["priority"] = p
     return out
+
+
+def clean_done_note(value) -> Optional[str]:
+    v = str(value or "").strip()
+    if len(v) > DONE_NOTE_MAX:
+        raise CrmError(f"La observación es muy larga (máximo {DONE_NOTE_MAX} caracteres).")
+    return v or None
 
 
 def clean_result(value) -> Optional[str]:

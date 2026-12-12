@@ -172,9 +172,12 @@ def set_product_categories(db: Session, crm_product_id: int, items) -> List[dict
 
 
 def last_quote(db: Session, opportunity_id: int):
-    """La cotización más reciente (no archivada) de una oportunidad: la de mayor id; cada versión nueva y cada cotización nueva tienen id mayor."""
+    """La cotización que manda en el inventario del evento. 12-dic-2026 (Juan David): una oportunidad puede tener VARIAS cotizaciones (p. ej. con computadores, sin computadores,
+    sin electrónicos), cada una con su propio estado; manda la APROBADA más reciente. Si ninguna está aprobada, la más reciente (no archivada), como antes."""
     from app.models import CrmQuote
-    return (db.query(CrmQuote).filter(CrmQuote.opportunity_id == opportunity_id, CrmQuote.archived_at.is_(None)).order_by(CrmQuote.id.desc()).first())
+    base = db.query(CrmQuote).filter(CrmQuote.opportunity_id == opportunity_id, CrmQuote.archived_at.is_(None))
+    approved = base.filter(CrmQuote.stage == "aprobada").order_by(CrmQuote.id.desc()).first()
+    return approved or base.order_by(CrmQuote.id.desc()).first()
 
 
 def quote_products(db: Session, quote_id: int) -> Dict[int, dict]:

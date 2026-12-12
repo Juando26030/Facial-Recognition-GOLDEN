@@ -35,7 +35,7 @@ def _check_path_ids(request: Request) -> None:          # se agrega a `router.de
 router = APIRouter(prefix="/crm", dependencies=[Depends(_require_crm_enabled)])
 router.dependencies.append(Depends(_check_path_ids))
 view_staff = require_platform_role("comercial")
-admin_staff = require_platform_role("admin")
+admin_staff = require_platform_role("comercial")          # 12-dic-2026: todo el CRM es de la comercial también (app.crm.CRM_FULL_ROLES)
 
 
 def _run(db: Session, fn):
@@ -300,7 +300,7 @@ def delete_note(note_id: int, db: Session = Depends(get_db), staff: StaffUser = 
         note = db.get(CrmNote, note_id)
         if note is None:
             raise svc.CrmError("Nota no encontrada.", 404)
-        if note.created_by_id != staff.id and staff.role not in ("admin", "super_admin"):
+        if note.created_by_id != staff.id and staff.role not in ("comercial", "admin", "super_admin"):
             raise svc.CrmError("Solo quien escribió la nota o un administrador puede borrarla.", 403)
         db.delete(note)
         return {"message": "Nota borrada"}

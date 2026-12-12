@@ -33,6 +33,10 @@ def normalize(text: Optional[str]) -> str:
     return re.sub(r"\s+", " ", s)
 
 
+# 12-dic-2026 (Juan David): TODO lo del CRM le aparece a la cuenta comercial (productos y plantillas, exportar, archivar, embudos, importar, diseñador, supresión, ver todo el equipo).
+CRM_FULL_ROLES = ("comercial", "admin", "super_admin")
+
+
 # Barra de secciones del CRM (templates/_crm_nav.html). (clave, texto, dirección, solo admin). Una sección aparece cuando su pieza se fusiona: el integrador la agrega a SECTIONS_BUILT.
 SECTIONS = (("buscar", "Buscar", "/crm/buscar", False), ("midia", "Mi día", "/crm/mi-dia", False), ("tableros", "Tableros", "/crm/tableros", False),
             ("cuentas", "Cuentas", "/crm", False), ("leads", "Leads", "/crm/leads", False), ("oportunidades", "Oportunidades", "/crm/oportunidades", False),

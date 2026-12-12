@@ -14,7 +14,7 @@ from sqlalchemy import func, or_
 
 import logging
 
-from app import audit_actions, event_only, jobs, security, staff_credentials, status_changes, temp_client, warmup
+from app import audit_actions, event_only, textrank, jobs, security, staff_credentials, status_changes, temp_client, warmup
 from app.timeutil import utcnow
 from app.database import get_db
 from app import event_archive, event_rules, formsvc, inventory_svc
@@ -303,7 +303,7 @@ def search_events(
     (omitiéndolo ve "Todos"); admin+ los usa para filtrar por cualquier comercial o coordinador
     asignado, ambos combinables entre sí y con `q`/`status`."""
     all_events = _archive_filter(scope_events_query(db.query(Event), staff), staff, include_archived).order_by(Event.created_at.desc()).all()
-    matches = []
+    matches = []          # 12-dic-2026: por fragmentos y ordenado por relevancia (app/textrank.py): «asoc cundi», «top» → primero la palabra completa
     for e in all_events:
         if status and e.status != status:
             continue
@@ -315,9 +315,11 @@ def search_events(
             haystack = " ".join(filter(None, [
                 e.name, e.event_code, e.country, e.city, e.tenant.name if e.tenant else None,
             ]))
-            if not _matches_by_word_prefix(haystack, q):
+            if textrank.score(haystack, q) is None:
                 continue
         matches.append(e)
+    if q:
+        matches = textrank.rank(matches, q, lambda e: " ".join(filter(None, [e.name, e.event_code, e.country, e.city, e.tenant.name if e.tenant else None])))
     return [_serialize(e) for e in matches]
 
 

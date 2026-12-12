@@ -12,6 +12,7 @@ from typing import Optional
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app import textrank
 from app.crm import normalize
 from app.crm import quote_rules as qr
 from app.crm.errors import CrmError
@@ -32,25 +33,25 @@ def search(db: Session, q: str) -> dict:
         raise CrmError(f"Escribe al menos {SEARCH_MIN} caracteres para buscar.")
     if len(text) > 100:
         raise CrmError("El texto de búsqueda es demasiado largo (máximo 100 caracteres).")
-    n = normalize(text)
-    like = f"%{n}%"
     number = int(text) if text.isdigit() and len(text) <= 12 else None
     acc = db.query(CrmAccount.id, CrmAccount.code, CrmAccount.name, CrmAccount.status).filter(CrmAccount.archived_at.is_(None))
-    acc = acc.filter(or_(CrmAccount.name_norm.like(like), CrmAccount.nit == text, *( [CrmAccount.code == number] if number is not None else [])))
+    # 12-dic-2026: por fragmentos y ordenado por relevancia (app/textrank.py): «Top» → «Top Brand» antes que «Laptop»; «asoc cundi» → «Asociación Cundinamarquesa»
+    acc = acc.filter(or_(textrank.sql_match(CrmAccount.name_norm, text), CrmAccount.nit == text, *( [CrmAccount.code == number] if number is not None else [])))
     con = db.query(CrmContact.id, CrmContact.account_id, CrmContact.first_name, CrmContact.last_name, CrmContact.job_title).filter(CrmContact.archived_at.is_(None))
-    con = con.filter(or_(CrmContact.full_name_norm.like(like), CrmContact.email_norm == text.lower()))
+    con = con.filter(or_(textrank.sql_match(CrmContact.full_name_norm, text), CrmContact.email_norm == text.lower()))
     opp = db.query(CrmOpportunity.id, CrmOpportunity.code, CrmOpportunity.name, CrmOpportunity.outcome).filter(CrmOpportunity.archived_at.is_(None))
-    opp = opp.filter(or_(fold(CrmOpportunity.name).like(like), *( [CrmOpportunity.code == number] if number is not None else [])))
+    opp = opp.filter(or_(textrank.sql_match(fold(CrmOpportunity.name), text), *( [CrmOpportunity.code == number] if number is not None else [])))
     quo = db.query(CrmQuote.id, CrmQuote.number, CrmQuote.version, CrmQuote.title, CrmQuote.stage).filter(CrmQuote.archived_at.is_(None))
-    quo = quo.filter(or_(fold(CrmQuote.title).like(like), *( [CrmQuote.number == number] if number is not None else [])))
+    quo = quo.filter(or_(textrank.sql_match(fold(CrmQuote.title), text), *( [CrmQuote.number == number] if number is not None else [])))
     led = db.query(CrmLead.id, CrmLead.first_name, CrmLead.last_name, CrmLead.company_name, CrmLead.status).filter(CrmLead.archived_at.is_(None))
-    led = led.filter(or_(CrmLead.full_name_norm.like(like), CrmLead.email_norm == text.lower()))
+    led = led.filter(or_(textrank.sql_match(CrmLead.full_name_norm, text), CrmLead.email_norm == text.lower()))
+    r = textrank.sql_rank
     return {
-        "accounts": [{"id": i, "code": c, "name": nm, "status": st} for i, c, nm, st in acc.order_by(CrmAccount.name_norm).limit(SEARCH_LIMIT).all()],
-        "contacts": [{"id": i, "account_id": a, "name": " ".join(p for p in (f, ln) if p), "job_title": jt} for i, a, f, ln, jt in con.order_by(CrmContact.full_name_norm).limit(SEARCH_LIMIT).all()],
-        "opportunities": [{"id": i, "code": c, "name": nm, "outcome": o} for i, c, nm, o in opp.order_by(CrmOpportunity.updated_at.desc()).limit(SEARCH_LIMIT).all()],
-        "quotes": [{"id": i, "number": nu, "version": v, "title": t, "stage": s} for i, nu, v, t, s in quo.order_by(CrmQuote.updated_at.desc()).limit(SEARCH_LIMIT).all()],
-        "leads": [{"id": i, "name": " ".join(p for p in (f, ln) if p) or co, "company_name": co, "status": s} for i, f, ln, co, s in led.order_by(CrmLead.updated_at.desc()).limit(SEARCH_LIMIT).all()],
+        "accounts": [{"id": i, "code": c, "name": nm, "status": st} for i, c, nm, st in acc.order_by(r(CrmAccount.name_norm, text), CrmAccount.name_norm).limit(SEARCH_LIMIT).all()],
+        "contacts": [{"id": i, "account_id": a, "name": " ".join(p for p in (f, ln) if p), "job_title": jt} for i, a, f, ln, jt in con.order_by(r(CrmContact.full_name_norm, text), CrmContact.full_name_norm).limit(SEARCH_LIMIT).all()],
+        "opportunities": [{"id": i, "code": c, "name": nm, "outcome": o} for i, c, nm, o in opp.order_by(r(fold(CrmOpportunity.name), text), CrmOpportunity.updated_at.desc()).limit(SEARCH_LIMIT).all()],
+        "quotes": [{"id": i, "number": nu, "version": v, "title": t, "stage": s} for i, nu, v, t, s in quo.order_by(r(fold(CrmQuote.title), text), CrmQuote.updated_at.desc()).limit(SEARCH_LIMIT).all()],
+        "leads": [{"id": i, "name": " ".join(p for p in (f, ln) if p) or co, "company_name": co, "status": s} for i, f, ln, co, s in led.order_by(r(CrmLead.full_name_norm, text), CrmLead.updated_at.desc()).limit(SEARCH_LIMIT).all()],
     }
 
 
@@ -80,7 +81,7 @@ def delete_filter(db: Session, staff: StaffUser, filter_id: int) -> None:
     f = db.get(CrmSavedFilter, filter_id) if isinstance(filter_id, int) and 0 < filter_id <= 2_147_483_647 else None
     if f is None:
         raise CrmError("Filtro no encontrado.", 404)
-    if f.owner_staff_id != staff.id and staff.role not in ("admin", "super_admin"):
+    if f.owner_staff_id != staff.id and staff.role not in ("comercial", "admin", "super_admin"):
         raise CrmError("Solo quien lo creó (o un administrador) puede borrar este filtro.", 403)
     db.delete(f)
     db.flush()

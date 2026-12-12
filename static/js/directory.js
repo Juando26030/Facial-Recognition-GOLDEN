@@ -1431,6 +1431,10 @@
         return true;
       });
       if (!cedula && !nombre.length && !entidad.length) lastFiltered = orderByRecency(lastFiltered);          // sin consulta: la cola de recién registrados primero
+      else if (nombre.length && window.SearchCore) {          // 12-dic-2026: por nombre, primero la palabra completa (mismo orden que el buscador único)
+        const qn = nombre.join(' ');
+        lastFiltered = window.SearchCore.search(lastFiltered, qn, {}).map((r) => r.persona).concat(lastFiltered.filter((u) => !window.SearchCore.matchPerson(u, qn, {}).coincide));
+      }
       updateCounterLabel();
       drawRows();
     }

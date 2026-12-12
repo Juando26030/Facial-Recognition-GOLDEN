@@ -32,7 +32,7 @@
 
   function render() {
     const q = norm(search.value).trim();
-    const shown = q ? events.filter((e) => norm([e.name, e.location, e.city, e.event_code].join(" ")).includes(q)) : events;
+    const shown = q ? (window.GWRank ? GWRank.rank(events, q, (e) => [e.name, e.event_code, e.location, e.city].join(" ")) : events.filter((e) => norm([e.name, e.location, e.city, e.event_code].join(" ")).includes(q))) : events;          // 12-dic-2026: por fragmentos y relevancia
     if (!shown.length) { empty("Ningún evento coincide", "Prueba con otra palabra o borra la búsqueda."); }
     else { list.innerHTML = '<div class="gw-cards">' + shown.map(card).join("") + "</div>"; }
     info.textContent = q ? shown.length + " de " + events.length + " eventos" : "";

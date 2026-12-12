@@ -9,6 +9,7 @@ from typing import Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app import textrank
 from app.crm import accounts, history, normalize, opportunities
 from app.crm.accounts import MAX_ID, MAX_PAGE, NORM_MAX, PAGE_SIZE, _check_owner, _check_version, _like
 from app.crm.errors import CrmError
@@ -160,11 +161,12 @@ def list_leads(db: Session, *, q: str = "", status: str = "", owner_id: Optional
         query = query.filter(CrmLead.owner_staff_id == owner_id)
     norm = normalize((q or "")[:200])
     if norm:
-        query = query.filter(or_(CrmLead.full_name_norm.like(_like(norm), escape="\\"), CrmLead.email_norm.like(_like(norm), escape="\\")))
+        query = query.filter(or_(textrank.sql_match(CrmLead.full_name_norm, norm), CrmLead.email_norm.like(_like(norm), escape="\\")))          # 12-dic-2026: por fragmentos
     total = query.count()
     size = max(1, min(int(size or PAGE_SIZE), 200))
     page = max(1, min(int(page or 1), MAX_PAGE))
-    rows = query.order_by(CrmLead.created_at.desc(), CrmLead.id.desc()).offset((page - 1) * size).limit(size).all()
+    order = [textrank.sql_rank(CrmLead.full_name_norm, norm)] if norm else []
+    rows = query.order_by(*order, CrmLead.created_at.desc(), CrmLead.id.desc()).offset((page - 1) * size).limit(size).all()
     return {"items": [serialize(lead, name) for lead, name in rows], "total": total, "page": page, "size": size}
 
 
