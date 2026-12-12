@@ -189,3 +189,9 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 .gw-table--fields th:nth-child(6), .gw-table--fields td:nth-child(6) { width: 7rem; }
 .gw-pm-hl { display: flex; align-items: center; gap: var(--gw-sp-2); }
 .gw-pm-hl .gw-pm-color[hidden] { display: none; }
+
+/* Categorías permitidas por zona/ítem (12-dic-2026): lista desplegable con casillas normales */
+.gw-catpick { min-width: 11rem; }
+.gw-catpick > summary { cursor: pointer; padding: var(--gw-space-2) var(--gw-space-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); color: var(--gw-text); font-size: var(--gw-text-sm); }
+.gw-catpick[open] > summary { border-color: var(--gw-primary); }
+.gw-catpick > .gw-check { display: flex; gap: var(--gw-space-2); align-items: center; padding: var(--gw-space-1) var(--gw-space-2); }

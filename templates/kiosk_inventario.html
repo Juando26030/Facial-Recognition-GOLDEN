@@ -99,7 +99,7 @@
       </details>
 
       {# 25-nov-2026: el resumen GENERAL del inventario (cuántas categorías o productos tienen existencias) es solo para el administrador; el resto ve arriba lo que entrega. #}
-      <div class="gw-stats-row" aria-label="Resumen general del inventario"{% if staff_role not in ["admin", "super_admin"] %} hidden{% endif %}>
+      <div class="gw-stats-row" aria-label="Resumen general del inventario"{% if staff_role in ["digitador", "cliente"] %} hidden{% endif %}>
         <div class="gw-stat gw-stat--ok">{{ ic('check-lg', 'gw-stat__icon') }}<span class="gw-stat__value" id="statStock">0</span><span class="gw-stat__label">Categorías o productos con existencias</span></div>
         <div class="gw-stat" id="statOutBox">{{ ic('alert', 'gw-stat__icon') }}<span class="gw-stat__value" id="statOut">0</span><span class="gw-stat__label">Categorías o productos agotados</span></div>
         <div class="gw-stat">{{ ic('clock', 'gw-stat__icon') }}<span class="gw-stat__value" id="statDeliveries">0</span><span class="gw-stat__label">Entregas recientes</span></div>

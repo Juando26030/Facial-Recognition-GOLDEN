@@ -89,6 +89,13 @@ def histogram(values: list, bins: int = 8) -> tuple:
     return cats, counts
 
 
+def _src(label: str, counter: Counter) -> dict:
+    """De dónde sale el conteo en el Excel: la columna `header` del reporte y las categorías EXACTAS (mismo orden que `cats`) para que cada cifra sea una fórmula ligada a la tabla.
+    «Categoría» guarda varias por persona separadas por «, » y se cuenta por pertenencia (`contains`); el resto por igualdad (`eq`)."""
+    ordered = sorted(counter.items(), key=lambda kv: (-kv[1], str(kv[0])))
+    return {"header": label, "mode": "contains" if label == "Categoría" else "eq", "values": [str(k) for k, _ in ordered]}
+
+
 def column_spec(label: str, raw: list, hint: Optional[str] = None) -> Optional[dict]:
     """Spec de gráfico para una columna del reporte (lista de textos, vacíos incluidos) o None si no vale la pena graficarla."""
     vals = [str(v).strip() for v in raw if v is not None and str(v).strip() != "" and str(v).strip().lower() != "nan"]
@@ -99,7 +106,7 @@ def column_spec(label: str, raw: list, hint: Optional[str] = None) -> Optional[d
     if low <= YES_NO:
         yes = sum(1 for v in vals if v.lower() in ("sí", "si", "true"))
         cats, nums = ["Sí", "No"], [yes, n - yes]
-        return {"section": "Variables del reporte", "kind": "doughnut", "title": f"{label}: sí y no", "cats": cats, "vals": nums}
+        return {"section": "Variables del reporte", "kind": "doughnut", "title": f"{label}: sí y no", "cats": cats, "vals": nums, "src": {"header": label, "mode": "yesno"}}
     nums_f = [_to_float(v) for v in vals]
     if hint == "number" or (sum(x is not None for x in nums_f) >= 0.9 * n and len(set(vals)) > 8):
         good = [x for x in nums_f if x is not None]
@@ -118,9 +125,9 @@ def column_spec(label: str, raw: list, hint: Optional[str] = None) -> Optional[d
         return None                                              # casi cada fila distinta (texto libre): nada que contar
     if k <= DONUT_MAX:
         cats, nums = top_with_others(counter, DONUT_MAX)
-        return {"section": "Variables del reporte", "kind": "doughnut", "title": f"{label}: proporción de personas", "cats": cats, "vals": nums}
+        return {"section": "Variables del reporte", "kind": "doughnut", "title": f"{label}: proporción de personas", "cats": cats, "vals": nums, "src": _src(label, counter)}
     cats, nums = top_with_others(counter)
-    return {"section": "Variables del reporte", "kind": "barh", "title": f"{label}: personas", "cats": cats, "vals": nums}
+    return {"section": "Variables del reporte", "kind": "barh", "title": f"{label}: personas", "cats": cats, "vals": nums, "src": _src(label, counter)}
 
 
 def time_specs(hours: list, days: list) -> list:
@@ -262,7 +269,57 @@ def _make_chart(spec: dict, cats_ref, vals_ref):
     return ch
 
 
-def build_sheet(wb, specs: list, index: Optional[int] = None, name: str = SHEET, title: str = "Gráficos del reporte", empty_text: str = "Todavía no hay datos suficientes para graficar."):
+def _q(text) -> str:
+    """Texto para dentro de comillas de una fórmula de Excel."""
+    return str(text).replace('"', '""')
+
+
+def _crit(text) -> str:
+    """Criterio de COUNTIF por IGUALDAD exacta: «=» delante y comodines escapados (~* ~? ~~)."""
+    t = str(text).replace("~", "~~").replace("*", "~*").replace("?", "~?")
+    return "=" + t
+
+
+def count_formulas(spec: dict, source: dict) -> Optional[list]:
+    """Fórmulas (una por categoría) que cuentan en la hoja de datos lo mismo que `spec["vals"]` trae como número fijo; None si el gráfico no se puede ligar a la tabla (histogramas, tiempo, historial).
+    `source` = {"sheet", "first", "last", "cols": {encabezado: letra}, "filter": (letra_del_estado, criterio) | None}. Si cambian los datos de la tabla, el gráfico cambia solo."""
+    src = spec.get("src")
+    if not src or not source:
+        return None
+    col = source["cols"].get(src["header"])
+    if not col:
+        return None
+    sheet, first, last = source["sheet"], source["first"], source["last"]
+    rng = f"'{sheet}'!${col}${first}:${col}${last}"
+    flt = source.get("filter")
+    flt_rng, flt_crit = (f"'{sheet}'!${flt[0]}${first}:${flt[0]}${last}", flt[1]) if flt else (None, None)
+
+    def countif(crit: str) -> str:
+        return f'COUNTIFS({rng},"{_q(crit)}"' + (f',{flt_rng},"{_q(flt_crit)}")' if flt else ")")
+    mode = src["mode"]
+    if mode == "yesno":
+        yes = "+".join(countif(c) for c in ("=Sí", "=Si", "=TRUE", "=Verdadero"))
+        nonempty = countif("<>")
+        return [f"={yes}", f"={nonempty}-({yes})"]
+    values = src.get("values") or []
+    if len(values) != len(spec["cats"]):
+        return None
+    if mode == "eq":
+        return ["=" + countif(_crit(v)) for v in values]
+    if mode == "contains":          # «A, B, C»: pertenencia exacta por elemento (no confunde «VIP» con «VIP Plus»)
+        out = []
+        for v in values:
+            needle = _q(", " + str(v).replace("~", "~~").replace("*", "~*").replace("?", "~?") + ",")
+            term = f'--ISNUMBER(SEARCH("{needle}",", "&{rng}&","))'
+            if flt:
+                op, val = ("<>", str(flt_crit)[2:]) if str(flt_crit).startswith("<>") else ("=", str(flt_crit).lstrip("="))
+                term += f'*({flt_rng}{op}"{_q(val)}")'
+            out.append(f"=SUMPRODUCT({term})")
+        return out
+    return None
+
+
+def build_sheet(wb, specs: list, index: Optional[int] = None, name: str = SHEET, title: str = "Gráficos del reporte", empty_text: str = "Todavía no hay datos suficientes para graficar.", source: Optional[dict] = None):
     """Crea una hoja de gráficos (por defecto «Gráficos») en `wb` (openpyxl) con los `specs`. Devuelve la hoja. Sin specs deja un aviso claro."""
     ws = wb.create_sheet(name, index) if index is not None else wb.create_sheet(name)
     ws.sheet_view.showGridLines = False
@@ -278,7 +335,7 @@ def build_sheet(wb, specs: list, index: Optional[int] = None, name: str = SHEET,
     ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
     ws.row_dimensions[1].height = 40
     ws.merge_cells("A2:T2")
-    ws["A2"] = "Gráficos nativos de Excel (se pueden editar). Los datos de apoyo están en las columnas AA y AB, ocultas: clic derecho sobre las columnas → Mostrar."
+    ws["A2"] = "Gráficos nativos de Excel (se pueden editar). Si cambias datos en las tablas, los gráficos de variables se recalculan solos (los de horas, días, rangos y cambios son datos fijos). Datos de apoyo: columnas AA y AB, ocultas."
     ws["A2"].font = Font(name="Calibri", size=9, italic=True, color="5B6078")
     ws["A2"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
     if not specs:
@@ -307,9 +364,14 @@ def build_sheet(wb, specs: list, index: Optional[int] = None, name: str = SHEET,
         # datos de apoyo (columnas ocultas): encabezado con el título y luego categorías/valores
         ws.cell(row=data_row, column=DATA_COL, value=spec["title"])
         ws.cell(row=data_row, column=DATA_COL + 1, value=spec.get("unit") or ("Personas" if spec["section"] != "Historial de cambios de datos" else "Cambios"))
+        formulas = None
+        try:
+            formulas = count_formulas(spec, source)
+        except Exception:          # una fórmula que no se pudo armar deja ese gráfico con números fijos, nunca sin gráfico
+            formulas = None
         for i, (cat, val) in enumerate(zip(spec["cats"], spec["vals"]), start=1):
             ws.cell(row=data_row + i, column=DATA_COL, value=str(cat))
-            ws.cell(row=data_row + i, column=DATA_COL + 1, value=val)
+            ws.cell(row=data_row + i, column=DATA_COL + 1, value=formulas[i - 1] if formulas else val)          # fórmula = cambia sola con la tabla; número = dato fijo
         n = len(spec["cats"])
         cats_ref = Reference(ws, min_col=DATA_COL, min_row=data_row + 1, max_row=data_row + n)
         vals_ref = Reference(ws, min_col=DATA_COL + 1, min_row=data_row, max_row=data_row + n)

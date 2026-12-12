@@ -7,7 +7,7 @@ from typing import Optional
 
 from app.roster_columns import norm
 
-STORE_TYPES = ("text_short", "text_long", "email", "phone", "number", "date", "select", "radio")          # campos cuyo valor se puede traer en una columna (no casillas, archivos ni pagos)
+STORE_TYPES = ("text_short", "text_long", "email", "phone", "number", "text_only", "date", "select", "radio")          # campos cuyo valor se puede traer en una columna (no casillas, archivos ni pagos)
 CANONICAL_KEY = {"nombres": "first_name", "apellidos": "last_name", "correo": "email", "telefono": "phone", "id": "id"}      # columna reconocida por la base → clave de campo del evento
 MAX_VALUE = 200
 

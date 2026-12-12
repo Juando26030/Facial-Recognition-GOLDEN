@@ -219,13 +219,13 @@ def test_timing_report_for_an_event_without_registrations(client, factory):
     assert d["registrations"] == 0 and d["measured"] == 0 and d["coverage_pct"] is None and d["overall"]["p50_ms"] is None and d["by_staff"] == []
 
 
-def test_the_stats_page_shows_the_timing_section_only_to_admins(client, factory):
+def test_the_stats_page_shows_the_timing_section_to_coordinators_and_admins_but_not_to_digitadores(client, factory):          # 12-dic-2026: el coordinador ve el tiempo por registro de SUS eventos
     coord = factory.staff("coordinador", "coord9")
     factory.staff("admin", "root")
     ev = factory.event("en_proceso", coordinator=coord)
     login(client, "coord9")
     page = client.get(f"/kiosk/{ev.id}/estadisticas")
-    assert page.status_code == 200 and "timingReport" not in page.text
+    assert page.status_code == 200 and "timingReport" in page.text
     login(client, "root")
     assert "timingReport" in client.get(f"/kiosk/{ev.id}/estadisticas").text          # la sección de tiempos (el informe lo pide stats-event.js)
 

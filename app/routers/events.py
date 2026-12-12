@@ -23,7 +23,7 @@ from app.crm import platform_link as crm_link
 from app import coordination, event_history, event_lease, event_roles, notify_hooks, public_slug, person_history
 from app import event_template as event_tpl
 from app import event_template_svc
-from app import pledge, testperson, workday
+from app import pledge, personform, testperson, workday
 from app.models import EventChangeLog, EventStatusChange, SystemEvent, AccessLog, BadgeTemplate, BulkJob, WebForm, RouletteConfig, RouletteDraw, EVENT_STATUSES, Event, EventAttendee, EventFieldConfig, EventState, EventStaffAuthorization, PrintDevice, PrintLog, PrintRoute, SavedColor, StaffUser, SuperEvent, Tenant
 from app.routers import event_types as event_types_router
 from app.routers.event_docs import delete_event_files
@@ -523,6 +523,7 @@ def create_event(
     public_slug.ensure(db, event)          # D2.5k: nombre del enlace limpio de inscripciones («nombre + año», único)
     event_template_svc.after_create(db, event)
     testperson.ensure_for_event(db, event)          # toda evento nuevo trae su persona de prueba (no cuenta en reportes ni estadísticas)
+    personform.init_new_event(db, event)          # y «Texto al escribir» en MAYÚSCULAS por defecto (12-dic-2026)
     if pledge.text_available():
         pledge.create_or_regenerate(db, event, staff)          # el enlace del compromiso queda listo desde el primer día (sin texto aprobado no se publica: ver pledge.missing_for_login)
     try:

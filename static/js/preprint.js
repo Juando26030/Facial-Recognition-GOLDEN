@@ -42,7 +42,7 @@
       const d = await j(`${API}/people?${qs}`);
       if (seq !== loadSeq) return;
       state.people = d.people; state.total = d.total; state.preprinted = d.preprinted; state.pending = d.pending;
-      state.canPreprint = d.can_preprint; state.maxBatch = d.max_batch; state.eventStatus = d.event_status;
+      state.canPreprint = d.can_preprint; state.maxBatch = d.max_batch; state.eventStatus = d.event_status; state.registerOnPrint = !!d.register_on_print;
     } catch (e) {
       if (seq !== loadSeq) return;
       state.people = []; state.total = state.preprinted = state.pending = 0;
@@ -56,6 +56,10 @@
   function paint() {
     $('ppClosed').hidden = state.canPreprint;
     $('ppCreado').hidden = !(state.canPreprint && state.eventStatus === 'creado');
+    $('ppRegister').checked = !!state.registerOnPrint;
+    $('ppRegisterHint').textContent = state.registerOnPrint
+      ? (state.eventStatus === 'en_proceso' ? 'Encendido: las personas preimpresas quedan como «Registradas» (las que les falte un dato obligatorio se avisan y quedan sin registrar).' : 'Encendido, pero con el evento en «Creado» nadie se registra: empezará a registrar cuando el evento esté en proceso.')
+      : 'Apagado: preimprimir solo imprime y deja constancia; el estado de registro no cambia.';
     $('ppModeHand').setAttribute('aria-pressed', String(state.mode === 'hand'));
     $('ppModeFilter').setAttribute('aria-pressed', String(state.mode === 'filter'));
     $('ppFilterBox').hidden = state.mode !== 'filter';
@@ -151,6 +155,12 @@
       const poll = setInterval(() => { if (!win || win.closed) end({ batch: null, closed: true }); }, 1500);
     });
   }
+  $('ppRegister').addEventListener('change', async (ev) => {
+    const want = ev.target.checked;
+    try { const d = await j(`${API}/register-on-print`, { method: 'PUT', body: JSON.stringify({ enabled: want }) }); state.registerOnPrint = !!d.register_on_print; toast(want ? 'Preimprimir ahora también registra.' : 'Preimprimir ya no cambia el registro.', 'success'); }
+    catch (e) { ev.target.checked = !want; toast(e.message, 'error'); }
+    paint();
+  });
   $('ppPrint').addEventListener('click', async () => {
     const ids = Array.from(state.selected);
     if (!ids.length || state.busy) return;
@@ -170,8 +180,9 @@
     const msg = `¿Salieron bien las ${rendered.length} escarapelas?` + (failed.length ? ` (${failed.length} no se pudieron armar y no se marcarán)` : '') + ' Si sí, se dejan marcadas como preimpresas.';
     if (!(await window.showConfirm(msg, { variant: 'warning', confirmLabel: 'Sí, salieron' }))) { toast('No se marcó nada. Puedes volver a imprimirlas.', 'success'); paint(); return; }
     try {
-      await j(`${API}/mark`, { method: 'POST', body: JSON.stringify({ user_ids: rendered }) });
-      toast(`${rendered.length} escarapela${rendered.length === 1 ? '' : 's'} marcada${rendered.length === 1 ? '' : 's'} como preimpresa${rendered.length === 1 ? '' : 's'}.`, 'success');
+      const mk = await j(`${API}/mark`, { method: 'POST', body: JSON.stringify({ user_ids: rendered }) });
+      toast(`${rendered.length} escarapela${rendered.length === 1 ? '' : 's'} marcada${rendered.length === 1 ? '' : 's'} como preimpresa${rendered.length === 1 ? '' : 's'}` + (mk.registered ? ` y ${mk.registered} registrada${mk.registered === 1 ? '' : 's'}` : '') + '.', 'success');
+      if (mk.not_registered && mk.not_registered.length) toast(`${mk.not_registered.length} persona(s) NO se registraron porque les falta un dato obligatorio: complétalo en Editar persona.`, 'error');
       rendered.forEach((id) => state.selected.delete(id));
       await load();
     } catch (e) { toast(e.message, 'error'); paint(); }

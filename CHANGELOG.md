@@ -8,6 +8,20 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-12 — Doce ajustes pedidos por Juan David (migraciones `0182_preprint_register` y `0183_category_limits`, ambas aditivas; **Rama**: pruebas con base solo en GitHub)
+Detalle y decisiones: `docs/33_AJUSTES_12_DIC_2026.md`. Pruebas: `tests/test_cambios_12_dic.py`.
+- **Atajos tipo PowerPoint** en el diseñador de escarapelas y en el de PDF del CRM: Supr/Retroceso borra, flechas mueven (Mayús = más), Ctrl+C/X/V/D, Ctrl+Z/Y, Esc.
+- **Variables del QR/vCard** de la escarapela: casillas normales en lista (antes un cuadro grande de selección múltiple).
+- **Todo error dice el motivo** (`gwApiError` + `showToast`): ej. pasar a «En proceso» con inventario sin salida explica qué falta y dónde arreglarlo.
+- **Tipo de campo «Solo texto»** (`text_only`): bloquea números en pantalla y en el servidor (registro, edición, autoregistro, formulario de persona).
+- **Mayúsculas por defecto** en eventos NUEVOS (`personform.init_new_event`); el evento lo cambia en Formulario de persona › Texto al escribir.
+- **Pre-impresión puede registrar** (interruptor por evento `events.preprint_register`, migración 0182): al marcar impresas, pasa a «Registrado» a quien no lo estaba (con el evento en proceso).
+- **Registro: filtro por variable** (todas las variables del evento + las básicas) y dentro de ella su contenido (lista con conteos o «Contiene…»).
+- **Zonas e inventario por categoría** (migración 0183, `app/cat_restrict.py`): cada zona/ítem elige qué categorías de persona entran o lo reciben; las demás se bloquean con aviso claro (`RESTRICTED` en zonas, 409 en entregas). Sin marcar = todas; las subcategorías heredan.
+- **Reporte Excel con fórmulas:** las cifras de los gráficos de variables (y las hojas «registrados» / «no registrados») son COUNTIFS/SUMPRODUCT sobre la hoja «Reporte»: si cambian los datos de la tabla, cambia el gráfico. Horas, días, rangos y cambios siguen fijos.
+- **«Si me equivoqué» (borrar base cargada) siempre sale** en Adjuntar base de datos (antes se ocultaba con el evento en proceso y la base ya cargada); tras borrar toda la base se puede volver a cargar.
+- **Coordinador: todo lo de SUS eventos** — diseña el formulario de persona, unifica/alinea/borra envíos en formularios, ve el informe de tiempos y los resúmenes de zonas/inventario. Sigue sin clientes, CRM, contabilidad ni plataforma; borrar rostros y solicitudes de privacidad siguen siendo del administrador.
+
 ## 2026-12-03 — Lo nuevo se usa igual que el resto: guardado único, pestañas comunes y cuestionario (sin migración; **Rama**: pruebas con base solo en GitHub)
 Revisión completa y lo que queda por decidir: `docs/32_REVISION_USO_Y_ESTETICA_DIC_2026.md`.
 - Bingo, Asamblea, Pollas y Contabilidad usan las pestañas comunes (recuerdan la última) y **una sola barra «Guardar cambios»** por pantalla; desaparecen los botones «Guardar ajustes» propios.

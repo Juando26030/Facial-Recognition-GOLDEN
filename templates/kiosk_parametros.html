@@ -493,7 +493,7 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
             <div id="areasConfig" class="gw-stack" {% if not event.areas_enabled %}hidden{% endif %}>
               <p class="gw-hint"><span class="gw-badge gw-badge--info">{{ ic('check') }}Al instante</span> Los cambios de esta tabla se guardan al momento.</p>
               {% if can_archive %}<div data-pnodirty><label class="gw-check"><input type="checkbox" id="showArchivedAreas"> Ver zonas archivadas</label></div>{% endif %}
-              <div class="gw-table-wrap"><table class="gw-table gw-pm-stack"><caption class="gw-sr-only">Zonas del evento</caption><thead><tr><th scope="col">Zona</th><th scope="col">Dentro de (subcategoría)</th><th scope="col">Permitir reingresos</th><th scope="col">Máx. entradas por persona</th><th scope="col">Genera estadísticas</th><th scope="col"><span class="gw-sr-only">Acciones</span></th></tr></thead><tbody id="areasBody">{{ skeleton('table', rows=2, cols=6, label='Cargando zonas…') }}</tbody></table></div>
+              <div class="gw-table-wrap"><table class="gw-table gw-pm-stack"><caption class="gw-sr-only">Zonas del evento</caption><thead><tr><th scope="col">Zona</th><th scope="col">Dentro de (subcategoría)</th><th scope="col">Permitir reingresos</th><th scope="col">Máx. entradas por persona</th><th scope="col">Categorías que pueden entrar</th><th scope="col">Genera estadísticas</th><th scope="col"><span class="gw-sr-only">Acciones</span></th></tr></thead><tbody id="areasBody">{{ skeleton('table', rows=2, cols=7, label='Cargando zonas…') }}</tbody></table></div>
               <div class="gw-actions" data-pnodirty>
                 <div class="gw-field gw-field--grow"><label class="gw-label" for="newAreaName">Nombre de la zona nueva</label><input class="gw-input" type="text" id="newAreaName" placeholder="Por ejemplo: VIP, Backstage, Comedor"></div>
                 <div class="gw-field"><label class="gw-label" for="newAreaParent">Dentro de (opcional)</label><select class="gw-select" id="newAreaParent"><option value="">— Zona principal —</option></select></div>
@@ -541,7 +541,7 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
               <p class="gw-hint"><span class="gw-badge gw-badge--info">{{ ic('check') }}Al instante</span> Los cambios de esta tabla se guardan al momento.</p>
               <p class="gw-hint">«Repetir la entrega a la misma persona» apagado: el sistema no entrega dos veces el mismo ítem a una misma persona (útil para insumos de una por persona, y frena el doble clic). Los ítems nuevos nacen apagados; los que ya existían quedan como estaban (permitido).</p>
               {% if can_archive %}<div data-pnodirty><label class="gw-check"><input type="checkbox" id="showArchivedItems"> Ver ítems archivados</label></div>{% endif %}
-              <div class="gw-table-wrap"><table class="gw-table gw-pm-stack"><caption class="gw-sr-only">Ítems del inventario</caption><thead><tr><th scope="col">Ítem</th><th scope="col">Dentro de (subcategoría)</th><th scope="col">Cantidad inicial</th><th scope="col">Varias unidades a la vez</th><th scope="col">Repetir la entrega a la misma persona</th><th scope="col">Solo a quien cumple la estadía</th><th scope="col">Máx. por persona</th><th scope="col">Genera estadísticas</th><th scope="col">Entregado / Disponible</th><th scope="col"><span class="gw-sr-only">Acciones</span></th></tr></thead><tbody id="itemsBody">{{ skeleton('table', rows=2, cols=10, label='Cargando ítems…') }}</tbody></table></div>
+              <div class="gw-table-wrap"><table class="gw-table gw-pm-stack"><caption class="gw-sr-only">Ítems del inventario</caption><thead><tr><th scope="col">Ítem</th><th scope="col">Dentro de (subcategoría)</th><th scope="col">Cantidad inicial</th><th scope="col">Varias unidades a la vez</th><th scope="col">Repetir la entrega a la misma persona</th><th scope="col">Solo a quien cumple la estadía</th><th scope="col">Máx. por persona</th><th scope="col">Categorías que lo reciben</th><th scope="col">Genera estadísticas</th><th scope="col">Entregado / Disponible</th><th scope="col"><span class="gw-sr-only">Acciones</span></th></tr></thead><tbody id="itemsBody">{{ skeleton('table', rows=2, cols=11, label='Cargando ítems…') }}</tbody></table></div>
               <div class="gw-actions" data-pnodirty>
                 <div class="gw-field gw-field--grow"><label class="gw-label" for="newItemName">Ítem nuevo</label><input class="gw-input" type="text" id="newItemName" placeholder="Por ejemplo: Empanadas, Gaseosas"></div>
                 <div class="gw-field"><label class="gw-label" for="newItemParent">Dentro de (opcional)</label><select class="gw-select" id="newItemParent"><option value="">— Ítem principal —</option></select></div>
@@ -780,6 +780,7 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
         { value: 'boolean', label: 'Booleano (Sí/No/sin elegir)' },
         { value: 'email', label: 'Correo (se verifica que exista)' },
         { value: 'number', label: 'Número (solo acepta números)' },
+        { value: 'text_only', label: 'Solo texto (no acepta números)' },
     ];
     const CHART_TYPE_OPTIONS = [
         { value: 'bar', label: 'Barras' },
@@ -894,6 +895,15 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
     // Subcategorías (0140): las subcategorías salen justo debajo de su principal, con sangría; «Dentro de» solo ofrece principales (un nivel).
     const optionsFor = (rows, selected, selfId) => '<option value="">— Principal —</option>' + rows.filter(r => !r.parent_id && !r.archived && r.id !== selfId).map(r => `<option value="${r.id}" ${String(selected) === String(r.id) ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
     const treeOrder = (rows) => { const out = []; rows.filter(r => !r.parent_id || !rows.some(p => p.id === r.parent_id)).forEach(r => { out.push(r); rows.filter(c => c.parent_id === r.id).forEach(c => out.push(c)); }); return out; };
+    /* Categorías permitidas (12-dic-2026): cada zona y cada ítem dicen qué categorías de persona pueden entrar o recibirlo; sin marcar = todas. Las categorías salen de la pestaña Campos. */
+    const eventCategories = () => { const c = (window.FIELD_CONFIGS || []).find((x) => x.key === 'categories'); return c && Array.isArray(c.options) ? c.options : []; };
+    const catPicker = (cls, allowed, disabled, label) => {
+        const cats = eventCategories(), on = new Set((allowed || []).map((x) => String(x).toLowerCase()));
+        if (!cats.length) return '<span class="gw-hint">Sin categorías en el evento</span>';
+        const names = (allowed || []).length ? allowed.join(', ') : 'Todas';
+        return `<details class="gw-catpick ${cls}"><summary>${esc(names)}</summary>${cats.map((c) => `<label class="gw-check"><input type="checkbox" value="${esc(c)}" ${on.has(String(c).toLowerCase()) ? 'checked' : ''} ${disabled ? 'disabled' : ''} aria-label="${esc(label)}: ${esc(c)}"> ${esc(c)}</label>`).join('')}<span class="gw-hint">Sin marcar ninguna = todas.</span></details>`;
+    };
+    const pickedCats = (tr, cls) => Array.from(tr.querySelectorAll('.' + cls + ' input:checked')).map((i) => i.value);
     const fillParent = (id, rows) => { const el = document.getElementById(id); if (el) { const cur = el.value; el.innerHTML = optionsFor(rows, cur); } };
     async function loadAreas() {
         const areas = await api(`${base}/areas${archToggle('showArchivedAreas') ? '?include_archived=true' : ''}`);
@@ -903,14 +913,15 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
             <td data-label="Dentro de (subcategoría)"><select class="gw-select area-parent" aria-label="Zona principal de ${esc(a.name)}" ${a.archived || a.is_group ? 'disabled' : ''}>${optionsFor(areas, a.parent_id, a.id)}</select></td>
             <td data-label="Permitir reingresos"><label class="gw-check"><input type="checkbox" class="area-reentry" ${a.allow_reentry ? 'checked' : ''} ${a.archived ? 'disabled' : ''} aria-label="Permitir reingresos en ${esc(a.name)}"></label></td>
             <td data-label="Máx. entradas por persona"><input type="number" class="gw-input gw-input--short area-max" min="1" value="${a.max_per_person == null ? '' : a.max_per_person}" placeholder="Sin límite" aria-label="Máximo de entradas por persona a ${esc(a.name)}" ${a.archived ? 'disabled' : ''}></td>
+            <td data-label="Categorías que pueden entrar">${catPicker('area-cats', a.allowed_categories, a.archived, 'Puede entrar a ' + a.name)}</td>
             <td data-label="Genera estadísticas"><label class="gw-check"><input type="checkbox" class="area-stats" ${a.stats_enabled ? 'checked' : ''} ${a.archived ? 'disabled' : ''} aria-label="${esc(a.name)} genera estadísticas"></label></td>
             <td class="gw-pm-act">${rowActions(a, 'area', 'la zona')}</td></tr>`).join('')
-            : '<tr><td colspan="6">Todavía no hay zonas. Agrega la primera abajo.</td></tr>';
+            : '<tr><td colspan="7">Todavía no hay zonas. Agrega la primera abajo.</td></tr>';
     }
     document.getElementById('areasBody').addEventListener('change', async (e) => {
         const tr = e.target.closest('tr[data-area]'); if (!tr) return;
         try {
-            await api(`${base}/areas/${tr.dataset.area}`, 'PATCH', { name: tr.querySelector('.area-name').value, allow_reentry: tr.querySelector('.area-reentry').checked, parent_id: tr.querySelector('.area-parent').value, max_per_person: tr.querySelector('.area-max').value, stats_enabled: tr.querySelector('.area-stats').checked });
+            await api(`${base}/areas/${tr.dataset.area}`, 'PATCH', { name: tr.querySelector('.area-name').value, allow_reentry: tr.querySelector('.area-reentry').checked, parent_id: tr.querySelector('.area-parent').value, max_per_person: tr.querySelector('.area-max').value, stats_enabled: tr.querySelector('.area-stats').checked, allowed_categories: pickedCats(tr, 'area-cats') });
             showToast('Zona actualizada', 'success');
         } catch (err) { /* el toast ya lo mostró api() */ }
         loadAreas();
@@ -948,14 +959,15 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
             <td data-label="Repetir la entrega a la misma persona"><label class="gw-check"><input type="checkbox" class="item-repeat" ${i.allow_repeat_delivery ? 'checked' : ''} ${i.archived ? 'disabled' : ''} aria-label="Permitir repetir la entrega de ${esc(i.name)} a la misma persona"></label></td>
             <td data-label="Solo a quien cumple la estadía"><label class="gw-check"><input type="checkbox" class="item-dwell" ${i.requires_dwell ? 'checked' : ''} ${i.archived ? 'disabled' : ''} aria-label="Entregar ${esc(i.name)} solo a quien cumple el porcentaje de estadía"></label></td>
             <td data-label="Máx. por persona"><input type="number" class="gw-input gw-input--short item-max" min="1" value="${i.max_per_person == null ? '' : i.max_per_person}" placeholder="Sin límite" aria-label="Máximo por persona de ${esc(i.name)}" ${i.archived ? 'disabled' : ''}></td>
+            <td data-label="Categorías que lo reciben">${catPicker('item-cats', i.allowed_categories, i.archived, 'Recibe ' + i.name)}</td>
             <td data-label="Genera estadísticas"><label class="gw-check"><input type="checkbox" class="item-stats" ${i.stats_enabled ? 'checked' : ''} ${i.archived ? 'disabled' : ''} aria-label="${esc(i.name)} genera estadísticas"></label></td>
             <td data-label="Entregado / Disponible">${i.delivered} / <strong>${i.available}</strong></td>
             <td class="gw-pm-act">${rowActions(i, 'item', 'el ítem')}</td></tr>`).join('')
-            : '<tr><td colspan="10">Todavía no hay ítems. Agrega el primero abajo.</td></tr>';
+            : '<tr><td colspan="11">Todavía no hay ítems. Agrega el primero abajo.</td></tr>';
     }
     document.getElementById('itemsBody').addEventListener('change', async (e) => {
         const tr = e.target.closest('tr[data-item]'); if (!tr) return;
-        const body = { name: tr.querySelector('.item-name').value, allow_multiple: tr.querySelector('.item-multi').checked, allow_repeat_delivery: tr.querySelector('.item-repeat').checked, requires_dwell: tr.querySelector('.item-dwell').checked, parent_id: tr.querySelector('.item-parent').value, max_per_person: tr.querySelector('.item-max').value, stats_enabled: tr.querySelector('.item-stats').checked };
+        const body = { name: tr.querySelector('.item-name').value, allow_multiple: tr.querySelector('.item-multi').checked, allow_repeat_delivery: tr.querySelector('.item-repeat').checked, requires_dwell: tr.querySelector('.item-dwell').checked, parent_id: tr.querySelector('.item-parent').value, max_per_person: tr.querySelector('.item-max').value, stats_enabled: tr.querySelector('.item-stats').checked, allowed_categories: pickedCats(tr, 'item-cats') };
         const qty = tr.querySelector('.item-qty'); if (!qty.disabled) body.initial_qty = qty.value;          // un grupo no tiene cantidad propia: es la suma de sus subcategorías
         try {
             await api(`${base}/inventory/${tr.dataset.item}`, 'PATCH', body);

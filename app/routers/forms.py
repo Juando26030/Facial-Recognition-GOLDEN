@@ -34,7 +34,7 @@ from app.timeutil import to_local
 
 router = APIRouter()
 STAFF = require_role("coordinador")
-ADMIN = require_role("admin")
+ADMIN = require_role("coordinador")          # 12-dic-2026: el coordinador también unifica valores, alinea con la base y borra envíos de formularios de SUS eventos
 ARCHIVE = require_role("coordinador")          # Fase 3 (cambio 7-nov): archivar y restaurar formularios / plantillas = coordinador+ (incluye comercial)
 SUPER = require_role("super_admin")          # Fase 3: borrado definitivo
 

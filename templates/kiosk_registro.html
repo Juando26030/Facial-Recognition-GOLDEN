@@ -317,6 +317,8 @@
                             <div data-render-control="{{ cfg.key }}"></div>
                             {% elif cfg.field_type == "number" %}
                             <input type="text" name="{{ cfg.key }}" id="{{ fid }}" class="gw-input" inputmode="decimal" pattern="-?[0-9]+([.,][0-9]+)?" title="Solo números" data-gw-number="1" autocomplete="off" {% if cfg.required %}required{% endif %}>
+                            {% elif cfg.field_type == "text_only" %}
+                            <input type="text" name="{{ cfg.key }}" id="{{ fid }}" class="gw-input" pattern="[^0-9]*" title="Solo texto: sin números" data-gw-textonly="1" autocomplete="off" {% if cfg.required %}required{% endif %}>
                             {% elif cfg.field_type == "text_long" %}
                             <textarea name="{{ cfg.key }}" id="{{ fid }}" class="gw-textarea" rows="3" {% if cfg.required %}required{% endif %}></textarea>
                             {% elif cfg.field_type == "select" %}

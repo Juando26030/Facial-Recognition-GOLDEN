@@ -26,7 +26,7 @@ from app.timeutil import utcnow
 
 ENV_FLAG = "PERSON_FORM_ENABLED"
 MAX_FIELDS, MAX_SHEETS, MAX_ROW_ITEMS = 700, 12, 4
-TEXT_FIELD_TYPES = ("text_short", "text_long")
+TEXT_FIELD_TYPES = ("text_short", "text_long", "text_only")
 FIXED_TEXT_KEYS = ("first_name", "last_name", "role", "entity", "opt_1")       # fijos que admiten mayúsculas/minúsculas (si su tipo es texto)
 ALWAYS_REQUIRED = ("id", "first_name")           # cédula y nombres: siempre obligatorios
 NEVER_REQUIRED = ("categories", "birth_date")
@@ -212,6 +212,15 @@ def load_raw(db, event) -> Optional[dict]:
     except ValueError:
         return None
     return data if isinstance(data, dict) else None
+
+
+def init_new_event(db, event) -> None:
+    """12-dic-2026 (pedido de Juan David): todo evento NUEVO nace con «Texto al escribir» en MAYÚSCULAS para lo que se escribe en Editar persona y Registrar (nombres, apellidos, cargo, entidad y opcionales de texto).
+    Solo escribe el interruptor general: el diseño a la medida sigue apagado y el evento lo cambia (o lo quita) en Parámetros › Formulario de persona. Con el interruptor de entorno apagado no hace nada."""
+    if not env_enabled() or _row(db, event.id) is not None:
+        return
+    db.add(AppSetting(key=setting_key(event.id), value=json.dumps({"enabled": False, "text_case": roster_text.UPPER, "form_version": 1}, ensure_ascii=False), updated_at=utcnow()))
+    db.flush()
 
 
 def _core(d: dict) -> str:

@@ -15,13 +15,33 @@
     const page = $("pdxPage"), scroll = $("pdxScroll"), propsBox = $("pdxProps");
     let selected = null, zoom = 1, scale = 1, seq = 0, drag = null;
     const L = () => opts.get();
+    const clone = (o) => JSON.parse(JSON.stringify(o));
     const meta = () => opts.meta();
     const size = () => meta().page_sizes[L().page] || meta().page_sizes.a4;
     const mm = (pt) => Math.round(pt * MM * 10) / 10;
     const byId = (id) => L().elements.find((e) => e.id === id);
     const fill = (t) => String(t || "").replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k) => (meta().sample && meta().sample[k] != null ? meta().sample[k] : m));
     function newId() { const used = new Set(L().elements.map((e) => e.id)); let i = L().elements.length + 1, id; do { id = "e" + (i++); } while (used.has(id)); return id; }
-    function changed() { opts.changed(); }
+    /* Historial para Ctrl+Z / Ctrl+Y (12-dic-2026): guarda los elementos de la hoja y la posición del recuadro «Contenido» (los bloques de dentro tienen sus propias flechas), con una pausa para no llenar la pila al arrastrar. */
+    const hist = { stack: null, at: -1, restoring: false }, snap = () => JSON.stringify({ elements: L().elements, flow: { x: L().flow.x, y: L().flow.y, w: L().flow.w, h: L().flow.h } });
+    const record = X.debounce(() => {
+      if (hist.restoring || !hist.stack) return;
+      const now = snap(); if (now === hist.stack[hist.at]) return;
+      hist.stack = hist.stack.slice(0, hist.at + 1); hist.stack.push(now); if (hist.stack.length > 80) hist.stack.shift(); hist.at = hist.stack.length - 1;
+    }, 350);
+    function changed() { opts.changed(); record(); }
+    function restore(delta) {
+      if (!hist.stack) return;
+      const now = snap();
+      if (now !== hist.stack[hist.at]) { hist.stack = hist.stack.slice(0, hist.at + 1); hist.stack.push(now); hist.at = hist.stack.length - 1; }          // un cambio reciente aún sin guardar en la pila
+      const to = hist.at + delta;
+      if (to < 0 || to >= hist.stack.length) { showToast(delta < 0 ? "No hay más cambios para deshacer" : "No hay nada para rehacer", "error"); return; }
+      hist.restoring = true; hist.at = to;
+      const st = JSON.parse(hist.stack[to]); L().elements = st.elements; Object.assign(L().flow, st.flow);
+      if (selected && selected !== "flow" && !byId(selected)) selected = null;
+      opts.changed(); paint(); hist.restoring = false;
+    }
+    let clip = null;
 
     /* ------------------------------------------------------------ escala: la hoja cabe a lo ancho; «+» y «−» acercan o alejan */
     function fit() {
@@ -67,6 +87,7 @@
     function paint() {
       if (!L()) return; fit();
       const [pw, ph] = size(); page.style.width = (pw * scale) + "px"; page.style.height = (ph * scale) + "px";
+      if (!hist.stack) { hist.stack = [snap()]; hist.at = 0; }          // estado inicial para poder deshacer
       page.replaceChildren(); L().elements.forEach((e) => page.appendChild(body(e))); page.appendChild(flowBox());
       $("pdxZoom").textContent = Math.round(zoom * 100) + " %";
       paintProps();
@@ -108,6 +129,35 @@
       const step = ev.shiftKey ? 10 : 1, k = ev.key;
       if (k === "ArrowLeft") it.x -= step; else if (k === "ArrowRight") it.x += step; else if (k === "ArrowUp") it.y -= step; else if (k === "ArrowDown") it.y += step;
       else if ((k === "Delete" || k === "Backspace") && selected !== "flow") { remove(selected); ev.preventDefault(); return; }
+      else if (k === "Escape") { select(null); return; } else return;
+      ev.preventDefault(); changed(); paint();
+    });
+
+    /* Atajos estilo PowerPoint, con el elemento seleccionado aunque el foco no esté en la hoja (al hacer clic el foco queda en la página): Supr/Retroceso borra, flechas mueven (Mayús = 10),
+       Ctrl+C / X / V copian, cortan y pegan, Ctrl+D duplica, Ctrl+Z deshace, Ctrl+Y (o Ctrl+Mayús+Z) rehace, Esc suelta. No actúan al escribir en una casilla ni con una ventana abierta. */
+    document.addEventListener("keydown", (ev) => {
+      if (ev.defaultPrevented || ev.altKey || !page.offsetParent) return;
+      const t = ev.target, tag = t && t.tagName;
+      if (t && (t.isContentEditable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT")) return;
+      if (document.querySelector("dialog[open], .gw-modal-backdrop, [role='dialog']:not([hidden])")) return;
+      const mod = ev.ctrlKey || ev.metaKey, k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+      if (mod && k === "z") { ev.preventDefault(); restore(ev.shiftKey ? 1 : -1); return; }
+      if (mod && k === "y") { ev.preventDefault(); restore(1); return; }
+      const it = selected && selected !== "flow" ? byId(selected) : null;
+      if (mod && k === "v") { if (clip) { ev.preventDefault(); const c = clone(clip); delete c.id; c.x = Math.round((c.x || 0) + 10); c.y = Math.round((c.y || 0) + 10); clip.x = c.x; clip.y = c.y; add(c); } return; }
+      if (mod && (k === "c" || k === "x" || k === "d")) {
+        if (!it) return;
+        ev.preventDefault(); clip = clone(it);
+        if (k === "x") { remove(it.id); showToast("Elemento cortado", "success"); }
+        else if (k === "d") { const c = clone(it); delete c.id; c.x = Math.round(c.x + 10); c.y = Math.round(c.y + 10); add(c); }
+        else showToast("Elemento copiado", "success");
+        return;
+      }
+      if (mod || !selected) return;
+      const item = selected === "flow" ? L().flow : it; if (!item) return;
+      const step = ev.shiftKey ? 10 : 1;
+      if (k === "ArrowLeft") item.x -= step; else if (k === "ArrowRight") item.x += step; else if (k === "ArrowUp") item.y -= step; else if (k === "ArrowDown") item.y += step;
+      else if ((k === "Delete" || k === "Backspace") && selected !== "flow") { ev.preventDefault(); remove(selected); return; }
       else if (k === "Escape") { select(null); return; } else return;
       ev.preventDefault(); changed(); paint();
     });
@@ -259,7 +309,7 @@
       else if (act === "ratio") { const img = page.querySelector('[data-id="' + it.id + '"] img'); if (img && img.naturalWidth) { it.h = Math.round(it.w * img.naturalHeight / img.naturalWidth); changed(); paint(); } }
     });
 
-    return { paint, select, refresh: () => { const s = $("pdxPageSize"); s.value = L().page; if (selected && selected !== "flow" && !byId(selected)) selected = null; paint(); } };
+    return { paint, select, refresh: () => { hist.stack = null; const s = $("pdxPageSize"); s.value = L().page; if (selected && selected !== "flow" && !byId(selected)) selected = null; paint(); } };
   }
 
   window.PlSheet = { mount };

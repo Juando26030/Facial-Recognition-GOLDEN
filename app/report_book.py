@@ -7,6 +7,8 @@ import logging
 import os
 from collections import Counter
 
+from openpyxl.utils import get_column_letter
+
 from app import report_charts, report_cover
 from app.timeutil import to_local, utcnow
 
@@ -67,10 +69,15 @@ def cover_info(event, tenant_name: str, df, changes: list) -> dict:
     }
 
 
-def decorate(book, event, tenant_name: str, tenant_id: str, df, field_hints: dict, changes: list, read_optional, key_of=None) -> None:
+def decorate(book, event, tenant_name: str, tenant_id: str, df, field_hints: dict, changes: list, read_optional, key_of=None, sheet_cols: list = None, header_row: int = 5, sheet_name: str = "Reporte") -> None:
     """Agrega «Gráficos» y «Portada» (la primera) al libro openpyxl `book`, que ya trae la hoja «Reporte». Cada pieza falla por separado sin tumbar a la otra."""
+    # 12-dic-2026: las cifras de los gráficos de variables son FÓRMULAS sobre la hoja «Reporte» (si cambian los datos de la tabla, el gráfico cambia). `sheet_cols` = columnas de la hoja en su orden.
+    source = None
+    if sheet_cols:
+        letters = {h: get_column_letter(i) for i, h in enumerate(sheet_cols, start=1)}
+        source = {"sheet": sheet_name, "first": header_row + 1, "last": header_row + len(df) + 2000, "cols": letters, "filter": None}
     try:
-        report_charts.build_sheet(book, report_charts.build_specs(df, field_hints, changes), title="Gráficos del reporte — toda la base")
+        report_charts.build_sheet(book, report_charts.build_specs(df, field_hints, changes), title="Gráficos del reporte — toda la base", source=source)
     except Exception:          # los gráficos fallaron: se quita la hoja a medias y la portada sale igual
         log.exception("no se pudieron armar los gráficos del reporte")
         if report_charts.SHEET in book.sheetnames:
@@ -84,7 +91,10 @@ def decorate(book, event, tenant_name: str, tenant_id: str, df, field_hints: dic
         ):
             try:
                 specs = [sp for sp in report_charts.build_specs(part.drop(columns=["Estado"]), field_hints, []) ]
-                report_charts.build_sheet(book, specs, name=name, title=title, empty_text=empty)
+                part_source = None
+                if source and "Estado" in source["cols"]:
+                    part_source = {**source, "filter": (source["cols"]["Estado"], "=Registrado" if name == report_charts.SHEET_REGISTERED else "<>Registrado")}
+                report_charts.build_sheet(book, specs, name=name, title=title, empty_text=empty, source=part_source)
             except Exception:
                 log.exception("no se pudo armar la hoja %s del reporte", name)
                 if name in book.sheetnames:

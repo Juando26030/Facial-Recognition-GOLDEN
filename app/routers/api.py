@@ -110,6 +110,11 @@ def _invalid_email_fields(field_configs: list, values: dict) -> list:
     "obligatorio" (`_missing_required_fields`)."""
     problems = []
     for cfg in field_configs:
+        if cfg["field_type"] == "text_only":          # 12-dic-2026: tipo «Solo texto» (Parámetros › Campos): ninguna cifra
+            value = str(values.get(cfg["key"]) or "").strip()
+            if value and any(ch.isdigit() for ch in value):
+                problems.append(f"{cfg['label']}: «{value}» {TEXT_ONLY}")
+            continue
         if cfg["field_type"] == "number":          # 21-nov-2026: tipo «Número» (Parámetros › Campos): solo cifras, con signo y decimales opcionales
             value = str(values.get(cfg["key"]) or "").strip()
             if value and not NUMBER_RE.match(value):
@@ -128,14 +133,20 @@ def _invalid_email_fields(field_configs: list, values: dict) -> list:
 
 NUMBER_RE = re.compile(r"^-?\d+([.,]\d+)?$")
 NUMBER_ONLY = "no es un número (este campo solo acepta números)"
+TEXT_ONLY = "no puede llevar números (este campo solo acepta texto)"
 
 
 def _bad_value_prefix(problems: list) -> str:
     """«Correo no válido — » de siempre; si TODO lo que falla son campos de número, «Número no válido — »; si se mezclan, «Dato no válido — »."""
     nums = [p for p in problems if p.endswith(NUMBER_ONLY)]
-    if not nums:
+    texts = [p for p in problems if p.endswith(TEXT_ONLY)]
+    if not nums and not texts:
         return "Correo no válido — "
-    return "Número no válido — " if len(nums) == len(problems) else "Dato no válido — "
+    if len(nums) == len(problems):
+        return "Número no válido — "
+    if len(texts) == len(problems):
+        return "Texto no válido — "
+    return "Dato no válido — "
 
 
 def _cell_text(cell) -> str:
@@ -1782,6 +1793,8 @@ def roster_loaded_delete(event_id: int, data: dict = Body(...), db: Session = De
     if str(data.get("confirm") or "").strip().upper() != "BORRAR":
         raise HTTPException(status_code=400, detail="Para borrar la base cargada escribe BORRAR.")
     out = roster_delete.delete_loaded(db, event)
+    if not roster_delete.preview(db, event)["loaded"]:
+        event.roster_uploaded = False          # 12-dic-2026: sin personas de la base, se puede subir la correcta aunque el evento esté en proceso
     audit_actions.record(db, staff, "delete", "roster_loaded", event.id, None, f"evento {event.id}: {out['removed']} persona(s) de la base cargada, {out['kept_registered']} conservadas por tener ingresos")
     db.commit()
     return {**out, "message": f"Se borraron {out['removed']} persona(s) de la base cargada." + (f" Se conservaron {out['kept_registered']} que ya tienen ingresos registrados." if out["kept_registered"] else "")}

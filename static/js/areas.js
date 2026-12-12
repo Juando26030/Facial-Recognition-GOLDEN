@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   let direction = 'auto', users = [], scanner = null;
-  const FOUND = ['OK', 'FOUND_PENDING', 'ALREADY_ENTERED', 'NOT_INSIDE', 'LIMIT'];          // resultados en los que la persona sí se encontró
+  const FOUND = ['OK', 'FOUND_PENDING', 'ALREADY_ENTERED', 'NOT_INSIDE', 'LIMIT', 'RESTRICTED'];          // resultados en los que la persona sí se encontró
   const $ = (id) => document.getElementById(id);
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   const areaId = () => $('areaSelect').value;
@@ -213,6 +213,8 @@
       show('err', 'Ya está adentro', esc(result.details));
     } else if (result.result === 'LIMIT') {
       show('err', 'Llegó al máximo', esc(result.details));
+    } else if (result.result === 'RESTRICTED') {
+      show('err', 'No puede entrar', esc(result.details));          // 12-dic-2026: su categoría no está entre las que admite la zona
     } else if (result.result === 'NOT_INSIDE') {
       show('warn', 'No está adentro', esc(result.details));
     } else if (result.result === 'NO' && lastQuery) {          // 26-nov-2026: no está en la base → el mismo aviso rojo «Sin coincidencias» del buscador

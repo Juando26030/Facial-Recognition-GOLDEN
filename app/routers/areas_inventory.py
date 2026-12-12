@@ -20,7 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth import get_event_for_staff, require_event_in_progress, require_role, require_role_excluding
-from app import area_dwell_svc, audit_actions, event_history, faces, heavy, person_code, subcat
+from app import area_dwell_svc, audit_actions, cat_restrict, event_history, faces, heavy, person_code, subcat
 from app import event_archive
 from app.database import get_db
 from app.timeutil import to_local
@@ -124,6 +124,7 @@ def _area_json(db: Session, a: EventArea) -> dict:
         "inside": len(inside), "visited": len(visited),
         "archived": a.archived_at is not None,
         "parent_id": a.parent_id, "stats_enabled": bool(a.stats_enabled), "max_per_person": a.max_per_person, "is_group": is_group,
+        "allowed_categories": cat_restrict.load(a.allowed_categories),
     }
 
 
@@ -159,7 +160,8 @@ def create_area(event_id: int, data: dict, db: Session = Depends(get_db), staff:
     if parent is not None and db.query(AreaMovement.id).filter(AreaMovement.area_id == parent.id).first():
         raise HTTPException(status_code=400, detail="«%s» ya tiene movimientos registrados: no se le pueden agregar subcategorías (créala como zona nueva)" % parent.name)
     area = EventArea(event_id=event.id, name=name, allow_reentry=bool(data.get("allow_reentry", True)), created_at=utcnow(),
-                     parent_id=parent.id if parent else None, stats_enabled=bool(data.get("stats_enabled", True)), max_per_person=limit)
+                     parent_id=parent.id if parent else None, stats_enabled=bool(data.get("stats_enabled", True)), max_per_person=limit,
+                     allowed_categories=cat_restrict.dump(cat_restrict.clean(data.get("allowed_categories"))))
     db.add(area)
     db.commit()
     return _area_json(db, area)
@@ -175,6 +177,8 @@ def update_area(event_id: int, area_id: int, data: dict, db: Session = Depends(g
         area.allow_reentry = bool(data["allow_reentry"])
     if "stats_enabled" in data:
         area.stats_enabled = bool(data["stats_enabled"])
+    if "allowed_categories" in data:
+        area.allowed_categories = cat_restrict.dump(cat_restrict.clean(data["allowed_categories"]))
     try:
         if "max_per_person" in data:
             area.max_per_person = subcat.clean_limit(data["max_per_person"])
@@ -276,6 +280,9 @@ def _apply_movement(db: Session, event, area: EventArea, user: User, direction: 
     label = f"{parent.name}{subcat.SEP}{area.name}" if parent is not None else area.name
 
     if direction == "in":
+        blocked = cat_restrict.problem(cat_restrict.effective(area, parent), cat_restrict.person_categories(db, event.id, user.id), label, who)          # 12-dic-2026: solo las categorías permitidas entran a la zona
+        if blocked:
+            return {"result": "RESTRICTED", "direction": "in", "area": label, "data": data, "details": blocked}
         member_ids = [parent.id] + [a.id for a in locked.values() if a.parent_id == parent.id] if parent is not None else [area.id]
         no_reentry_group = parent is not None and not parent.allow_reentry
         if no_reentry_group or not area.allow_reentry:
@@ -447,6 +454,7 @@ def _item_json(item: InventoryItem, delivered: int, children: list = None, deliv
         "allow_repeat_delivery": item.allow_repeat_delivery is not False, "requires_dwell": bool(item.requires_dwell),
         "delivered": delivered, "available": available, "archived": item.archived_at is not None,
         "parent_id": item.parent_id, "stats_enabled": bool(item.stats_enabled), "max_per_person": item.max_per_person, "is_group": is_group,
+        "allowed_categories": cat_restrict.load(item.allowed_categories),
     }
 
 
@@ -528,7 +536,8 @@ def create_item(event_id: int, data: dict, db: Session = Depends(get_db), staff:
         raise HTTPException(status_code=400, detail="«%s» ya tiene entregas registradas: no se le pueden agregar subcategorías (créala como ítem nuevo)" % parent.name)
     item = InventoryItem(event_id=event.id, name=name, initial_qty=_qty(data.get("initial_qty", 0)), allow_multiple=bool(data.get("allow_multiple")),
                          parent_id=parent.id if parent else None, stats_enabled=bool(data.get("stats_enabled", True)), max_per_person=limit,
-                         allow_repeat_delivery=bool(data.get("allow_repeat_delivery", False)), requires_dwell=bool(data.get("requires_dwell", False)), created_at=utcnow())      # D7: los ítems NUEVOS no repiten la entrega a la misma persona salvo que se pida
+                         allow_repeat_delivery=bool(data.get("allow_repeat_delivery", False)), requires_dwell=bool(data.get("requires_dwell", False)), created_at=utcnow(),
+                         allowed_categories=cat_restrict.dump(cat_restrict.clean(data.get("allowed_categories"))))      # D7: los ítems NUEVOS no repiten la entrega a la misma persona salvo que se pida
     db.add(item)
     db.commit()
     return _item_json(item, 0)
@@ -557,6 +566,8 @@ def update_item(event_id: int, item_id: int, data: dict, db: Session = Depends(g
         item.requires_dwell = bool(data["requires_dwell"])
     if "stats_enabled" in data:
         item.stats_enabled = bool(data["stats_enabled"])
+    if "allowed_categories" in data:
+        item.allowed_categories = cat_restrict.dump(cat_restrict.clean(data["allowed_categories"]))
     try:
         if "max_per_person" in data:
             item.max_per_person = subcat.clean_limit(data["max_per_person"])
@@ -654,6 +665,12 @@ def deliver(event_id: int, data: dict, db: Session = Depends(get_db), staff: Sta
         group_rows = subcat.lock_rows(db, InventoryItem, list(family))
         items.update({k: v for k, v in group_rows.items() if k in wanted})
     delivered = _delivered_by_item(db, event.id)
+    _cats = []
+
+    def person_cats():          # las categorías de la persona se leen una sola vez por entrega
+        if not _cats:
+            _cats.append(cat_restrict.person_categories(db, event.id, user.id))
+        return _cats[0]
     # D7: «Permitir repetir la entrega a la misma persona» apagado -> un segundo intento para la misma persona e ítem es 409. Se comprueba con los ítems YA bloqueados
     # (FOR UPDATE): dos digitadores (o un doble clic) entregando el mismo ítem a la misma persona se turnan en ese candado y el segundo ve la entrega del primero.
     already = {r[0] for r in db.query(InventoryDelivery.item_id).filter(InventoryDelivery.event_id == event.id, InventoryDelivery.user_id == user.id, InventoryDelivery.item_id.in_(list(wanted))).distinct()}
@@ -665,6 +682,9 @@ def deliver(event_id: int, data: dict, db: Session = Depends(get_db), staff: Sta
             raise HTTPException(status_code=400, detail=f"«{item.name}» está archivado: restáuralo para entregarlo")
         if subcat.has_children(db, InventoryItem, item.id):
             raise HTTPException(status_code=400, detail=f"«{item.name}» tiene subcategorías: elige cuál se entrega")
+        blocked = cat_restrict.problem(cat_restrict.effective(item, group_rows.get(item.parent_id) if item.parent_id else None), person_cats(), item.name, f"{user.first_name or ''} {user.last_name or ''}".strip())          # 12-dic-2026: solo las categorías permitidas reciben el ítem
+        if blocked:
+            raise HTTPException(status_code=409, detail=blocked)
         if item.parent_id and group_rows.get(item.parent_id) is not None and group_rows[item.parent_id].archived_at is not None:
             raise HTTPException(status_code=400, detail=f"«{group_rows[item.parent_id].name}» está archivado: restáuralo para entregar «{item.name}»")
         # Hotfix 26-nov-2026: primero el límite por persona (el del grupo manda): así el motivo dice QUÉ recibió («ya recibió «Alimentación»: Mazorcada Corferias») antes que la regla de no repetir o las existencias.

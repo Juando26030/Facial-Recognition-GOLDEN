@@ -89,6 +89,10 @@
       // Número (21-nov-2026): solo cifras (con signo y decimales opcionales). Lo que no es número se quita al escribir (ver el listener de abajo); el servidor lo vuelve a comprobar al guardar.
       return `<input type="text" inputmode="decimal" pattern="-?[0-9]+([.,][0-9]+)?" title="Solo números" data-gw-number="1" name="${key}" value="${esc(val)}" ${requiredAttr} autocomplete="off" style="width:100%; box-sizing:border-box; border:1px solid #ccc; border-radius:8px; padding:8px 10px; font-size:0.95rem;">`;
     }
+    if (config.field_type === 'text_only') {
+      // Solo texto (12-dic-2026): las cifras se quitan al escribir o pegar (listener de abajo); el servidor lo vuelve a comprobar al guardar.
+      return `<input type="text" pattern="[^0-9]*" title="Solo texto: sin números" data-gw-textonly="1" name="${key}" value="${esc(val)}" ${requiredAttr} autocomplete="off" style="width:100%; box-sizing:border-box; border:1px solid #ccc; border-radius:8px; padding:8px 10px; font-size:0.95rem;">`;
+    }
     // text_short (default)
     return `<input type="text" name="${key}" value="${esc(val)}" ${requiredAttr} style="width:100%; box-sizing:border-box; border:1px solid #ccc; border-radius:8px; padding:8px 10px; font-size:0.95rem;">`;
   }
@@ -216,6 +220,12 @@
     if (!el || !el.matches || !el.matches('input[data-gw-number]')) return;
     const clean = cleanNumber(el.value);
     if (clean !== el.value) el.value = clean;
+  });
+  /* Campos de tipo «Solo texto» (data-gw-textonly): al escribir o pegar se quitan las cifras. */
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!el || !el.matches || !el.matches('input[data-gw-textonly]')) return;
+    if (/[0-9]/.test(el.value)) el.value = el.value.replace(/[0-9]/g, '');
   });
   function cleanNumber(raw) {
     let s = String(raw || '').replace(/[^0-9.,-]/g, '');

@@ -27,7 +27,7 @@ def get_person_form(event_id: int, db: Session = Depends(get_db), staff: StaffUs
 
 
 @router.put("/events/{event_id}/person-form")
-def put_person_form(event_id: int, data: dict, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("admin"))):
+def put_person_form(event_id: int, data: dict, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):          # 12-dic-2026: el coordinador diseña el formulario de persona de SUS eventos
     if not personform.env_enabled():
         raise HTTPException(status_code=404, detail="El formulario de persona no está habilitado en este entorno")
     event = get_event_for_staff(event_id, db, staff)

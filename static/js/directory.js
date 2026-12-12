@@ -1110,6 +1110,72 @@
     let counterBtn = null;
     let totalCounterEl = null;
     let originSelect = null;
+    const escF = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let fieldPaintedFor = -1;
+    let fieldSelect = null, fieldValueHost = null, fieldValue = '', fieldValueKey = '';
+    const FILTER_MAX_CHOICES = 40;                                    // hasta aquí el contenido se elige de una lista; con más valores distintos se escribe «contiene»
+    const FILTER_BUILTIN = [['id', 'Cédula'], ['name', 'Nombre y apellido'], ['role', 'Cargo'], ['entity', 'Entidad'], ['phone', 'Teléfono'], ['email', 'Correo'], ['categories', 'Categoría'], ['status', 'Estado de registro']];
+    const filterVars = () => {                                        // variables que se pueden filtrar: las fijas y los campos del evento (con el nombre que les puso el evento)
+      const out = new Map(FILTER_BUILTIN);
+      (Array.isArray(window.FIELD_CONFIGS) ? window.FIELD_CONFIGS : []).forEach((c) => {
+        if (!c || !c.key || c.virtual || ['certificate', 'digital_contact', 'birth_date', 'code'].includes(c.key)) return;
+        const key = c.key === 'first_name' || c.key === 'last_name' ? 'name' : c.key;
+        if (key === 'name') return;
+        out.set(key, c.label || out.get(key) || key);
+      });
+      return out;
+    };
+    const filterValuesOf = (u, key) => {                              // los valores (texto) que tiene la persona en esa variable
+      if (key === 'name') return [`${u.first_name || ''} ${u.last_name || ''}`.trim()];
+      if (key === 'categories') return Array.isArray(u.categories) ? u.categories.map(String) : [];
+      if (key === 'status') return [u.status || ''];
+      if (/^opcional_\d+$/.test(key)) { const v = (u.extra_fields || {})[key]; return [v == null ? '' : String(v)]; }
+      const v = u[key];
+      return [v == null ? '' : String(v)];
+    };
+    const fieldKeyNow = () => (fieldSelect && fieldSelect.value) || '';
+    const passField = (u) => {
+      const key = fieldKeyNow();
+      if (!key || !fieldValue) return true;
+      const vals = filterValuesOf(u, key);
+      if (fieldValue === '\u0000vacio') return vals.every((v) => !String(v).trim());
+      const want = wordsOf(fieldValue).join(' ');
+      return vals.some((v) => (fieldValueIsList() ? String(v) === fieldValue : wordsOf(v).join(' ').indexOf(want) >= 0));
+    };
+    let fieldIsList = false;
+    const fieldValueIsList = () => fieldIsList;
+    function paintFieldSelect() {
+      if (!fieldSelect) return;
+      const keep = fieldSelect.value, vars = filterVars();
+      fieldSelect.innerHTML = '<option value="">Variable: ninguna</option>' + Array.from(vars.entries()).map(([k, l]) => `<option value="${escF(k)}">${escF(l)}</option>`).join('');
+      fieldSelect.value = vars.has(keep) ? keep : '';
+    }
+    function paintFieldValue() {
+      if (!fieldValueHost) return;
+      const key = fieldKeyNow();
+      fieldValueHost.textContent = '';
+      fieldValueHost.hidden = !key;
+      if (!key) { fieldValue = ''; fieldIsList = false; return; }
+      const counts = new Map();
+      allUsers.filter((u) => !u.test).forEach((u) => { const vals = filterValuesOf(u, key); (vals.length ? vals : ['']).forEach((v) => counts.set(v, (counts.get(v) || 0) + 1)); });
+      if (counts.size <= FILTER_MAX_CHOICES) {
+        fieldIsList = true;
+        const sel = document.createElement('select');
+        sel.className = 'gw-chip'; sel.setAttribute('aria-label', 'Contenido de la variable');
+        const list = Array.from(counts.entries()).filter(([v]) => String(v).trim()).sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'es'));
+        sel.innerHTML = '<option value="">Cualquier contenido</option>' + list.map(([v, n]) => `<option value="${escF(v)}">${escF(v)} (${n})</option>`).join('') + (counts.get('') ? `<option value="\u0000vacio">(vacío) (${counts.get('')})</option>` : '');
+        sel.value = fieldValue && Array.from(sel.options).some((o) => o.value === fieldValue) ? fieldValue : '';
+        sel.addEventListener('change', () => { fieldValue = sel.value; pageIdx = 0; applyFilters(); });
+        fieldValueHost.appendChild(sel);
+      } else {
+        fieldIsList = false;
+        const inp = document.createElement('input');
+        inp.type = 'text'; inp.className = 'gw-chip'; inp.placeholder = 'Contiene…'; inp.setAttribute('aria-label', 'Texto que debe contener'); inp.value = fieldValue; inp.autocomplete = 'off';
+        inp.addEventListener('input', () => { fieldValue = inp.value; pageIdx = 0; applyFilters(); });
+        fieldValueHost.appendChild(inp);
+      }
+      fieldValueKey = key; fieldPaintedFor = allUsers.length;
+    }
     if (tableEl && tableEl.parentNode) {
       const summaryHost = document.getElementById('gwDirSummary');            // Plan 8: los contadores y el filtro viven en la franja fija de arriba (si la página la trae)
       const place = (el) => {
@@ -1136,6 +1202,17 @@
       originSelect.innerHTML = '<option value="">Origen: todos</option>' + Object.keys(ORIGINS).map((k) => `<option value="${k}">${ORIGINS[k].label}</option>`).join('');
       originSelect.addEventListener('change', () => { pageIdx = 0; applyFilters(); });
       place(originSelect);
+      /* Filtro por VARIABLE (12-dic-2026, pedido de Juan David): se elige la variable (cédula, nombre, cargo, categoría, un campo opcional…) y, dentro de ella, el contenido: una lista cuando la variable tiene pocas
+         opciones (categorías, listas, sí/no) o un texto «contiene» cuando tiene muchas. Se combina con la búsqueda y con los demás filtros; «Limpiar filtros» lo quita. */
+      fieldSelect = document.createElement('select');
+      fieldSelect.className = 'field-filter gw-chip';
+      fieldSelect.setAttribute('aria-label', 'Filtrar por una variable');
+      fieldSelect.addEventListener('change', () => { fieldValueKey = ''; fieldValue = ''; paintFieldValue(); pageIdx = 0; applyFilters(); });
+      fieldValueHost = document.createElement('span');
+      fieldValueHost.className = 'field-filter-value';
+      fieldValueHost.hidden = true;
+      place(fieldSelect); place(fieldValueHost);
+      paintFieldSelect();
       if (summaryHost && !document.getElementById('gwSummaryMore')) {            // celular: origen y «Limpiar filtros» quedan plegados tras este chip para que los contadores ocupen UNA fila (en escritorio el CSS lo oculta)
         const more = document.createElement('button');
         more.type = 'button'; more.id = 'gwSummaryMore'; more.className = 'gw-chip gw-summary__more'; more.textContent = 'Filtros';
@@ -1302,6 +1379,7 @@
       const base = allUsers.filter((u) => {
         if (onlyNotRegistered && u.status !== 'No registrado') return false;
         if (originSelect && originSelect.value && (u.origin || 'desconocido') !== originSelect.value) return false;
+        if (!passField(u)) return false;
         return true;
       });
       activeQuery = q.kind !== 'vacio';
@@ -1328,6 +1406,7 @@
 
     function applyFilters() {
       clearTimeout(searchTimer);
+      if (fieldKeyNow() && fieldPaintedFor !== allUsers.length) paintFieldValue();          // llegaron más personas: la lista de contenidos se rehace
       if (unified) return applyUnified();
       const cedula = (cedulaInput && cedulaInput.value || '').trim().toLowerCase();
       const nombre = wordsOf((nombreInput && nombreInput.value || '').trim());
@@ -1343,6 +1422,7 @@
       lastFiltered = allUsers.filter(u => {
         if (onlyNotRegistered && u.status !== 'No registrado') return false;
         if (originSelect && originSelect.value && (u.origin || 'desconocido') !== originSelect.value) return false;
+        if (!passField(u)) return false;
         if (!cedula && !nombre.length && !entidad.length) return true;
         const k = keysOf(u);
         if (cedula && !(u.__local && !u.__full ? (wantH && u.__h === wantH) : k.id.includes(cedula))) return false;
@@ -1924,6 +2004,7 @@
         if (entidadInput) entidadInput.value = '';
         onlyNotRegistered = false;
         if (originSelect) originSelect.value = '';
+        if (fieldSelect) { fieldSelect.value = ''; fieldValue = ''; paintFieldValue(); }
         pageIdx = 0;
         if (counterBtn) counterBtn.setAttribute('aria-pressed', 'false');
         applyFilters();

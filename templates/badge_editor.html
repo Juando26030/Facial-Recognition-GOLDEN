@@ -426,7 +426,7 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
     if (!template || !GWP) return;
     if (designSnap() !== savedSnap) GWP.markDirty(DESIGN_KEY); else GWP.markClean(DESIGN_KEY);
   }
-  function scheduleDirtyCheck() { if (checkQueued) return; checkQueued = true; window.requestAnimationFrame(checkDirty); }
+  function scheduleDirtyCheck() { try { kbTrack(); } catch (err) { /* el historial aún no está listo */ } if (checkQueued) return; checkQueued = true; window.requestAnimationFrame(checkDirty); }
   ['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => { if (e.target && e.target.closest && e.target.closest('#importModal')) return; setTimeout(scheduleDirtyCheck, 0); }));
 
   async function persistTemplate() {
@@ -811,8 +811,72 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
   });
 
   function refocus(elId) { const d = canvasEl.querySelector('.badge-element[data-el-id="' + elId + '"]'); if (d) d.focus(); }
-  wrapperEl.insertAdjacentHTML('beforebegin', '<p id="kbHint" class="gw-ed-hint">Con el teclado: <b>Tab</b> para recorrer los elementos, <b>Enter</b> para seleccionar, <b>flechas</b> para moverlo (con <b>Mayús</b>, de 5 en 5 mm), <b>Supr</b> para borrarlo. También puedes escribir la posición exacta en el panel de propiedades.</p>');
-  let swallowClick = false;                          // soltar tras girar/redimensionar/arrastrar dispara un «click» en el lienzo: no debe soltar la selección
+  wrapperEl.insertAdjacentHTML('beforebegin', '<p id="kbHint" class="gw-ed-hint">Con el teclado: <b>Tab</b> para recorrer los elementos, <b>Enter</b> para seleccionar, <b>flechas</b> para moverlo (con <b>Mayús</b>, de 5 en 5 mm), <b>Supr</b> o <b>Retroceso</b> para borrarlo (sin necesidad de enfocarlo), <b>Ctrl+C / Ctrl+V / Ctrl+D</b> para copiar, pegar y duplicar, <b>Ctrl+Z</b> para deshacer y <b>Ctrl+Y</b> para rehacer. También puedes escribir la posición exacta en el panel de propiedades.</p>');
+  /* Atajos de teclado estilo PowerPoint (12-dic-2026, pedido de Juan David). Funcionan con el elemento SELECCIONADO aunque el foco no esté en él (al arrastrar o hacer clic el foco queda en la página):
+     Supr/Retroceso borra, flechas mueven (Mayús = 5 mm), Ctrl+C/X/V copia/corta/pega, Ctrl+D duplica, Ctrl+Z deshace, Ctrl+Y o Ctrl+Mayús+Z rehace, Esc suelta la selección.
+     Nunca actúan mientras se escribe en una casilla, lista o texto, ni con una ventana abierta. */
+  const kbHistory = { tpl: null, stack: [], at: -1, timer: null, restoring: false };
+  function kbSnap() { return JSON.stringify(template.elements); }
+  function kbTrack() {                              // se llama tras cada cambio (scheduleDirtyCheck): guarda el estado, con una pausa para no llenar la pila mientras se arrastra
+    if (!template || kbHistory.restoring) return;
+    if (kbHistory.tpl !== template) { kbHistory.tpl = template; kbHistory.stack = [kbSnap()]; kbHistory.at = 0; return; }
+    clearTimeout(kbHistory.timer);
+    kbHistory.timer = setTimeout(() => {
+      if (!template || kbHistory.tpl !== template) return;
+      const now = kbSnap();
+      if (now === kbHistory.stack[kbHistory.at]) return;
+      kbHistory.stack = kbHistory.stack.slice(0, kbHistory.at + 1); kbHistory.stack.push(now);
+      if (kbHistory.stack.length > 80) kbHistory.stack.shift();
+      kbHistory.at = kbHistory.stack.length - 1;
+    }, 350);
+  }
+  function kbRestore(delta) {
+    if (!template || kbHistory.tpl !== template) return;
+    clearTimeout(kbHistory.timer);
+    const now = kbSnap();
+    if (now !== kbHistory.stack[kbHistory.at]) {      // hay un cambio reciente aún sin guardar en la pila: se guarda para poder volver a él
+      kbHistory.stack = kbHistory.stack.slice(0, kbHistory.at + 1); kbHistory.stack.push(now); kbHistory.at = kbHistory.stack.length - 1;
+    }
+    const to = kbHistory.at + delta;
+    if (to < 0 || to >= kbHistory.stack.length) { showToast(delta < 0 ? 'No hay más cambios para deshacer' : 'No hay nada para rehacer', 'error'); return; }
+    kbHistory.restoring = true;
+    kbHistory.at = to;
+    template.elements = JSON.parse(kbHistory.stack[to]);
+    if (!template.elements.some((e) => e.id === selectedId)) selectedId = null;
+    renderCanvas(); renderPropsPanel(); updateWarnings(false);
+    kbHistory.restoring = false;
+  }
+  let kbClipboard = null;
+  function kbCopy() { const el = selectedElement(); if (!el) return false; kbClipboard = JSON.parse(JSON.stringify(el)); return true; }
+  function kbPaste(offset) {
+    if (!kbClipboard || !template) return;
+    const el = JSON.parse(JSON.stringify(kbClipboard));
+    el.id = nextElId(); el.x = +((el.x || 0) + offset).toFixed(1); el.y = +((el.y || 0) + offset).toFixed(1);
+    el.z_index = Math.max(0, ...template.elements.map((e) => e.z_index || 0)) + 1;
+    kbClipboard.x = el.x; kbClipboard.y = el.y;       // el siguiente pegado cae un poco más abajo, como en PowerPoint
+    template.elements.push(el);
+    selectElement(el.id);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || !template || e.altKey) return;
+    const t = e.target, tag = t && t.tagName;
+    if (t && (t.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) return;
+    if (document.querySelector('dialog[open], .gw-modal-backdrop, [role="dialog"]:not([hidden])')) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, el = selectedElement();
+    if (mod && k === 'z') { e.preventDefault(); kbRestore(e.shiftKey ? 1 : -1); return; }
+    if (mod && k === 'y') { e.preventDefault(); kbRestore(1); return; }
+    if (mod && k === 'v') { if (kbClipboard) { e.preventDefault(); kbPaste(2); } return; }
+    if (!el) return;
+    if (mod && k === 'c') { e.preventDefault(); if (kbCopy()) showToast('Elemento copiado', 'success'); return; }
+    if (mod && k === 'x') { e.preventDefault(); if (kbCopy()) { deleteSelectedElement(); showToast('Elemento cortado', 'success'); } return; }
+    if (mod && k === 'd') { e.preventDefault(); kbCopy(); kbPaste(2); return; }
+    if (mod) return;
+    if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSelectedElement(); return; }
+    if (k === 'Escape') { selectedId = null; renderCanvas(); renderPropsPanel(); return; }
+    const step = e.shiftKey ? 5 : 0.5, move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[k];
+    if (move) { e.preventDefault(); el.x = Math.max(0, +(el.x + move[0]).toFixed(1)); el.y = Math.max(0, +(el.y + move[1]).toFixed(1)); renderCanvas(); renderPropsPanel(); }
+  });
+  let swallowClick = false;                          // soltar tras girar/redimensionar/arrastrar dispara un «click» en el lienzo: no debe soltar la selección dispara un «click» en el lienzo: no debe soltar la selección
   canvasEl.addEventListener('click', () => { if (swallowClick) return; selectedId = null; renderCanvas(); renderPropsPanel(); });
 
   function snapActive(ev) { return magnetOn && !(ev && (ev.altKey || ev.ctrlKey || ev.metaKey)); }
@@ -999,10 +1063,10 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
       typeSpecificHtml = propGroup('content', 'Foto', `<p class="prop-note">Este elemento NO se sube a mano: se llena solo con la foto real de cada persona al momento de imprimir (requiere que el evento tenga reconocimiento facial activo). Si querías subir una imagen tuya (ej. un logo), usa «Imagen / logo» en vez de este.</p>`);
     } else if (el.type === 'qr') {
       typeSpecificHtml = propGroup('content', 'Código QR', `
-        <div class="prop-field"><label for="p_qr_vars">Variable(s) codificadas</label>
-          <select id="p_qr_vars" multiple size="4">${ALL_VARIABLES.map(([k, label]) => `<option value="${k}" ${(el.variables || []).includes(k) ? 'selected' : ''}>${label}</option>`).join('')}</select>
-        </div>
-        <p class="prop-note">Ctrl/Cmd + clic para elegir varias; se combinan separadas por "|".</p>
+        <fieldset class="prop-field" id="p_qr_vars"><legend>Datos que lleva el QR</legend>
+          ${ALL_VARIABLES.map(([k, label]) => `<label class="prop-check"><input type="checkbox" data-qr-var="${k}" ${(el.variables || []).includes(k) ? 'checked' : ''}> ${label}</label>`).join('')}
+        </fieldset>
+        <p class="prop-note">Marca los que quieras; si marcas varios se combinan separados por «|».</p>
         <div class="prop-field"><label for="p_qr_mode">Qué lleva el QR al escanearlo</label>
           <select id="p_qr_mode">${[['vcard', 'Contacto completo (vCard)'], ['mecard', 'Contacto corto (MECARD)'], ['link', 'Enlace a la tarjeta de la persona'], ['code', 'Solo el código']].map(([k, label]) => `<option value="${k}" ${BadgeRender.qrMode(el) === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
         </div>
@@ -1108,7 +1172,8 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
       };
       paintDensity();
       document.getElementById('p_qr_vars').addEventListener('change', (e) => {
-        el.variables = Array.from(e.target.selectedOptions).map(o => o.value);
+        if (!e.target.matches('[data-qr-var]')) return;
+        el.variables = Array.from(document.querySelectorAll('[data-qr-var]')).filter(c => c.checked).map(c => c.dataset.qrVar);
         renderCanvas(); paintDensity();
       });
       const MODE_NOTES = { vcard: 'Al escanear, el celular ofrece guardar el contacto con los datos marcados. Más datos = QR más apretado.',

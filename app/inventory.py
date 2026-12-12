@@ -287,7 +287,8 @@ def blocking_message(rep: BalanceReport, limit: int = 4) -> str:
     """Texto para el usuario cuando el cuadre impide pasar a «En proceso»."""
     msgs = [i.message for i in rep.errors[:limit]]
     extra = len(rep.errors) - len(msgs)
-    return "El inventario no cuadra para pasar a «En proceso»: " + " ".join(msgs) + (f" (y {extra} más)" if extra > 0 else "")
+    return ("El inventario no cuadra para pasar a «En proceso»: " + " ".join(msgs) + (f" (y {extra} más)" if extra > 0 else "")
+            + " Arréglalo en el inventario del evento (registra las salidas desde Almacén y categoriza los productos) y vuelve a intentarlo.")
 
 
 def summary(rows: Iterable) -> dict:

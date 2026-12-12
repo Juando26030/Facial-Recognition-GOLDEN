@@ -3,6 +3,45 @@
 (function () {
   let container = null;
 
+  /* Errores con motivo (12-dic-2026, pedido de Juan David: «cuando hay un error que avise cuál es»). Todo fetch a /api/ que falla guarda lo que dijo el servidor (`detail`);
+     `gwApiError(res, texto)` lo da en español para quien quiera armar su propio aviso, y los avisos de error genéricos («No se pudo actualizar…») reciben ese motivo solos. */
+  const DEFAULT_BY_STATUS = { 401: "Tu sesión venció: entra de nuevo.", 403: "No tienes permiso para esta acción.", 404: "No se encontró lo que se pedía (pudo haberse borrado).", 409: "Alguien más cambió esto: recarga e intenta de nuevo.", 413: "El archivo o los datos son demasiado grandes.", 429: "Demasiados intentos seguidos: espera un momento.", 500: "Falló algo en el servidor; si se repite, avisa a soporte.", 502: "El servidor no respondió; intenta de nuevo.", 503: "El servicio está ocupado; intenta de nuevo en un momento.", 504: "El servidor tardó demasiado; intenta de nuevo." };
+  function detailText(body, status) {
+    const d = body && body.detail;
+    if (typeof d === "string" && d.trim()) return d.trim();
+    if (Array.isArray(d) && d.length) {          // errores de validación (422): «campo: mensaje»
+      return d.slice(0, 3).map((x) => {
+        const loc = Array.isArray(x && x.loc) ? x.loc.filter((k) => k !== "body" && k !== "query" && typeof k === "string").join(".") : "";
+        return (loc ? loc + ": " : "") + String((x && x.msg) || "dato no válido");
+      }).join("; ");
+    }
+    if (d && typeof d === "object" && typeof d.message === "string") return d.message;
+    return DEFAULT_BY_STATUS[status] || "";
+  }
+  window.gwApiError = async function (res, fallback) {
+    let text = "";
+    try { text = detailText(await res.clone().json(), res.status); } catch (e) { text = DEFAULT_BY_STATUS[res && res.status] || ""; }
+    return text || fallback || "No se pudo completar la acción.";
+  };
+  let lastFailure = null;          // { at, promise -> texto }
+  if (typeof window.fetch === "function" && !window.fetch.__gwDetail) {
+    const nativeFetch = window.fetch.bind(window);
+    const wrapped = function (input, init) {
+      const p = nativeFetch(input, init);
+      try {
+        const url = typeof input === "string" ? input : (input && input.url) || "";
+        if (url.indexOf("/api/") !== -1) {
+          p.then((res) => {
+            if (res && !res.ok && res.status >= 400) lastFailure = { at: Date.now(), promise: window.gwApiError(res, "") };
+          }, () => {});
+        }
+      } catch (e) { /* el aviso con motivo es un extra: nunca estorba la petición */ }
+      return p;
+    };
+    wrapped.__gwDetail = true;
+    window.fetch = wrapped;
+  }
+
   function ensureContainer() {
     if (container) return container;
     container = document.createElement("div");
@@ -27,7 +66,7 @@
       background: ${colors.bg}; border-left: 4px solid ${colors.border}; color: ${colors.text};
       padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.15);
       font-family: var(--font-body, sans-serif); font-weight: 600; font-size: 0.9rem;
-      max-width: 320px; opacity: 0; transform: translateX(20px); transition: opacity 0.25s, transform 0.25s;
+      max-width: min(420px, calc(100vw - 40px)); opacity: 0; transform: translateX(20px); transition: opacity 0.25s, transform 0.25s;
       pointer-events: auto;
     `;
     el.textContent = (type === "success" ? "✓ " : "✕ ") + message;
@@ -55,7 +94,17 @@
       el.style.transform = "translateX(0)";
     });
 
-    setTimeout(close, opts.action ? (opts.duration || 8000) : 3200);
+    let timer = setTimeout(close, opts.action ? (opts.duration || 8000) : (type === "error" ? 6000 : 3200));
+    const GENERIC = /no se pudo|error|fall[óo]|no fue posible|no pudo/i;
+    if (type === "error" && lastFailure && Date.now() - lastFailure.at < 2500 && GENERIC.test(String(message))) {          // aviso genérico justo después de un fallo del servidor: se le suma el motivo
+      const mine = lastFailure;
+      mine.promise.then((why) => {
+        if (gone || !why || String(message).indexOf(why) !== -1) return;
+        el.firstChild && (el.firstChild.nodeValue = "✕ " + String(message).replace(/[.:]\s*$/, "") + ": " + why);
+        clearTimeout(timer);
+        timer = setTimeout(close, Math.min(14000, 6000 + why.length * 45));
+      });
+    }
     return { close };
   };
 

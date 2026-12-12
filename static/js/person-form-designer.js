@@ -176,7 +176,7 @@
   }
 
   /* ------------------------------------------------------------------------------------------------ pantalla */
-  const TYPE_LABEL = { text_short: 'Texto corto', text_long: 'Texto largo', email: 'Correo', phone: 'Teléfono', number: 'Número', date: 'Fecha', select: 'Lista', radio: 'Opciones', checkbox: 'Casilla', categories: 'Categorías' };
+  const TYPE_LABEL = { text_short: 'Texto corto', text_long: 'Texto largo', email: 'Correo', phone: 'Teléfono', number: 'Número', text_only: 'Solo texto', date: 'Fecha', select: 'Lista', radio: 'Opciones', checkbox: 'Casilla', categories: 'Categorías' };
 
   function mount(container, opts) {
     const doc = container.ownerDocument || root.document;

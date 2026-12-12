@@ -189,7 +189,8 @@
   async function setEventStatus(eventId, status, card) {
     const res = await fetch('/api/events/' + encodeURIComponent(eventId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
     loadEventsForTenant(card.dataset.tenantId, card);
-    showToast(res.ok ? `Evento pasó a "${STATUS_LABELS[status]}"` : 'No se pudo actualizar el evento', res.ok ? 'success' : 'error');
+    const why = res.ok ? '' : await window.gwApiError(res, '');
+    showToast(res.ok ? `Evento pasó a "${STATUS_LABELS[status]}"` : (why ? 'No se pudo cambiar el estado: ' + why : 'No se pudo actualizar el evento'), res.ok ? 'success' : 'error');
   }
 
   async function deleteEvent(eventId, name, status, btn) {

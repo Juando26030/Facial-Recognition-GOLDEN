@@ -104,7 +104,7 @@ def analytics_registro(event_id: int, db: Session = Depends(get_db), staff: Staf
 
 
 @router.get("/events/{event_id}/timing-report")
-def timing_report(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("admin"))):
+def timing_report(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
     """Fase 1A, PR1 (solo lectura, admin y super_admin): p50/p90 del tiempo por registro (`access_logs.took_ms`) del evento, en total, por pantalla (`ui_flow`) y por digitador. Solo agregados:
     ni cédulas ni nombres de asistentes; el digitador va por su nombre de cuenta (nunca su usuario, que es su cédula) o «Digitador N»."""
     event = get_event_for_staff(event_id, db, staff)

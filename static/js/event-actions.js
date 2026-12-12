@@ -182,14 +182,15 @@
       if (!(await root.confirmStatusChange(newStatus, STATUS_LABELS[newStatus]))) { select.value = previous; return; }
       select.disabled = true;
       select.setAttribute('aria-busy', 'true');
-      var ok = false;
+      var ok = false, why = '';
       try {
         var res = await fetch('/api/events/' + encodeURIComponent(select.dataset.eventId), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: newStatus }) });
         ok = res.ok;
-      } catch (err) { ok = false; }
+        if (!ok) why = await (root.gwApiError ? root.gwApiError(res, '') : Promise.resolve(''));          // el motivo que dio el servidor (p. ej. «el inventario no cuadra…»)
+      } catch (err) { ok = false; why = 'Sin conexión con el servidor.'; }
       select.disabled = false;
       select.removeAttribute('aria-busy');
-      root.showToast(ok ? 'Evento pasó a "' + STATUS_LABELS[newStatus] + '"' : 'No se pudo actualizar el evento', ok ? 'success' : 'error');
+      root.showToast(ok ? 'Evento pasó a "' + STATUS_LABELS[newStatus] + '"' : (why ? 'No se pudo cambiar el estado: ' + why : 'No se pudo actualizar el evento'), ok ? 'success' : 'error');
       if (ok) changed(); else select.value = previous;
     });
 

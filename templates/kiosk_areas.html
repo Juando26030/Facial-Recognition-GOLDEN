@@ -135,7 +135,7 @@
         <p class="gw-hint">Registro automático: <strong id="autoregLabel"></strong>. Si dice «OFF», después de encontrar a la persona el sistema te muestra su nombre y debes pulsar «Acreditar» para confirmar la entrada o la salida; si dice «ON», se registra de una vez.{% if event.areas_autoscan %} <strong>Escaneo automático activo</strong>: escanear o dar Enter registra la entrada o salida sin pulsar «Acreditar».{% endif %}</p>
       </section>
 
-      <div class="gw-stats-row" aria-label="Resumen de la zona"{% if staff_role not in ["admin", "super_admin"] %} hidden{% endif %}>
+      <div class="gw-stats-row" aria-label="Resumen de la zona"{% if staff_role in ["digitador", "cliente"] %} hidden{% endif %}>
         <div class="gw-stat gw-stat--ok">{{ ic('users', 'gw-stat__icon') }}<span class="gw-stat__value" id="insideCount">0</span><span class="gw-stat__label">Adentro</span></div>
         <div class="gw-stat">{{ ic('arrow-out', 'gw-stat__icon') }}<span class="gw-stat__value" id="outCount">0</span><span class="gw-stat__label">Salieron</span></div>
         <div class="gw-stat">{{ ic('clock', 'gw-stat__icon') }}<span class="gw-stat__value" id="totalCount">0</span><span class="gw-stat__label">Con movimientos</span></div>
