@@ -60,7 +60,7 @@ jobs:
           PY
       - name: Pruebas que se están limpiando
         run: |
-          F=$(for f in crm_dic12 crm_dic12_puro crm_actividades crm_cotizaciones crm_cuentas_api crm_contactos crm_permisos crm_ganada crm_pantallas crm_pantallas_texto crm_limites crm_pipeline crm_leads crm_oportunidades crm_importar_permisos crm_c1b_texto crm_c4_texto crm_historial crm_pdf_disenador crm_supresion crm_enlace_plataforma crm_codigos crm_importer account_sync coordinador_temporal event_archive seguridad_0c_lote2_b cadena_migraciones csp_trinquete publico_congelado; do echo tests/test_$f.py; done)
+          F=$(for f in crm_actividades crm_c1b_texto crm_c2_limites crm_c2_texto crm_c3_texto crm_c4_texto crm_c5_texto crm_codigos crm_contactos crm_convert crm_cotizaciones crm_cuentas_api crm_dic12 crm_dic12_puro crm_dump crm_enlace_plataforma crm_etapa_texto crm_ganada crm_historial crm_import_gz crm_import_job_cloudrun crm_importaciones crm_importar_permisos crm_importer crm_importer_mas crm_importer_mas_puro crm_importer_puro crm_inventario_puro crm_leads crm_limites crm_migracion crm_modelos crm_oportunidades crm_pantallas crm_pantallas_texto crm_pdf_disenador crm_pdf_hoja_libre crm_permisos crm_pipeline crm_plantillas_render crm_render_paginas crm_supresion crm_texto crm_ux_nov14_texto account_sync coordinador_temporal event_archive seguridad_0c_lote2_b cadena_migraciones csp_trinquete publico_congelado; do echo tests/test_$f.py; done)
           PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rf --tb=short $F
       - name: Dependencias de las pruebas de JS
         if: always()          # aunque las pruebas de Python hayan fallado
