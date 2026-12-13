@@ -87,7 +87,7 @@ def test_a_proforma_needs_a_sent_quote_and_has_its_own_number_and_pdf(client, fa
 def test_products_terms_and_templates_are_admin_only_to_edit(client, factory, crm_on):
     staff_client(client, factory, "comercial", "com_cat")
     assert client.get("/api/crm/products").status_code == 200          # 12-dic-2026: la comercial también edita el catálogo (abajo lo hace el admin igual)
-    assert client.post("/api/crm/terms", json={"name": "Hecha por la comercial", "body": "x"}).status_code == 200
+    assert client.post("/api/crm/products", json={"name": "Kit de la comercial"}).status_code == 200
     client.post("/logout")
     staff_client(client, factory, "admin", "adm_cat")
     p = client.post("/api/crm/products", json={"name": "Escarapela", "sku": "ESC-1", "price": "3500"}).json()
@@ -154,9 +154,9 @@ def test_saved_filters_keep_no_free_text_and_belong_to_their_owner(client, facto
     names = [x["name"] for x in client.get("/api/crm/filters?scope=cuentas").json()["items"]]
     assert names == ["Compartido"]                                   # los ajenos no compartidos no se ven
     assert client.delete(f"/api/crm/filters/{shared['id']}").status_code == 200          # 12-dic-2026: la comercial tiene todo el CRM (puede borrar filtros compartidos)
+    assert client.post("/api/crm/filters", json={"scope": "otra", "name": "x"}).status_code == 400
     staff_client(client, factory, "coordinador", "coord_f3")
     assert client.delete(f"/api/crm/filters/{f['id']}").status_code == 403          # fuera del CRM no
-    assert client.post("/api/crm/filters", json={"scope": "otra", "name": "x"}).status_code == 400
 
 
 def test_export_is_admin_only_neutralises_formulas_and_audits_only_the_count(client, factory, crm_on, db):
