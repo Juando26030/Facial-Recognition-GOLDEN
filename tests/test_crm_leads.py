@@ -63,7 +63,7 @@ def test_discard_archive_and_restore(client, factory, crm_on):
 def test_erasing_a_lead_needs_an_admin_the_exact_name_and_a_reason(client, factory, crm_on):
     staff_client(client, factory, "comercial", "com_lead")
     lead = _lead(client)
-    assert client.get(f"/api/crm/leads/{lead['id']}/erase-preview").status_code == 403
+    assert client.get(f"/api/crm/leads/{lead['id']}/erase-preview").status_code == 200          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador
     client.post("/logout")
     staff_client(client, factory, "admin", "adm_lead2")
     preview = client.get(f"/api/crm/leads/{lead['id']}/erase-preview").json()

@@ -183,7 +183,7 @@ def test_the_main_app_mounts_the_router_and_the_pages_and_the_nav_lists_the_new_
     assert "_include(crm_pipeline_router.router" in main
     for path in ("/crm/oportunidades", "/crm/oportunidades/{opportunity_id}", "/crm/leads", "/crm/embudos"):
         assert f'@app.get("{path}")' in main, path
-    assert '_require_page_role(request, "admin")' in main.split('def crm_embudos_page')[1].split("@app.get")[0]
+    assert '_require_page_role(request, "comercial")' in main.split('def crm_embudos_page')[1].split("@app.get")[0]
     init = _read("app/crm/__init__.py")
     built = re.search(r"^SECTIONS_BUILT = \{([^}]*)\}", init, re.M).group(1)
     assert all(f'"{k}"' in built for k in ("cuentas", "oportunidades", "leads", "embudos"))
@@ -272,7 +272,7 @@ def test_the_kanban_has_a_keyboard_and_touch_alternative_to_dragging():
 
 def test_import_page_is_admin_only_without_polling_and_uses_known_icons():
     main = _read("app/main.py")
-    assert '_require_page_role(request, "admin")' in main.split("def crm_importar_page")[1].split("@app.get")[0]
+    assert '_require_page_role(request, "comercial")' in main.split("def crm_importar_page")[1].split("@app.get")[0]
     js, html = _read("static/js/crm_importar.js"), _read("templates/crm_importar.html")
     assert "setInterval" not in js and "setTimeout" not in js and "innerHTML" not in js and "alert(" not in js.replace("showToast", "")
     icons = _read("static/img/icons.svg")

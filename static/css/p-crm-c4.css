@@ -25,3 +25,6 @@
 .crm-bar__value { font-variant-numeric: tabular-nums; font-weight: var(--gw-fw-bold); text-align: right; }
 .crm-bar__text { grid-column: 2 / -1; color: var(--gw-text-muted); font-size: var(--gw-fs-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .crm-filters--boards { grid-template-columns: minmax(0, 1fr); } .crm-bar { grid-template-columns: 1fr auto; } .crm-bar__value { order: 2; } .crm-bar__track { order: 3; grid-column: 1 / -1; } .crm-bar__text { order: 4; grid-column: 1 / -1; } }
+
+/* Revisión de usabilidad 12-dic-2026: en celular las categorías de «Mi día» quedan en una fila que se desliza (no en 4 filas). */
+@media (max-width: 720px) { .crm-cats { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--gw-sp-1); } .crm-cats .gw-chip { flex: 0 0 auto; } }

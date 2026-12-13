@@ -30,18 +30,18 @@
 .crm-act__actions { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); margin-top: var(--gw-sp-1); }
 
 /* 12-dic-2026: tareas con prioridad (rojo urgente, amarillo prioridad, verde normal), detalle completo y observación al cerrar. */
-.crm-act--prio-urgent, .crm-task--prio-urgent { border-left: 4px solid var(--gw-err-line); }
-.crm-act--prio-high, .crm-task--prio-high { border-left: 4px solid var(--gw-warn-line); }
-.crm-act--prio-normal, .crm-task--prio-normal { border-left: 4px solid var(--gw-ok-line); }
+.crm-act--prio-urgent, .crm-task--prio-urgent { border-left: var(--gw-sp-1) solid var(--gw-err-line); }
+.crm-act--prio-high, .crm-task--prio-high { border-left: var(--gw-sp-1) solid var(--gw-warn-line); }
+.crm-act--prio-normal, .crm-task--prio-normal { border-left: var(--gw-sp-1) solid var(--gw-ok-line); }
 .crm-act--closed, .crm-task--done { border-left-color: var(--gw-border); }
 .crm-act__note, .crm-task__note { margin: 0; padding: var(--gw-sp-2) var(--gw-sp-3); border-radius: var(--gw-radius-md); background: var(--gw-surface-2); color: var(--gw-text); font-size: var(--gw-fs-sm); }
-.crm-linkbtn { background: none; border: 0; padding: 0; color: var(--gw-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.crm-linkbtn:focus-visible { outline: 2px solid var(--gw-gold-1); outline-offset: 2px; }
+.crm-linkbtn { background: none; border: 0; padding: 0; color: var(--gw-text); font: inherit; font-weight: var(--gw-fw-bold); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 0.2em; }
+.crm-linkbtn:focus-visible { outline: var(--gw-sp-1) solid var(--gw-focus); outline-offset: var(--gw-sp-1); }
 .crm-task { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2) var(--gw-sp-3); align-items: center; justify-content: space-between; padding: var(--gw-sp-2) var(--gw-sp-3); border-radius: var(--gw-radius-md); background: var(--gw-surface); }
 .crm-task__top { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); align-items: center; }
 .crm-task__desc { color: var(--gw-text-muted); font-size: var(--gw-fs-sm); white-space: pre-line; }
 .crm-task__acts { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); }
-.crm-task-detail__title { margin: 0; font-size: var(--gw-fs-lg); font-weight: 700; }
+.crm-task-detail__title { margin: 0; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-bold); }
 .crm-task-detail__list { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr; gap: var(--gw-sp-2) var(--gw-sp-4); margin: 0; }
 .crm-task-detail__list dt { color: var(--gw-text-muted); }
 .crm-task-detail__list dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
@@ -55,3 +55,9 @@
 .crm-quote-alt p { margin: 0; }
 .crm-quote-stage { width: auto; min-width: 12rem; }
 .crm-quote-alt__old > summary { cursor: pointer; color: var(--gw-text-muted); font-size: var(--gw-fs-sm); }
+/* Revisión de usabilidad 12-dic-2026: en celular la tarea se lee de arriba a abajo y los botones se tocan fácil. */
+.crm-task .crm-name-wrap { flex-direction: column; align-items: flex-start; flex: 1 1 18rem; }
+.crm-task__acts .gw-btn, .crm-act__actions .gw-btn { min-height: var(--gw-tap); }
+.crm-linkbtn { min-height: var(--gw-tap); }
+.crm-actions-cell { white-space: normal; }
+.crm-actions-cell .gw-btn { margin: 0 var(--gw-sp-1) var(--gw-sp-1) 0; }

@@ -57,15 +57,17 @@
       </div>
       {% if not is_new %}
       <div class="gw-page-head__actions" id="crmActions" hidden>
-        <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="crmMakeClient">{{ ic('building', 'gw-icon--sm') }} Convertir en cliente de la plataforma</button>
-        {% if can_admin %}
+        {# 12-dic-2026 (revisión de usabilidad): el siguiente paso de la venta, a la vista. «Convertir en cliente» pasa a «Más»: al ganar una oportunidad se hace solo. #}
+        <a class="gw-btn gw-btn--primary gw-btn--sm" id="crmNewOpp" href="/crm/oportunidades?account_id={{ account_id }}">{{ ic('plus', 'gw-icon--sm') }} Nueva oportunidad</a>
         <div class="gw-menu">
           <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" data-menu-toggle aria-haspopup="true" aria-expanded="false" aria-label="Más acciones de la cuenta" title="Más acciones">{{ ic('more', 'gw-icon--sm') }} Más</button>
           <div class="gw-menu__panel" hidden role="group">
+            <button type="button" class="gw-menu__item" id="crmMakeClient" title="Normalmente no hace falta: al ganar una oportunidad se hace solo.">{{ ic('building', 'gw-icon--sm') }} Convertir en cliente de la plataforma</button>
+            {% if can_admin %}
             <button type="button" class="gw-menu__item" id="crmArchive">{{ ic('inbox', 'gw-icon--sm') }} <span id="crmArchiveLabel">Archivar cuenta</span></button>
+            {% endif %}
           </div>
         </div>
-        {% endif %}
       </div>
       {% endif %}
     </div>
@@ -97,6 +99,7 @@
       <div class="gw-tablist crm-tablist" role="tablist" aria-label="Secciones de la cuenta" data-gw-tour-step="4" data-gw-tour-title="Contactos, notas e historial" data-gw-tour-text="Las personas de la cuenta, las notas del equipo y todo lo que se ha cambiado.">
         <button type="button" class="gw-tab" role="tab" id="tab_datos" data-tab="datos" aria-controls="panel_datos" aria-selected="true">{{ ic('building', 'gw-tab__icon') }}<span class="gw-tab__name">Datos</span></button>
         <button type="button" class="gw-tab" role="tab" id="tab_contactos" data-tab="contactos" aria-controls="panel_contactos" aria-selected="false" tabindex="-1">{{ ic('users', 'gw-tab__icon') }}<span class="gw-tab__name">Contactos</span></button>
+        <button type="button" class="gw-tab" role="tab" id="tab_negocios" data-tab="negocios" aria-controls="panel_negocios" aria-selected="false" tabindex="-1">{{ ic('sheet', 'gw-tab__icon') }}<span class="gw-tab__name">Oportunidades</span></button>
         <button type="button" class="gw-tab" role="tab" id="tab_tareas" data-tab="tareas" aria-controls="panel_tareas" aria-selected="false" tabindex="-1">{{ ic('check', 'gw-tab__icon') }}<span class="gw-tab__name">Tareas</span></button>
         <button type="button" class="gw-tab" role="tab" id="tab_notas" data-tab="notas" aria-controls="panel_notas" aria-selected="false" tabindex="-1">{{ ic('form', 'gw-tab__icon') }}<span class="gw-tab__name">Notas</span></button>
         <button type="button" class="gw-tab" role="tab" id="tab_historial" data-tab="historial" aria-controls="panel_historial" aria-selected="false" tabindex="-1">{{ ic('clock', 'gw-tab__icon') }}<span class="gw-tab__name">Historial</span></button>
@@ -201,6 +204,15 @@
         </div>
         <label class="gw-check"><input type="checkbox" id="crmContactsArchived"> Ver archivados</label>
         <div id="crmContacts" aria-live="polite">{{ skeleton('cards', rows=2, label='Cargando contactos…') }}</div>
+      </div>
+
+      {# 12-dic-2026: oportunidades de la cuenta (la cuenta muestra sus negocios) con «Nueva oportunidad» ya ligada. #}
+      <div class="crm-panel" role="tabpanel" id="panel_negocios" aria-labelledby="tab_negocios" data-panel="negocios" hidden>
+        <div class="crm-panel__bar">
+          <div><h2 class="crm-panel__title">Oportunidades</h2><p class="gw-hint">Los negocios de esta cuenta. Abre una para ver sus cotizaciones y sus tareas.</p></div>
+          <a class="gw-btn gw-btn--primary" href="/crm/oportunidades?account_id={{ account_id }}">{{ ic('plus', 'gw-icon--sm') }} Nueva oportunidad</a>
+        </div>
+        <div id="crmDeals" aria-live="polite"></div>
       </div>
 
       {# 12-dic-2026: tareas de la cuenta (llamadas, tareas y reuniones) creadas aquí mismo, ligadas a la cuenta y, si se quiere, a un contacto y una oportunidad. #}

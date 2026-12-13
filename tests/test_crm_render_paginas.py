@@ -36,7 +36,4 @@ def test_commercial_renders_the_pages_they_may_open_and_not_the_admin_ones(clien
     acc, opp, quote = _data(client)
     for path, title in _pages(acc, opp, quote):
         r = client.get(path, follow_redirects=False)
-        if path in ("/crm/embudos", "/crm/importar", "/crm/productos"):
-            assert r.status_code in (302, 403), path
-        else:
-            assert r.status_code == 200 and title in r.text, path
+        assert r.status_code == 200 and title in r.text, path          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador

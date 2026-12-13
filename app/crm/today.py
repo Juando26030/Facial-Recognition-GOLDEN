@@ -83,7 +83,12 @@ def my_day(db: Session, staff_id: int, now=None) -> dict:
                                     CrmQuote.valid_until <= today + timedelta(days=QUOTE_SOON_DAYS)).order_by(CrmQuote.valid_until).limit(LIST_LIMIT).all())]
     reminders = [_act(a, an, on) for a, an, on in remind]
     _with_names(db, overdue + due_today + reminders)
-    upcoming = [_act(a, an, on) for a, an, on in base_act.filter(CrmActivity.due_at >= end).order_by(CrmActivity.due_at).limit(LIST_LIMIT).all()]          # 12-dic-2026: lo que viene (para verlo y editarlo)
+    reminded = {r["id"] for r in reminders}
+    upcoming = [_act(a, an, on) for a, an, on in base_act.filter(CrmActivity.due_at >= end).order_by(CrmActivity.due_at).limit(LIST_LIMIT + len(reminded)).all() if a.id not in reminded][:LIST_LIMIT]          # 12-dic-2026: lo que viene (sin repetir los recordatorios)
+    undated = (db.query(CrmActivity, CrmAccount.name, CrmOpportunity.name).join(CrmAccount, CrmAccount.id == CrmActivity.account_id, isouter=True)
+               .join(CrmOpportunity, CrmOpportunity.id == CrmActivity.opportunity_id, isouter=True)
+               .filter(CrmActivity.owner_staff_id == staff_id, CrmActivity.status == "planned", CrmActivity.due_at.is_(None)).order_by(CrmActivity.created_at.desc()).limit(LIST_LIMIT).all())
+    upcoming += [_act(a, an, on) for a, an, on in undated]          # las viejas sin fecha no se pierden: salen al final, en «Sin fecha»
     _with_names(db, upcoming)
     done_rows = (db.query(CrmActivity, CrmAccount.name, CrmOpportunity.name).join(CrmAccount, CrmAccount.id == CrmActivity.account_id, isouter=True)
                  .join(CrmOpportunity, CrmOpportunity.id == CrmActivity.opportunity_id, isouter=True)
@@ -140,7 +145,7 @@ def dashboards(db: Session, *, owner_id: Optional[int], days: int, pipeline_id: 
         else:
             pending += n
     if pending:
-        o = db.query(func.count(CrmActivity.id)).filter(CrmActivity.status == "planned", CrmActivity.due_at < now)
+        o = db.query(func.count(CrmActivity.id)).filter(CrmActivity.status == "planned", CrmActivity.due_at < day_bounds(now)[0])          # 12-dic-2026: misma regla que «Mi día» (vencida = antes de hoy)
         if owner_id:
             o = o.filter(CrmActivity.owner_staff_id == owner_id)
         overdue_n = o.scalar() or 0

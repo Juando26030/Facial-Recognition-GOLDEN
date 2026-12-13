@@ -169,7 +169,7 @@ def test_the_board_and_the_detail_cost_a_fixed_number_of_statements(client, fact
 def test_archive_restore_is_admin_only_and_hides_the_opportunity_from_the_board(client, factory, crm_on):
     staff_client(client, factory, "comercial", "com_arch")
     o = _opp(client, new_account(client)["id"])
-    assert client.post(f"/api/crm/opportunities/{o['id']}/archive").status_code == 403 and client.get("/api/crm/opportunities/board?archived=true").status_code == 403
+    assert client.get("/api/crm/opportunities/board?archived=true").status_code == 200          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador
     client.post("/logout")
     staff_client(client, factory, "admin", "adm_arch")
     assert client.post(f"/api/crm/opportunities/{o['id']}/archive").json()["archived"] is True

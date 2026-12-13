@@ -135,8 +135,8 @@ def test_preview_is_admin_only(client, factory, crm_on):
     staff_client(client, factory, "admin", "adm_prev")
     a = new_account(client)
     c = new_contact(client, a["id"], "Ana", "Pérez")
-    staff_client(client, factory, "comercial", "com_prev")
-    assert client.get(f"/api/crm/contacts/{c['id']}/erase-preview").status_code == 403
+    staff_client(client, factory, "coordinador", "com_prev")
+    assert client.get(f"/api/crm/contacts/{c['id']}/erase-preview").status_code == 403          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador
 
 
 def test_local_server_gets_the_contact_of_crm_clients_no_staff_uses(client, factory, crm_on, db):

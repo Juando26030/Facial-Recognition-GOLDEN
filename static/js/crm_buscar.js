@@ -1,4 +1,4 @@
-/* CRM - Búsqueda global (C3). Solo busca al enviar el formulario (nada de «buscar mientras escribes»): una petición, sin temporizadores. Todo texto con textContent. */
+/* CRM - Búsqueda global (C3). Busca al escribir (crm_live.js, ~0,35 s después de dejar de teclear) o al enviar; con menos de 2 letras solo limpia. Todo texto con textContent. */
 (function () {
   "use strict";
   const X = window.CRMX, root = document.getElementById("searchRoot");
@@ -6,7 +6,7 @@
   const { $, el, api, qs, stateBlock } = X;
   const GROUPS = [
     ["accounts", "Cuentas", (r) => ["/crm/cuentas/" + r.id, r.name, "Código " + r.code]],
-    ["contacts", "Contactos", (r) => ["/crm/cuentas/" + r.account_id, r.name, r.job_title || ""]],
+    ["contacts", "Contactos", (r) => ["/crm/cuentas/" + r.account_id + "#contactos", r.name, r.job_title || ""]],
     ["opportunities", "Oportunidades", (r) => ["/crm/oportunidades/" + r.id, r.name, "N.º " + r.code]],
     ["quotes", "Cotizaciones", (r) => ["/crm/cotizaciones/" + r.id, r.title, "N.º " + r.number + (r.version > 1 ? " · v" + r.version : "")]],
     ["leads", "Leads", (r) => ["/crm/leads?q=" + encodeURIComponent(r.name || ""), r.name, r.company_name || ""]],
@@ -14,7 +14,9 @@
   async function run() {
     const q = $("searchQ").value.trim(), box = $("searchResults");
     try { window.history.replaceState(null, "", window.location.pathname); } catch (e) { /* sin historial: el texto buscado no queda en la dirección */ }
-    box.setAttribute("aria-busy", "true"); box.replaceChildren();
+    box.replaceChildren();
+    if (q.length < 2) return;          // 12-dic-2026: al vaciar la caja (o con 1 letra) no se muestra un error, solo se limpia
+    box.setAttribute("aria-busy", "true");
     try {
       const d = await api("GET", "/api/crm/search" + qs({ q }));
       let any = false;

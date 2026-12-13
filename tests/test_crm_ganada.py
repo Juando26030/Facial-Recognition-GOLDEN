@@ -144,7 +144,7 @@ def test_my_day_lists_closing_soon_opportunities_and_expiring_quotes(client, fac
 
 # ------------------------------------------------------------------ tableros
 def test_dashboards_separate_currencies_and_the_commercial_only_sees_her_own(client, factory, crm_on, db):
-    staff_client(client, factory)
+    me = staff_client(client, factory)
     acc = new_account(client)
     _opp(client, acc["id"], "COP uno", amount="1000000", currency="COP", probability=50)
     _opp(client, acc["id"], "USD uno", amount="500", currency="USD", probability=100)
@@ -152,8 +152,11 @@ def test_dashboards_separate_currencies_and_the_commercial_only_sees_her_own(cli
     db.add(CrmOpportunity(code=900, name="Ajena", account_id=acc["id"], pipeline_id=client.get("/api/crm/pipeline/meta").json()["pipelines"][0]["id"],
                           stage_id=_stages(client)["Prospecto"]["id"], amount=777, currency="COP", owner_staff_id=other.id, outcome="open"))
     db.commit()
-    d = client.get("/api/crm/dashboards?owner_id=" + str(other.id)).json()          # el comercial no puede mirar a otro
-    assert d["scope"] == "me" and d["by_owner"] == []
+    d = client.get("/api/crm/dashboards?owner_id=" + str(other.id)).json()          # 12-dic-2026: la comercial ve los tableros como el admin (puede mirar a otra persona)
+    assert next(s for s in d["stages"] if s["name"] == "Prospecto")["count"] == 1
+    d = client.get("/api/crm/dashboards").json()
+    assert next(s for s in d["stages"] if s["name"] == "Prospecto")["count"] == 3          # sin filtro: todo el equipo
+    d = client.get("/api/crm/dashboards?owner_id=" + str(me.id)).json()          # filtrando por ella misma: solo lo suyo
     prospecto = next(s for s in d["stages"] if s["name"] == "Prospecto")
     assert prospecto["count"] == 2 and {t["currency"]: t["amount"] for t in prospecto["totals"]} == {"COP": "1000000.00", "USD": "500.00"}
 
