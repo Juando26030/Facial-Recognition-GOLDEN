@@ -90,9 +90,12 @@
     ]);
     return { contacts, opps };
   }
-  function fillSelect(sel, items, first, valueOf, labelOf, keep) {
+  function fillSelect(sel, items, first, valueOf, labelOf, keep, keepLabel) {
     sel.replaceChildren(new Option(first, "")); items.forEach((it) => sel.appendChild(new Option(labelOf(it), valueOf(it))));
-    if (keep != null) sel.value = String(keep); if (keep != null && sel.value !== String(keep)) sel.value = "";
+    if (keep != null && keep !== "") {
+      sel.value = String(keep);
+      if (sel.value !== String(keep)) { sel.appendChild(new Option(keepLabel || "El que ya tenía", String(keep))); sel.value = String(keep); }          // archivado o fuera de la lista: no se pierde la liga
+    }
   }
 
   /* link: {account_id} | {opportunity_id, _account} | {lead_id} | {pick: true, due?}. `existing` = la tarea a editar. */
@@ -100,7 +103,7 @@
     const m = await meta();
     const body = el("form", "gw-stack"); body.noValidate = true;
     const err = errorBox(); body.appendChild(err);
-    const kind = select(m.activity_kinds.filter((k) => k.key !== "note" || !existing).map((k) => ({ value: k.key, label: k.label })));
+    const kind = select(m.activity_kinds.filter((k) => k.key !== "note").map((k) => ({ value: k.key, label: k.label })));          // 12-dic-2026: una nota nace hecha; no va en «Nueva tarea»
     const prio = select((m.priorities || [{ key: "urgent", label: "Urgente" }, { key: "high", label: "Prioridad" }, { key: "normal", label: "Normal" }]).map((p) => ({ value: p.key, label: p.label })));
     prio.value = "normal";
     const subject = input("text", 200), when = input("datetime-local"), remind = input("datetime-local"), desc = el("textarea", "gw-textarea"); desc.rows = 3; desc.maxLength = 20000;
@@ -110,12 +113,12 @@
     let accountId = existing ? existing.account_id : (link && (link.account_id || link._account)) || null;
     const loadChoices = async (keepContact, keepOpp) => {
       const c = await accountChoices(accountId);
-      fillSelect(contactSel, c.contacts, "Ninguno en particular", (x) => x.id, (x) => x.full_name + (x.job_title ? " · " + x.job_title : "") + (x.is_primary ? " (principal)" : ""), keepContact);
-      fillSelect(oppSel, c.opps, "Ninguna en particular", (x) => x.id, (x) => x.name + (x.code ? " · N.º " + x.code : ""), keepOpp);
+      fillSelect(contactSel, c.contacts, "Ninguno en particular", (x) => x.id, (x) => x.full_name + (x.job_title ? " · " + x.job_title : "") + (x.is_primary ? " (principal)" : ""), keepContact, existing && existing.contact_name);
+      fillSelect(oppSel, c.opps, "Ninguna en particular", (x) => x.id, (x) => x.name + (x.code ? " · N.º " + x.code : ""), keepOpp, existing && existing.opportunity_name);
       contactSel.disabled = !accountId; oppSel.disabled = !accountId || !!(link && link.opportunity_id && !existing);
     };
     const accPick = pick ? window.CRMX.accountPicker("act_account", null, (it) => { accountId = it ? it.id : null; loadChoices(null, null); }) : null;
-    if (pick) body.appendChild(window.CRMX.pickerField("act_account", "¿De qué cuenta?", accPick, "Escribe parte del nombre o el código y elige de la lista."));
+    if (pick) body.appendChild(window.CRMX.pickerField("act_account", "¿De qué cuenta?", accPick, "Toda tarea va ligada a una cuenta. Escribe parte del nombre o el código y elige de la lista."));
     body.appendChild(field("act_subject", "¿Qué hay que hacer?", subject));
     const row1 = el("div", "gw-fields-row gw-fields-row--2"); row1.appendChild(field("act_kind", "Tipo", kind)); row1.appendChild(field("act_prio", "Prioridad", prio)); body.appendChild(row1);
     const row2 = el("div", "gw-fields-row gw-fields-row--2"); row2.appendChild(field("act_due", "Fecha y hora", when)); row2.appendChild(field("act_remind", "Recordarme (opcional)", remind)); body.appendChild(row2);
@@ -135,11 +138,14 @@
     d.dlg.querySelector(".gw-modal__body").replaceChildren(body);
     d.dlg.querySelector("#actCancel").addEventListener("click", () => d.close());
     if (link && link.due) when.value = link.due + "T09:00";          // «+ tarea» desde un día del calendario: ya trae la fecha
-    (pick ? accPick : subject).focus();
+    else if (!existing) { const n = new Date(), p2 = (x) => String(x).padStart(2, "0"); n.setHours(n.getHours() + 1, 0, 0, 0); when.value = n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate()) + "T" + p2(n.getHours()) + ":00"; }          // por defecto: la próxima hora en punto
+    const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (!touch) (pick ? accPick : subject).focus();          // en celular no se abre el teclado encima del formulario
     const save = () => busy(d.dlg.querySelector("#actSave"), async () => {
       err.clear();
       if (pick && !accPick.value) { err.show("Elige la cuenta de la lista que aparece al escribir."); return; }
       if (!subject.value.trim()) { err.show("Escribe qué hay que hacer."); subject.focus(); return; }
+      if (!when.value) { err.show("Elige la fecha y hora: sin fecha la tarea no aparece en «Mi día»."); when.focus(); return; }
       const payload = { subject: subject.value.trim(), description: desc.value.trim(), due_at: localToIso(when.value), remind_at: localToIso(remind.value), priority: prio.value };
       if (!isLead) { payload.contact_id = contactSel.value ? Number(contactSel.value) : null; if (!oppSel.disabled || existing) payload.opportunity_id = oppSel.value ? Number(oppSel.value) : null; }
       try {
@@ -171,7 +177,7 @@
       buttons: [{ id: "cmpCancel", cls: "gw-btn--secondary", label: "Cancelar" }, { id: "cmpSave", cls: "gw-btn--primary", label: "Marcar como hecha" }] });
     d.dlg.querySelector(".gw-modal__body").replaceChildren(body);
     d.dlg.querySelector("#cmpCancel").addEventListener("click", () => d.close());
-    note.focus();
+    if (!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) note.focus();
     const save = () => busy(d.dlg.querySelector("#cmpSave"), async () => {
       try { await api("POST", "/api/crm/activities/" + a.id + "/complete", { result: result.value || null, note: note.value.trim() || null }); d.close(); showToast("Tarea marcada como hecha.", "success"); if (onDone) onDone(); } catch (e) { err.show(e.message); }
     });
@@ -185,7 +191,7 @@
     try { a = await api("GET", "/api/crm/activities/" + aIn.id); } catch (e) { /* se muestra lo que ya se tenía */ }
     const body = el("div", "gw-stack crm-task-detail");
     const head = el("div", "crm-act__head"); head.appendChild(el("span", "gw-badge gw-badge--info", a.kind_label || "Tarea")); head.appendChild(priorityBadge(a));
-    head.appendChild(el("span", "gw-badge " + (a.status === "done" ? "gw-badge--ok" : a.status === "cancelled" ? "" : "gw-badge--info"), a.status === "done" ? "Hecha" : a.status === "cancelled" ? "Cancelada" : "Pendiente"));
+    head.appendChild(el("span", "gw-badge " + (a.status === "done" ? "gw-badge--ok" : a.status === "cancelled" ? "" : "gw-badge--info"), a.status === "done" ? "Hecha" : a.status === "cancelled" ? "Anulada" : "Pendiente"));
     body.appendChild(head); body.appendChild(el("p", "crm-task-detail__title", a.subject));
     const dl = el("dl", "crm-task-detail__list");
     const row = (label, value, href) => { if (!value) return; dl.appendChild(el("dt", "", label)); const dd = el("dd", ""); if (href) { const l = el("a", "", value); l.href = href; dd.appendChild(l); } else dd.textContent = value; dl.appendChild(dd); };
@@ -220,7 +226,7 @@
     if (a.status === "planned") head.appendChild(priorityBadge(a));
     const subj = el("button", "crm-act__subject crm-linkbtn", a.subject); subj.type = "button"; subj.dataset.act = "detail"; subj.setAttribute("aria-label", "Ver todo de la tarea: " + a.subject); head.appendChild(subj);
     if (a.status === "done") head.appendChild(el("span", "gw-badge gw-badge--ok", "Hecha"));
-    if (a.status === "cancelled") head.appendChild(el("span", "gw-badge", "Cancelada"));
+    if (a.status === "cancelled") head.appendChild(el("span", "gw-badge", "Anulada"));
     li.appendChild(head);
     const meta2 = [];
     if (a.due_at) meta2.push((a.status === "planned" ? "Para el " : "Era para el ") + fmtDateTime(a.due_at));
@@ -234,7 +240,7 @@
     if (a.done_note) { const n = el("p", "crm-act__note"); n.appendChild(el("strong", "", "Observación: ")); n.appendChild(document.createTextNode(a.done_note)); li.appendChild(n); }
     if (a.status === "planned") {
       const row = el("div", "crm-act__actions");
-      [["done", "Marcar hecha"], ["edit", "Editar"], ["cancel", "Cancelar"]].forEach(([act, label]) => { const b = el("button", "gw-btn gw-btn--secondary gw-btn--sm", label); b.type = "button"; b.dataset.act = act; row.appendChild(b); });
+      [["done", "Marcar hecha"], ["edit", "Editar"], ["cancel", "Anular tarea"]].forEach(([act, label]) => { const b = el("button", "gw-btn gw-btn--secondary gw-btn--sm", label); b.type = "button"; b.dataset.act = act; row.appendChild(b); });
       li.appendChild(row);
     }
     return li;
@@ -242,11 +248,11 @@
 
   /* Línea de actividades dentro de `box` para una liga ({opportunity_id: 3} o {lead_id: 5}). Devuelve {reload}. */
   function activityList(box, link, onChange) {
-    const list = el("ol", "crm-acts"); box.replaceChildren(list);
+    const list = el("ol", "crm-acts"); box.replaceChildren(el("p", "gw-hint", "Cargando tareas…"));
     async function reload() {
       try {
         const data = await api("GET", "/api/crm/activities" + qs(link));
-        list.replaceChildren();
+        box.replaceChildren(list); list.replaceChildren();          // 12-dic-2026: si antes hubo un error, la lista vuelve a su caja
         if (!data.items.length) { list.appendChild(el("li", "gw-hint", "Todavía no hay tareas. Usa «Nueva tarea» para programar la próxima llamada, tarea o reunión.")); }
         data.items.forEach((a) => list.appendChild(activityItem(a)));
       } catch (e) { box.replaceChildren(stateBlock("error", "No se pudieron cargar las actividades", e.message, reload)); }
@@ -259,8 +265,8 @@
       if (b.dataset.act === "done") return completeForm(a, reload);
       if (b.dataset.act === "edit") return activityForm(link, a, reload);
       if (b.dataset.act === "cancel") {
-        if (!await showConfirm("", { variant: "warning", title: "Cancelar actividad", text: "La actividad se marca como cancelada y deja de contar como pendiente.", confirmLabel: "Cancelar actividad" })) return;
-        try { await api("POST", "/api/crm/activities/" + a.id + "/cancel"); showToast("Actividad cancelada.", "success"); reload(); } catch (err) { showToast(err.message, "error"); }
+        if (!await showConfirm("", { variant: "warning", title: "Anular tarea", text: "La tarea queda anulada y deja de contar como pendiente. No se borra: se sigue viendo en la lista.", confirmLabel: "Anular tarea" })) return;
+        try { await api("POST", "/api/crm/activities/" + a.id + "/cancel"); showToast("Tarea anulada.", "success"); reload(); } catch (err) { showToast(err.message, "error"); }
       }
     });
     reload();

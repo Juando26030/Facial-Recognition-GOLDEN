@@ -26,8 +26,8 @@ def my_day(db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)
 
 @router.get("/calendar")
 def calendar(start: date, end: date, owner_id: Optional[int] = None, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    """Lo del CRM para el Calendario: actividades, cierres esperados y cotizaciones por vencer. El comercial solo ve lo suyo; el admin ve todo el equipo o filtra por responsable."""
-    if staff.role in ("comercial", "admin", "super_admin"):
+    """Lo del CRM para el Calendario: actividades, cierres esperados y cotizaciones por vencer. El comercial solo ve lo suyo (es SU agenda; los tableros sí muestran todo el equipo desde el 12-dic-2026); el admin ve todo el equipo o filtra por responsable."""
+    if staff.role in ("admin", "super_admin"):
         owner = owner_id if owner_id and 0 < owner_id <= crm_router.svc.MAX_ID else None
     else:
         owner = staff.id

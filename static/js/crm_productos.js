@@ -55,8 +55,9 @@
     const photo = p ? photoControl(p) : null;
     editor(p ? "Editar producto" : "Nuevo producto", [["pdName", "Nombre", name], ["pdSku", "Código (SKU, opcional)", sku], ["pdCat", "Categoría (opcional)", cat], ["pdPrice", "Precio", price], ["pdCost", "Costo (opcional)", cost], ["pdCur", "Moneda", cur], ["pdTax", "Impuesto (%)", tax], ["pdDesc", "Descripción (opcional)", desc]].concat(photo ? [["pdPhoto", "Foto para la cotización (opcional)", photo]] : []), async () => {
       const data = { name: name.value.trim(), sku: sku.value.trim() || null, category: cat.value.trim() || null, price: price.value.replace(",", "."), cost: cost.value.replace(",", "."), currency: cur.value, tax_percent: tax.value.replace(",", "."), description: desc.value };
-      p ? await api("PUT", "/api/crm/products/" + p.id, Object.assign(data, { updated_at: p.updated_at })) : await api("POST", "/api/crm/products", data);
-      showToast(p ? "Producto guardado." : "Producto creado. Ahora puedes asignarle el inventario con «Asignar inventario».", "success"); loadProducts();
+      const saved = p ? await api("PUT", "/api/crm/products/" + p.id, Object.assign(data, { updated_at: p.updated_at })) : await api("POST", "/api/crm/products", data);
+      showToast(p ? "Producto guardado." : "Producto creado. Ahora asígnale el inventario (o hazlo después con «Asignar inventario»).", "success"); loadProducts();
+      if (!p && saved && saved.id) X.debounce(() => inventoryDialog(saved), 50)();          // 12-dic-2026: el paso siguiente se abre solo
     });
   }
   /* 12-dic-2026 (Juan David): asignar el inventario es un paso APARTE de «Editar» (botón «Asignar inventario»), con la columna «Tiene inventario» para ver de un vistazo cuáles faltan. */

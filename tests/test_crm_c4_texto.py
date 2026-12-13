@@ -120,11 +120,11 @@ def test_import_is_admin_only_in_the_server_page_and_every_api_route():
     assert 'admin_staff = ' in api or "admin_staff" in api
     routes = re.findall(r"@router\.(?:get|post|put|delete)\(.*?\)\ndef \w+\((.*?)\):", api, flags=re.S)
     assert len(routes) >= 6 and all("Depends(admin_staff)" in r for r in routes)                  # TODAS las rutas piden admin
-    assert 'admin_staff = crm_router.require_platform_role("admin")' in api or "require_platform_role(\"admin\")" in (root / "app/routers/crm.py").read_text(encoding="utf-8")
+    assert 'admin_staff = crm_router.require_platform_role("admin")' in api or "require_platform_role(\"comercial\")" in (root / "app/routers/crm.py").read_text(encoding="utf-8")
     main = (root / "app/main.py").read_text(encoding="utf-8")
     page = main[main.index('def crm_importar_page'):]
     page = page[:page.index("\n\n\n")]
-    assert '_require_page_role(request, "admin")' in page and "status_code=403" in page
+    assert '_require_page_role(request, "comercial")' in page and "status_code=403" in page
 
 
 def test_nav_aligns_with_the_page_column():

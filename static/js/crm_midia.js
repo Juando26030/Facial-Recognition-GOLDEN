@@ -48,7 +48,7 @@
     return li;
   }
   const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-  function groupKey(a, byMonth) { const at = a.status === "done" ? a.done_at : a.due_at; const d = at ? X.fmtDay(at) : "Sin fecha"; if (!at) return d; const t = new Date(at); return byMonth ? MONTHS[t.getMonth()] + " de " + t.getFullYear() : d; }
+  function groupKey(a, byMonth) { const at = a.status === "done" ? a.done_at : a.due_at; const d = at ? X.fmtDay(at) : "Sin fecha"; if (!at) return d; const t = new Date(at + (/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? "" : "Z")); return byMonth ? MONTHS[t.getMonth()] + " de " + t.getFullYear() : d; }
   /* Las actividades se agrupan: por mes las vencidas (hay muchas) y por día el resto. Cada grupo se pliega con su flecha (<details>); el primero queda abierto. */
   function activitySection(title, hint, items, emptyText, opts) {
     const o = opts || {}, sec = section(title, hint, o.total != null ? o.total : items.length);
@@ -59,9 +59,11 @@
     groups.forEach((list, k) => {
       const det = el("details", "crm-day-group"); det.open = first; first = false;
       const sum = el("summary", "crm-day-group__sum"); sum.appendChild(el("span", "crm-day-group__name", k)); sum.appendChild(el("span", "gw-badge", String(list.length))); det.appendChild(sum);
-      const ul = el("ul", "crm-day-list"); list.forEach((a) => ul.appendChild(activityRow(a))); det.appendChild(ul); sec.appendChild(det);
+      const PR = { urgent: 0, high: 1, normal: 2 };          // 12-dic-2026: dentro de cada día, lo urgente arriba (sin perder el orden por hora)
+      const sorted = o.cat === "done" ? list : list.map((a, i) => [a, i]).sort((x, y) => (PR[x[0].priority] ?? 2) - (PR[y[0].priority] ?? 2) || x[1] - y[1]).map((x) => x[0]);
+      const ul = el("ul", "crm-day-list"); sorted.forEach((a) => ul.appendChild(activityRow(a))); det.appendChild(ul); sec.appendChild(det);
     });
-    if (o.total != null && o.total > items.length) sec.appendChild(el("p", "gw-hint", "Se muestran las " + items.length + " más recientes de " + o.total + ". Al marcar o cancelar actividades aparecen las anteriores."));
+    if (o.total != null && o.total > items.length) sec.appendChild(el("p", "gw-hint", "Se muestran las " + items.length + " más recientes de " + o.total + ". Al marcar o anular tareas aparecen las anteriores."));
     return sec;
   }
   function oppSection(title, hint, items, emptyText, more, cat) {
@@ -108,9 +110,9 @@
       const total = d.overdue.length + d.due_today.length + d.reminders.length;
       $("daySub").textContent = total ? "Tienes " + total + (total === 1 ? " pendiente" : " pendientes") + " para atender." : "No tienes pendientes vencidos ni de hoy.";
       const secs = [
-        ["today", "Para hoy", activitySection("Para hoy", "Lo que está programado para hoy.", d.due_today, "No tienes actividades para hoy.", { cat: "today" }), d.due_today.length],
-        ["overdue", "Vencidas", activitySection("Vencidas", "Actividades cuya fecha ya pasó, las más recientes primero y por mes.", d.overdue, "Nada vencido. Bien.", { cat: "overdue", byMonth: true, total: d.overdue_total }), d.overdue_total],
-        ["reminders", "Recordatorios", activitySection("Recordatorios", "Actividades futuras cuyo aviso ya llegó.", d.reminders, "Sin recordatorios por ahora.", { cat: "reminders" }), d.reminders.length],
+        ["today", "Para hoy", activitySection("Para hoy", "Lo que está programado para hoy.", d.due_today, "No tienes tareas para hoy.", { cat: "today" }), d.due_today.length],
+        ["overdue", "Vencidas", activitySection("Vencidas", "Tareas cuya fecha ya pasó, las más recientes primero y por mes.", d.overdue, "Nada vencido. Bien.", { cat: "overdue", byMonth: true, total: d.overdue_total }), d.overdue_total],
+        ["reminders", "Recordatorios", activitySection("Recordatorios", "Tareas futuras cuyo aviso ya llegó.", d.reminders, "Sin recordatorios por ahora.", { cat: "reminders" }), d.reminders.length],
         ["upcoming", "Próximas", activitySection("Próximas", "Lo que tienes programado después de hoy.", d.upcoming || [], "No tienes nada programado después de hoy.", { cat: "upcoming" }), (d.upcoming || []).length],
         ["done", "Hechas", activitySection("Hechas", "Lo que marcaste como hecho en los últimos " + (d.done_days || 30) + " días, con su observación.", d.done_recent || [], "Todavía no has marcado tareas como hechas.", { cat: "done" }), (d.done_recent || []).length],
         ["cold", "Sin próxima actividad", oppSection("Oportunidades sin próxima actividad", "Abiertas y sin nada programado: se enfrían.", d.no_next_activity, "Todas tus oportunidades abiertas tienen algo programado.", d.no_next_activity_more, "cold"), d.no_next_activity.length],

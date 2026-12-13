@@ -12,7 +12,8 @@
         <div class="crm-badges" id="opBadges"></div>
       </div>
       <div class="gw-page-head__actions" id="opActions" hidden>
-        <button type="button" class="gw-btn gw-btn--primary" id="opSchedule">{{ ic('plus', 'gw-icon--sm') }} Nueva tarea</button>
+        <button type="button" class="gw-btn gw-btn--primary" id="opNewQuoteTop">{{ ic('plus', 'gw-icon--sm') }} Nueva cotización</button>
+        <button type="button" class="gw-btn gw-btn--secondary" id="opSchedule">{{ ic('plus', 'gw-icon--sm') }} Nueva tarea</button>
       </div>
     </div>
 
@@ -25,6 +26,13 @@
         <h2 class="crm-panel__title" id="opStageTitle">Etapa de la venta</h2>
         <ol class="gw-stagebar" id="opStagebar" aria-label="Etapas de la oportunidad"></ol>
         <p class="gw-hint" id="opStageHint"></p>
+      </section>
+
+      <section aria-labelledby="opQuotesTitle" class="gw-card gw-stack">
+        <div class="crm-panel__bar"><h2 class="crm-panel__title" id="opQuotesTitle">Cotizaciones</h2>
+          <button type="button" class="gw-btn gw-btn--primary gw-btn--sm" id="opNewQuote">{{ ic('plus', 'gw-icon--sm') }} Nueva cotización</button></div>
+        <p class="gw-hint">Una oportunidad puede tener varias cotizaciones (por ejemplo «con computadores» y «sin computadores»); cada una tiene su propio estado. El inventario del evento toma la <strong>aprobada</strong> (o, si ninguna lo está, la más reciente).</p>
+        <div id="opQuotes" aria-live="polite"></div>
       </section>
 
       <div id="paramsRoot">
@@ -56,12 +64,6 @@
       </form>
       </div>
 
-      <section aria-labelledby="opQuotesTitle" class="gw-card gw-stack">
-        <div class="crm-panel__bar"><h2 class="crm-panel__title" id="opQuotesTitle">Cotizaciones</h2>
-          <button type="button" class="gw-btn gw-btn--primary gw-btn--sm" id="opNewQuote">{{ ic('plus', 'gw-icon--sm') }} Nueva cotización</button></div>
-        <p class="gw-hint">Una oportunidad puede tener varias cotizaciones (por ejemplo «con computadores» y «sin computadores»); cada una tiene su propio estado. El inventario del evento toma la <strong>aprobada</strong> (o, si ninguna lo está, la más reciente).</p>
-        <div id="opQuotes" aria-live="polite"></div>
-      </section>
 
       <section aria-labelledby="opActsTitle" class="gw-card gw-stack">
         <div class="crm-panel__bar"><h2 class="crm-panel__title" id="opActsTitle">Tareas</h2>

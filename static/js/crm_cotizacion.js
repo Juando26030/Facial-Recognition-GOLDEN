@@ -6,7 +6,7 @@
   if (!X || !root) return;
   const { $, el, api, qs, stateBlock, busy, dialog, field, input, select, errorBox, menu } = X;
   const id = Number(root.dataset.quoteId), canAdmin = root.dataset.canAdmin === "1";
-  const STAGE = { borrador: "Borrador", enviada: "Enviada", negociada: "Negociada", aprobada: "Aprobada", rechazada: "Rechazada", vencida: "Vencida" };
+  const STAGE = { borrador: "Borrador", enviada: "Enviada", negociada: "En negociación", aprobada: "Aprobada", rechazada: "Rechazada", vencida: "Vencida" };
   let q = null, meta = null, lines = [];
 
   /* Dinero con 2 decimales y redondeo de mitad hacia arriba, igual que el servidor (se calcula en centavos enteros). */
@@ -60,6 +60,8 @@
     d.dlg.querySelector(".gw-modal__body").replaceChildren(body);
     const lookup = async () => { try { const r = await api("GET", "/api/crm/products" + qs({ q: search.value.trim(), active: true, size: 20 })); items = r.items; found.replaceChildren(new Option(items.length ? "Elige un producto…" : "Sin resultados", "")); items.forEach((p) => found.appendChild(new Option(p.name + " (" + p.currency + " " + Number(p.price).toLocaleString("es-CO") + ")", String(p.id)))); } catch (e) { err.show(e.message); } };
     find.addEventListener("click", lookup); search.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); lookup(); } });
+    lookup();          // 12-dic-2026: al abrir ya se ven los productos activos; al escribir se filtra solo
+    search.addEventListener("input", X.debounce(lookup, 300));          // espera corta después de teclear (crm_live.js)
     d.dlg.querySelector("#apCancel").addEventListener("click", () => d.close());
     d.dlg.querySelector("#apOk").addEventListener("click", () => {
       const p = items.find((x) => String(x.id) === found.value); if (!p) { err.show("Elige un producto de la lista."); return; }
@@ -86,8 +88,11 @@
   $("fCurrency").addEventListener("change", () => { q.currency = $("fCurrency").value; renderLines(); });
   if (window.GWParams) GWParams.register({ key: "cotizacion", label: "Datos y líneas de la cotización", order: 10, save: saveQuote });
 
-  async function guarded(fn) { if (hasPending() && !(await showConfirm("Tienes cambios sin guardar. Guárdalos primero con «Guardar cambios». ¿Continuar sin guardarlos?", { title: "Cambios sin guardar", confirmLabel: "Continuar" }))) return; err(""); try { await fn(); } catch (e) { err(e.message); } }
-  async function setStage(stage) { await guarded(async () => { q = await api("POST", "/api/crm/quotes/" + id + "/stage", { stage, updated_at: q.updated_at }); fillForm(); if (window.GWParams) GWParams.markClean("cotizacion"); paint(); loadHistory(); showToast("Etapa actualizada.", "success"); }); }
+  /* 12-dic-2026 (revisión de usabilidad): antes de cambiar el estado, versionar o bajar el PDF, lo que esté sin guardar se GUARDA solo (como en la oportunidad), en vez de preguntar. */
+  async function saveFirst() { if (hasPending() && window.GWParams && GWParams.flush) { await GWParams.flush("cotizacion"); } }
+  async function guarded(fn) { err(""); try { await saveFirst(); await fn(); } catch (e) { err(e.message); } }
+  async function setStage(stage) { await guarded(async () => { q = await api("POST", "/api/crm/quotes/" + id + "/stage", { stage, updated_at: q.updated_at }); fillForm(); if (window.GWParams) GWParams.markClean("cotizacion"); paint(); loadHistory(); showToast("Estado de la cotización: " + (STAGE[stage] || stage) + ".", "success");
+    if (stage === "aprobada" && q.opportunity_id) showToast("Siguiente paso: abre la oportunidad y gánala para crear el evento.", "info"); }); }
   async function newVersion() { await guarded(async () => { const nq = await api("POST", "/api/crm/quotes/" + id + "/new-version"); window.location.href = "/crm/cotizaciones/" + nq.id; }); }
   async function toProforma() {
     const ev = input("text", 200), city = input("text", 120), e2 = errorBox(), b = el("div", "gw-stack"); ev.value = q.title; b.appendChild(e2); b.appendChild(field("pfEvent", "Nombre del evento", ev)); b.appendChild(field("pfCity", "Ciudad (opcional)", city));
@@ -111,15 +116,26 @@
   function paint() {
     $("qNumber").textContent = "Cotización N.º " + q.number + (q.version > 1 ? " · versión " + q.version : "");
     $("qTitle").textContent = q.title; $("qSub").textContent = (q.account_name || "") + (q.owner_name ? " · Responsable: " + q.owner_name : "");
-    const open = q.stage === "borrador" || q.stage === "enviada" || q.stage === "negociada";
-    const notice = $("qNotice"), msgs = []; if (q.expired) msgs.push("Esta cotización ya pasó su fecha de validez."); if (q.archived) msgs.push("Está archivada: no se puede editar."); if (q.stage !== "borrador" && !q.archived) msgs.push("Ya fue enviada. Si necesitas cambiar precios, crea una versión nueva; la anterior queda intacta.");
+    if (q.opportunity_id) {          // 12-dic-2026: de la cotización se vuelve a SU oportunidad
+      const back = $("qBack"); back.href = "/crm/oportunidades/" + q.opportunity_id; back.lastChild.textContent = " Volver a la oportunidad";
+      const ol = el("a", "gw-badge gw-badge--info crm-sub-link", "Oportunidad: " + (q.opportunity_name || "N.º " + (q.opportunity_code || q.opportunity_id))); ol.href = "/crm/oportunidades/" + q.opportunity_id;
+      $("qSub").appendChild(document.createTextNode(" · ")); $("qSub").appendChild(ol);
+    }
+    const notice = $("qNotice"), msgs = []; if (q.expired) msgs.push("Esta cotización ya pasó su fecha de validez."); if (q.archived) msgs.push("Está archivada: no se puede editar."); if (q.stage === "aprobada" && !q.archived) msgs.push("Aprobada: el inventario del evento toma esta cotización al ganar la oportunidad.");
+    else if (q.stage === "rechazada" && !q.archived) msgs.push("Rechazada por el cliente.");
+    else if (q.stage !== "borrador" && !q.archived) msgs.push("Ya fue enviada. Si necesitas cambiar precios, crea una versión nueva; la anterior queda intacta.");
     notice.hidden = !msgs.length; notice.firstChild.textContent = msgs.join(" ");
     const acts = $("qActions"); acts.replaceChildren();
-    const pdf = el("a", "gw-btn gw-btn--secondary", "Descargar PDF"); pdf.href = "/api/crm/quotes/" + id + "/pdf"; pdf.target = "_blank"; pdf.rel = "noopener"; acts.appendChild(pdf);
+    const pdf = el("a", "gw-btn gw-btn--secondary", "Descargar PDF"); pdf.href = "/api/crm/quotes/" + id + "/pdf"; pdf.target = "_blank"; pdf.rel = "noopener"; pdf.dataset.pdf = "1"; acts.appendChild(pdf);
+    /* 12-dic-2026: el paso siguiente según el estado va como botón principal (no escondido en «Más acciones»). */
+    const primary = (label, v) => { const b = el("button", "gw-btn gw-btn--primary", label); b.type = "button"; b.dataset.act = "stage"; b.dataset.v = v; acts.appendChild(b); };
+    if (!q.archived) {
+      if (q.stage === "borrador") primary("Ya la envié al cliente", "enviada");
+      if (q.stage === "enviada" || q.stage === "negociada") { primary("Aprobada por el cliente", "aprobada"); const r = el("button", "gw-btn gw-btn--secondary", "Rechazada"); r.type = "button"; r.dataset.act = "stage"; r.dataset.v = "rechazada"; acts.appendChild(r); }
+    }
     const items = [];
-    if (q.stage === "borrador") items.push({ label: "Marcar como enviada", data: { act: "stage", v: "enviada" } });
-    if (q.stage === "enviada") items.push({ label: "Pasar a negociación", data: { act: "stage", v: "negociada" } });
-    if (open && q.stage !== "borrador") { items.push({ label: "Marcar como aprobada", data: { act: "stage", v: "aprobada" } }); items.push({ label: "Marcar como rechazada", data: { act: "stage", v: "rechazada" } }); }
+    if (q.stage === "borrador") { items.push({ label: "Aprobada sin enviarla", data: { act: "stage", v: "aprobada" } }); }
+    if (q.stage === "enviada") items.push({ label: "Pasar a «En negociación»", data: { act: "stage", v: "negociada" } });
     if (q.stage !== "borrador") items.push({ label: "Crear versión nueva", data: { act: "version" } });
     if (["enviada", "negociada", "aprobada"].includes(q.stage)) items.push({ label: "Crear proforma", data: { act: "proforma" } });
     if (canAdmin) items.push({ label: q.archived ? "Restaurar" : "Archivar", data: { act: q.archived ? "restore" : "archive" } });
@@ -135,6 +151,12 @@
     });
     showTotals();
   }
+  /* El PDF sale siempre con lo último: si hay cambios sin guardar se guardan antes de abrirlo. */
+  document.addEventListener("click", async (e) => {
+    const a = e.target.closest && e.target.closest("#qActions a[data-pdf], #qVersions a[href$='/pdf']"); if (!a || !hasPending()) return;
+    e.preventDefault(); const w = window.open("", "_blank");
+    try { await saveFirst(); if (w) w.location = a.href; else window.location.href = a.href; } catch (x) { if (w) w.close(); err(x.message); }
+  });
   $("qActions").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return; X.closeMenus();
     ({ stage: () => setStage(b.dataset.v), version: newVersion, proforma: toProforma, archive: () => archive(false), restore: () => archive(true) })[b.dataset.act]();

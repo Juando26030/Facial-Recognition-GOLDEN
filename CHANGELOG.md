@@ -14,6 +14,9 @@ Detalle: `docs/23_EVENTO_COMPARTIDO_NUBE.md` § 9. Pruebas: `tests/test_evento_c
 - **«Pasar a internet» desde un solo servidor:** cada servidor reporta cuántos cambios tiene sin subir; la ventana muestra cada servidor con ✓ / ⚠ y permite «Pasar todo el evento a internet» (escribiendo PASAR si alguno no está al día) o «Salir solo este servidor».
 - **La nube ya no suelta a ciegas:** «Pasar a internet» de Editar evento muestra la misma lista y pide PASAR si algún servidor tiene pendientes o no ha reportado hace poco.
 - **Nada se pierde en el servidor que quedó fuera:** deja de registrar, sigue subiendo lo suyo hasta 7 días (subida tardía, sin duplicar) y solo se limpia con 0 pendientes; nunca borra con pendientes.
+## 2026-12-12 — CRM: búsqueda por relevancia, tareas completas, todo para la comercial, «Asignar inventario», varias cotizaciones por oportunidad (migración `0185_crm_task_priority`, aditiva)
+Detalle, revisión de usabilidad aplicada y pendientes: `docs/34_CRM_AJUSTES_12_DIC_2026.md`. Pruebas: `tests/test_crm_dic12.py`, `tests/test_crm_dic12_puro.py`.
+
 ## 2026-12-12 — Doce ajustes pedidos por Juan David (migraciones `0183_preprint_register` y `0184_category_limits`, ambas aditivas; **Rama**: pruebas con base solo en GitHub)
 Detalle y decisiones: `docs/33_AJUSTES_12_DIC_2026.md`. Pruebas: `tests/test_cambios_12_dic.py`.
 - **Atajos tipo PowerPoint** en el diseñador de escarapelas y en el de PDF del CRM: Supr/Retroceso borra, flechas mueven (Mayús = más), Ctrl+C/X/V/D, Ctrl+Z/Y, Esc.

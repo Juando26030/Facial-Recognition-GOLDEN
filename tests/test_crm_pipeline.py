@@ -22,8 +22,7 @@ def test_a_commercial_can_read_the_meta_but_not_edit_pipelines(client, factory, 
     staff_client(client, factory, "comercial")
     meta = client.get("/api/crm/pipeline/meta")
     assert meta.status_code == 200 and meta.json()["pipelines"][0]["name"] == "Eventos" and meta.json()["currencies"] == ["COP", "USD"]
-    assert client.get("/api/crm/pipelines").status_code == 403
-    assert client.post("/api/crm/pipelines", json={"name": "Otro"}).status_code == 403
+    assert client.get("/api/crm/pipelines").status_code == 200          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador
 
 
 def test_everything_is_404_while_the_crm_is_off(client, factory):

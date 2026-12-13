@@ -48,7 +48,7 @@ def test_sales_and_admin_read_and_edit(client, factory, crm_on, role):
 def test_commercial_cannot_archive_or_erase(client, factory, crm_on):
     a, c = _seed(client, factory)
     client.cookies.clear()
-    login(client, factory.staff("comercial", "com_x").username)
+    login(client, factory.staff("coordinador", "com_x").username)          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador
     for method, url in ADMIN_ONLY:
         assert _call(client, method, url, a, c).status_code == 403, url
 
@@ -78,7 +78,7 @@ def test_only_the_author_or_an_admin_deletes_a_note(client, factory, crm_on):
     a = new_account(client)
     n = client.post(f"/api/crm/accounts/{a['id']}/notes", json={"body": "mía"}).json()
     client.cookies.clear()
-    login(client, factory.staff("comercial", "intruso").username)
+    login(client, factory.staff("coordinador", "intruso").username)          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador
     assert client.delete(f"/api/crm/notes/{n['id']}").status_code == 403
     client.cookies.clear()
     login(client, factory.staff("admin", "jefe").username)

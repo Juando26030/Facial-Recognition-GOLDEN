@@ -7,7 +7,7 @@
   const { api, el, icon } = C;
   const $ = (id) => document.getElementById(id);
   const busy = (btn, work) => (window.GW && GW.busy ? GW.busy(btn, work) : Promise.resolve(work()));
-  const TABS = ["datos", "contactos", "tareas", "notas", "historial"];
+  const TABS = ["datos", "contactos", "negocios", "tareas", "notas", "historial"];
   const loaded = {};
   let contactsActive = [], contactsAll = {};
 
@@ -21,7 +21,7 @@
       if (on && focus) b.focus();
     });
     try { window.history.replaceState(null, "", window.location.pathname + window.location.search + (name === "datos" ? "" : "#" + name)); } catch (e) { /* sin historial */ }
-    const loader = { contactos: loadContacts, tareas: loadTasks, notas: loadNotes, historial: loadHistory }[name];
+    const loader = { contactos: loadContacts, negocios: loadDeals, tareas: loadTasks, notas: loadNotes, historial: loadHistory }[name];
     if (loader && !loaded[name]) { loaded[name] = true; loader(); }
   }
   document.querySelector(".crm-tablist").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) select(b.dataset.tab); });
@@ -30,6 +30,27 @@
     if (i < 0 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
     e.preventDefault(); select(TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length], true);
   });
+
+  /* ---------------------------------------------------------------- oportunidades de la cuenta (12-dic-2026) */
+  const OUTCOME = { open: ["Abierta", "gw-badge--info"], won: ["Ganada", "gw-badge--ok"], lost: ["Perdida", ""] };
+  async function loadDeals() {
+    const box = $("crmDeals"); box.replaceChildren(el("p", "gw-hint", "Cargando oportunidades…"));
+    try {
+      const d = await api("GET", "/api/crm/opportunities?account_id=" + C.id + "&size=100");
+      box.replaceChildren();
+      if (!d.items.length) { box.appendChild(el("p", "gw-hint", "Esta cuenta todavía no tiene oportunidades. Crea la primera con «Nueva oportunidad».")); return; }
+      const ul = el("ul", "crm-quote-alts");
+      d.items.forEach((o) => {
+        const li = el("li", "crm-quote-alt"), head = el("div", "crm-quote-alt__head"), oc = OUTCOME[o.outcome] || ["", ""];
+        head.appendChild(el("span", "gw-badge " + oc[1], oc[0]));
+        const a = el("a", "crm-name", o.name); a.href = "/crm/oportunidades/" + o.id; head.appendChild(a); li.appendChild(head);
+        const n = Number(o.amount), money = isFinite(n) ? (o.currency || "COP") + " " + n.toLocaleString("es-CO", { maximumFractionDigits: 0 }) : "";
+        li.appendChild(el("p", "crm-sub", "N.º " + o.code + (money ? " · " + money : "") + (o.expected_close ? " · cierre " + o.expected_close : "") + (o.owner_name ? " · " + o.owner_name : "")));
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    } catch (e) { box.replaceChildren(stateBlock("error", "No se pudieron cargar las oportunidades", e.message, loadDeals)); }
+  }
 
   /* ---------------------------------------------------------------- tareas (12-dic-2026): lista y «Nueva tarea» ligada a ESTA cuenta (y, si se elige, a un contacto y una oportunidad) */
   let tasks = null;

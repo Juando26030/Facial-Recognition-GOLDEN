@@ -77,8 +77,8 @@ def test_only_the_author_or_an_admin_deletes_an_activity(client, factory, crm_on
     acc = new_account(client)
     a = client.post("/api/crm/activities", json={"kind": "call", "subject": "x", "account_id": acc["id"]}).json()
     client.post("/logout")
-    staff_client(client, factory, "comercial", "otro")
-    assert client.delete(f"/api/crm/activities/{a['id']}").status_code == 403
+    staff_client(client, factory, "coordinador", "otro")
+    assert client.delete(f"/api/crm/activities/{a['id']}").status_code == 403          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador
     client.post("/logout")
     staff_client(client, factory, "admin", "adm_act")
     assert client.delete(f"/api/crm/activities/{a['id']}").status_code == 200

@@ -3,7 +3,7 @@
 {% set page_title = "CRM - Cotización" %}{% set page_css = ["css/p-crm-c2.css", "css/p-crm-c3.css"] %}{% set page_js = ["js/params-save.js", "js/crm_cotizacion.js"] %}{% set crm_section = 'cotizaciones' %}
 {% include "_crm_shell_top.html" %}
   <div class="gw-container gw-stack-lg" id="quoteRoot" data-quote-id="{{ quote_id }}" data-can-admin="{{ '1' if can_admin else '0' }}">
-    <a class="crm-back" href="/crm/cotizaciones">{{ ic('chevron', 'crm-back__icon gw-icon--sm') }} Volver a las cotizaciones</a>
+    <a class="crm-back" id="qBack" href="/crm/cotizaciones">{{ ic('chevron', 'crm-back__icon gw-icon--sm') }} Volver a las cotizaciones</a>
     <div id="quoteState" hidden></div>
     <div id="quoteMain" hidden class="gw-stack-lg">
       <div class="gw-page-head">

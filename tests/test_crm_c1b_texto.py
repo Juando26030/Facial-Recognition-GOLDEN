@@ -108,7 +108,7 @@ def test_crm_router_has_no_async_endpoints_and_guards_every_route():
 
 def test_roles_are_comercial_for_view_and_admin_for_dangerous_actions():
     src = _read("app/routers/crm.py")
-    assert 'view_staff = require_platform_role("comercial")' in src and 'admin_staff = require_platform_role("admin")' in src
+    assert 'view_staff = require_platform_role("comercial")' in src and 'admin_staff = require_platform_role("comercial")' in src
 
 
 def test_normalized_columns_are_written_only_by_the_crm_door():

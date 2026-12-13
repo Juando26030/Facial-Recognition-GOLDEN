@@ -131,7 +131,7 @@
      se cambia el estado ahí mismo y las versiones anteriores quedan plegadas. «La que toma el inventario» = la aprobada más reciente (o la más reciente si ninguna está aprobada). */
   const Q_STAGE = { borrador: "Borrador", enviada: "Enviada", negociada: "En negociación", aprobada: "Aprobada", rechazada: "Rechazada", vencida: "Vencida" };
   const Q_BADGE = { borrador: "", enviada: "gw-badge--info", negociada: "gw-badge--info", aprobada: "gw-badge--ok", rechazada: "gw-badge--err", vencida: "gw-badge--warn" };
-  const Q_NEXT = { borrador: ["enviada"], enviada: ["negociada", "aprobada", "rechazada"], negociada: ["aprobada", "rechazada"], aprobada: ["rechazada"], rechazada: ["aprobada"], vencida: [] };
+  const Q_NEXT = { borrador: ["enviada", "aprobada", "rechazada"], enviada: ["negociada", "aprobada", "rechazada"], negociada: ["aprobada", "rechazada"], aprobada: ["rechazada"], rechazada: ["aprobada"], vencida: [] };
   let quoteRows = [];
   async function loadQuotes() {
     const box = $("opQuotes");
@@ -151,7 +151,7 @@
         if (q.meeting_notes) li.appendChild(el("p", "crm-sub", "Anotación: " + q.meeting_notes));
         const acts2 = el("div", "crm-card-actions");
         const v = el("a", "gw-btn gw-btn--secondary gw-btn--sm", "Abrir"); v.href = "/crm/cotizaciones/" + q.id; v.setAttribute("aria-label", "Abrir la cotización " + q.number); acts2.appendChild(v);
-        const p = el("a", "gw-btn gw-btn--secondary gw-btn--sm", "PDF"); p.href = "/api/crm/quotes/" + q.id + "/pdf"; p.target = "_blank"; p.rel = "noopener"; p.setAttribute("aria-label", "Descargar el PDF de la cotización " + q.number); acts2.appendChild(p);
+        const p = el("a", "gw-btn gw-btn--secondary gw-btn--sm", "Descargar PDF"); p.href = "/api/crm/quotes/" + q.id + "/pdf"; p.target = "_blank"; p.rel = "noopener"; p.setAttribute("aria-label", "Descargar el PDF de la cotización " + q.number); acts2.appendChild(p);
         const next = q.archived ? [] : (Q_NEXT[q.stage] || []);
         if (next.length) {
           const sel = el("select", "gw-select crm-quote-stage"); sel.setAttribute("aria-label", "Cambiar el estado de la cotización " + q.number); sel.dataset.quoteStage = String(q.id);
@@ -175,8 +175,14 @@
     if (!q) return;
     if ((to === "aprobada" || to === "rechazada") && !await showConfirm("", { variant: to === "rechazada" ? "warning" : "info", title: to === "aprobada" ? "Aprobar cotización" : "Rechazar cotización",
       text: "La cotización «" + (q.title || q.number) + "» pasa a «" + Q_STAGE[to] + "». La oportunidad no cambia de etapa por esto." + (to === "aprobada" ? " El inventario del evento tomará esta cotización." : ""), confirmLabel: Q_STAGE[to] })) return;
-    try { await api("POST", "/api/crm/quotes/" + q.id + "/stage", { stage: to, updated_at: q.updated_at }); showToast("Cotización en «" + Q_STAGE[to] + "».", "success"); loadQuotes(); } catch (err) { showToast(err.message, "error"); loadQuotes(); }
+    try { await api("POST", "/api/crm/quotes/" + q.id + "/stage", { stage: to, updated_at: q.updated_at }); showToast("Cotización en «" + Q_STAGE[to] + "».", "success"); loadQuotes(); } catch (err) { showToast(err.message, "error"); loadQuotes(); return; }
+    /* 12-dic-2026 (revisión de usabilidad): con una cotización aprobada, el paso siguiente natural es ganar la oportunidad (crea el evento). Se ofrece, nunca se hace solo. */
+    if (to === "aprobada" && opp && opp.outcome === "open") {
+      const won = document.querySelector("#opStages button[data-stage].is-won, #opStages button[data-stage][data-kind='won']") || Array.prototype.find.call(document.querySelectorAll("button[data-stage]"), (b) => { const s = stages().find((x) => x.id === Number(b.dataset.stage)); return s && s.kind === "won"; });
+      if (won && !won.disabled) won.click();          // abre la misma confirmación de siempre («Marcar como ganada… se crea el evento»); si dice que no, nada cambia
+    }
   });
+  $("opNewQuoteTop").addEventListener("click", () => $("opNewQuote").click());
   $("opNewQuote").addEventListener("click", async (e) => {
     if (!opp) return;
     const title = await showPrompt("Ponle un nombre que la distinga de las otras (por ejemplo «Con computadores»).", { title: "Nueva cotización para esta oportunidad", confirmLabel: "Crear y abrir" });

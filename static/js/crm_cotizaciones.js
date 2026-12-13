@@ -7,8 +7,8 @@
   const { $, el, api, qs, stateBlock, busy, dialog, field, input, select, errorBox } = X;
   const canAdmin = root.dataset.canAdmin === "1", PAGER_KEY = "crm_quotes";
   const f = { q: $("quoteQ"), stage: $("quoteStage"), archived: $("quoteArchived"), saved: $("quoteSaved") };
-  const STAGE = { borrador: "Borrador", enviada: "Enviada", negociada: "Negociada", aprobada: "Aprobada", rechazada: "Rechazada", vencida: "Vencida" };
-  const BADGE = { borrador: "", enviada: "gw-badge--info", negociada: "gw-badge--info", aprobada: "gw-badge--ok", rechazada: "gw-badge--warn", vencida: "gw-badge--warn" };
+  const STAGE = { borrador: "Borrador", enviada: "Enviada", negociada: "En negociación", aprobada: "Aprobada", rechazada: "Rechazada", vencida: "Vencida" };
+  const BADGE = { borrador: "", enviada: "gw-badge--info", negociada: "gw-badge--info", aprobada: "gw-badge--ok", rechazada: "gw-badge--err", vencida: "gw-badge--warn" };
   const money = (v, c) => c + " " + Number(v).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   let page = 1, seq = 0, savedFilters = [];
 
@@ -61,6 +61,7 @@
     const accPick = window.CRMX.accountPicker("nqAccount"), title = input("text", 200), err = errorBox();
     const body = el("div", "gw-stack"); body.appendChild(err);
     body.appendChild(window.CRMX.pickerField("nqAccount", "Cuenta", accPick, "Escribe parte del nombre, el código o el NIT y elige de la lista.")); body.appendChild(field("nqTitle", "Título de la cotización", title));
+    body.appendChild(el("p", "gw-hint", "¿Es para una oportunidad? Créala desde la oportunidad («Nueva cotización»): así queda ligada y, al ganar, el evento toma su inventario."));
     const d = dialog({ title: "Nueva cotización", bodyHtml: "", onEscape: () => d.close(), buttons: [{ id: "nqCancel", cls: "gw-btn--secondary", label: "Cancelar" }, { id: "nqSave", cls: "gw-btn--primary", label: "Crear" }] });
     d.dlg.querySelector(".gw-modal__body").replaceChildren(body);
     accPick.focus();

@@ -79,5 +79,5 @@ def test_a_bad_row_is_rejected_without_values_and_the_rest_continues(client, fac
 
 
 def test_only_admins_can_use_the_importer(client, factory, crm_on, tmp_path):
-    staff_client(client, factory, "comercial", "com_imp")
-    assert client.get("/api/crm/import/runs").status_code == 403
+    staff_client(client, factory, "coordinador", "com_imp")
+    assert client.get("/api/crm/import/runs").status_code == 403          # 12-dic-2026: la comercial tiene todo el CRM; quien queda fuera es el coordinador

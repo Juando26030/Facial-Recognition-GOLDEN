@@ -179,7 +179,7 @@ def test_c3_page_routes_exist_and_the_catalog_page_is_admin_only():
     for route in ('"/crm/cotizaciones"', '"/crm/cotizaciones/{quote_id}"', '"/crm/buscar"', '"/crm/productos"'):
         assert f"@app.get({route})" in main
     block = main.split('@app.get("/crm/productos")', 1)[1].split("@app.get", 1)[0]
-    assert '_require_page_role(request, "admin")' in block
+    assert '_require_page_role(request, "comercial")' in block
     init = _read("app/crm/__init__.py")
     assert '"cotizaciones"' in init.split("SECTIONS_BUILT", 1)[1] and '"buscar"' in init.split("SECTIONS_BUILT", 1)[1]
 
