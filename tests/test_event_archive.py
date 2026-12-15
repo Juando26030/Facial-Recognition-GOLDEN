@@ -22,8 +22,8 @@ def _ids(client, url="/api/events", **params):
 
 def test_sources_guard_roles():
     from app.routers import events
-    assert 'require_role("coordinador")' in inspect.getsource(events.archive_event)          # 15-dic-2026: coordinador en adelante
-    assert 'require_role("coordinador")' in inspect.getsource(events.restore_event)
+    assert 'require_role_excluding("coordinador", ("comercial",))' in inspect.getsource(events.archive_event)          # 15-dic-2026: coordinador en adelante
+    assert 'require_role_excluding("coordinador", ("comercial",))' in inspect.getsource(events.restore_event)
     assert 'require_role("super_admin")' in inspect.getsource(events.delete_event)
 
 

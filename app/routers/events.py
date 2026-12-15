@@ -30,7 +30,7 @@ from app.routers.event_docs import delete_event_files
 from app.routers.forms import delete_form_rows
 from app import queue_svc
 from app.routers.areas_inventory import delete_event_modules
-from app.auth import assert_event_scope, assert_event_tenant, effective_roles, is_inventory_only, scope_events_query, get_current_staff, get_event_for_staff, hash_password, require_role
+from app.auth import assert_event_scope, assert_event_tenant, effective_roles, is_inventory_only, scope_events_query, get_current_staff, get_event_for_staff, hash_password, require_role, require_role_excluding
 from app.cities_data import COUNTRY_CITIES
 
 router = APIRouter()
@@ -1300,7 +1300,7 @@ def _event_for_admin(db: Session, staff: StaffUser, event_id: int) -> Event:
 
 
 @router.post("/events/{event_id}/archive")
-def archive_event(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
+def archive_event(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",)))):
     """Archivar = ocultar de las listas y dejar el evento de solo lectura (sin registro ni formularios públicos). Solo eventos FINALIZADOS. No borra nada; un coordinador o superior lo restaura."""
     event = _event_for_admin(db, staff, event_id)
     reason = event_archive.block_reason(event)
@@ -1313,7 +1313,7 @@ def archive_event(event_id: int, db: Session = Depends(get_db), staff: StaffUser
 
 
 @router.post("/events/{event_id}/restore")
-def restore_event(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
+def restore_event(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",)))):
     """Restaura un evento archivado. Si lo archivó el Job a los 90 días (L7), solo lo restaura un super_admin. Los formularios públicos siguen cerrados (se reabren a mano)."""
     event = _event_for_admin(db, staff, event_id)
     if event.archived_at is None:
@@ -1343,7 +1343,7 @@ def _revert_counts(db: Session, event_id: int) -> dict:
 
 
 @router.get("/events/{event_id}/revert-to-created")
-def revert_to_created_info(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
+def revert_to_created_info(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",)))):
     """Lo que la ventana de confirmación muestra ANTES de devolver el evento a «Creado»: nombre, cuántas personas e ingresos tiene y si se puede. Solo lectura."""
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:
@@ -1359,7 +1359,7 @@ class RevertIn(BaseModel):
 
 
 @router.post("/events/{event_id}/revert-to-created")
-def revert_to_created(event_id: int, data: Optional[RevertIn] = None, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
+def revert_to_created(event_id: int, data: Optional[RevertIn] = None, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",)))):
     """Devuelve un evento «en curso» a «creado» (coordinador en adelante, 15-dic-2026). NO borra nada (ni personas, ni ingresos, ni consentimientos): solo cambia el estado y deja el rastro (quién, cuándo,
     motivo opcional y cuántas personas e ingresos tenía en `event_status_changes`). Mientras esté en «creado» el quiosco no registra ni reconoce; los quioscos sin red pueden sincronizar lo
     que registraron antes del cambio durante 7 días (`app/status_changes.py`). La cuenta de 7 días de la purga biométrica NO corre: solo cuenta desde «finalizado». Es el ÚNICO camino:
@@ -1388,7 +1388,7 @@ def revert_to_created(event_id: int, data: Optional[RevertIn] = None, db: Sessio
 
 
 @router.get("/events/{event_id}/status-changes")
-def list_status_changes(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
+def list_status_changes(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",)))):
     """Historial de retrocesos del evento y cuántos ingresos se sincronizaron sin hora válida (`doubtful`) para poder revisarlos. Sin datos personales."""
     event = db.query(Event).filter(Event.id == event_id).first()          # P5: mismo control de cliente y pertenencia que «Devolver a Creado»
     if not event:
