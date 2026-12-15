@@ -174,7 +174,10 @@ def deleted_field_keys(event: Event, fresh: bool = False) -> set:
     cached = event.__dict__.get("_gw_deleted_keys")
     if cached is not None and not fresh:
         return cached
-    db = object_session(event)
+    try:
+        db = object_session(event)
+    except Exception:          # objeto suelto que no es del modelo (pruebas con objetos simples): sin sesión
+        db = None
     keys = set()
     if db is not None and getattr(event, "id", None) is not None:
         keys = {k for (k,) in db.query(EventFieldConfig.field_key).filter(EventFieldConfig.event_id == event.id, EventFieldConfig.field_type == "deleted")}

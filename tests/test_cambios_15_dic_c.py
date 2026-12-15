@@ -250,6 +250,7 @@ def test_coordinator_is_never_refused_by_role_on_own_event_routes(client, factor
     login(client, "coord_walk")
     restricted = {p for (_m, p) in RESTRICTED_EVENT_ROUTES}
     checked = 0
+    seen = [r for r in app.routes if isinstance(r, APIRoute)]
     for route in app.routes:
         if not isinstance(route, APIRoute) or "GET" not in route.methods or "{event_id}" not in route.path or not route.path.startswith("/api/"):
             continue
@@ -264,7 +265,7 @@ def test_coordinator_is_never_refused_by_role_on_own_event_routes(client, factor
             pass
         assert not (r.status_code == 403 and "No tienes permiso para esta acción" in detail), f"{route.path} rechaza al coordinador por rol"
         checked += 1
-    assert checked > 20
+    assert checked > 20, f"revisadas {checked}; rutas APIRoute {len(seen)}; con event_id {sum('{event_id' in r.path for r in seen)}; ejemplo {[r.path for r in seen[:3]]}"
 
 
 def test_coordinator_sets_reprint_mode_on_own_event(client, factory):
