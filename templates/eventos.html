@@ -100,6 +100,7 @@
           </select></div>
         <div class="gw-field"><label class="gw-check"><input type="checkbox" id="showArchivedEvents"> Ver archivados</label></div>
         {% endif %}
+        {% if staff_role == "coordinador" %}<div class="gw-field"><label class="gw-check"><input type="checkbox" id="showArchivedEvents"> Ver archivados</label></div>{% endif %}
       </div>
     </section>
 
@@ -189,7 +190,7 @@ function eventCard(e) {
 
 const STAFF_ROLE = {{ staff_role|tojson }};
 const CAN_DUP = ["coordinador", "comercial", "admin", "super_admin"].includes(STAFF_ROLE) && !{{ 'true' if (event_only_session is defined and event_only_session(request)) else 'false' }} && !{{ 'true' if local_server else 'false' }};          // servidor local: no duplica (los eventos bajan de la nube)      // duplicar un evento: igual que crearlos (el servidor lo vuelve a exigir)
-const CAN_REVERT = STAFF_ROLE === "admin" || STAFF_ROLE === "super_admin";      // devolver «En proceso» a «Creado»: solo admin y super_admin
+const CAN_REVERT = ["coordinador", "admin", "super_admin"].includes(STAFF_ROLE);      // devolver «En proceso» a «Creado», archivar y restaurar: coordinador en adelante (15-dic-2026)
 const STAFF_ID = {{ staff_id if staff_id is not none else 'null' }};
 
 let searchTimer = null;

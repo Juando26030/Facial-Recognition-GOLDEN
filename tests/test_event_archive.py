@@ -22,8 +22,8 @@ def _ids(client, url="/api/events", **params):
 
 def test_sources_guard_roles():
     from app.routers import events
-    assert 'require_role("admin")' in inspect.getsource(events.archive_event)
-    assert 'require_role("admin")' in inspect.getsource(events.restore_event)
+    assert 'require_role("coordinador")' in inspect.getsource(events.archive_event)          # 15-dic-2026: coordinador en adelante
+    assert 'require_role("coordinador")' in inspect.getsource(events.restore_event)
     assert 'require_role("super_admin")' in inspect.getsource(events.delete_event)
 
 
@@ -39,8 +39,8 @@ def test_only_finished_events_can_be_archived(client, factory, db):
     assert client.post(f"/api/events/{ev.id}/archive").status_code == 400            # ya archivado
 
 
-@pytest.mark.parametrize("role", ["coordinador", "comercial"])
-def test_below_admin_cannot_archive_restore_or_list_archived(client, factory, db, role):
+@pytest.mark.parametrize("role", ["comercial"])
+def test_below_coordinator_cannot_archive_restore_or_list_archived(client, factory, db, role):
     ev = _finished(factory, db)
     factory.staff(role, "actor")
     login(client, "actor")

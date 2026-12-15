@@ -61,7 +61,7 @@
     if (busy || next === STATUS) return;
     busy = true;
     try {
-      if (STATUS === 'en_proceso' && next === 'creado' && (ROLE === 'admin' || ROLE === 'super_admin') && window.revertEventToCreated) {
+      if (STATUS === 'en_proceso' && next === 'creado' && (ROLE === 'coordinador' || ROLE === 'admin' || ROLE === 'super_admin') && window.revertEventToCreated) {
         if (await window.revertEventToCreated(EVENT_ID)) done('creado');          // el retroceso tiene su propia ventana y su rastro (solo admin)
         return;
       }

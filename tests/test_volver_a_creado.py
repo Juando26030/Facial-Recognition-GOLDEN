@@ -36,8 +36,8 @@ def _counts(db, ev):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ permisos
-@pytest.mark.parametrize("role, expected", [("digitador", 403), ("cliente", 403), ("coordinador", 403), ("comercial", 403), ("admin", 200), ("super_admin", 200)])
-def test_only_admin_and_super_admin_can_revert(client, factory, db, role, expected):
+@pytest.mark.parametrize("role, expected", [("digitador", 403), ("cliente", 403), ("coordinador", 200), ("comercial", 403), ("admin", 200), ("super_admin", 200)])
+def test_from_coordinator_up_can_revert(client, factory, db, role, expected):
     ev = _live(factory, db)
     staff = factory.staff(role, "quien")
     if role in ("digitador", "cliente"):
@@ -271,8 +271,8 @@ def test_sync_is_unchanged_for_an_event_in_progress(client, factory, db):
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ pantalla
-@pytest.mark.parametrize("role, can", [("admin", True), ("super_admin", True), ("coordinador", False)])
-def test_the_events_screens_offer_the_button_only_to_admin_and_super_admin(client, factory, role, can):
+@pytest.mark.parametrize("role, can", [("admin", True), ("super_admin", True), ("coordinador", True)])
+def test_the_events_screens_offer_the_button_from_coordinator_up(client, factory, role, can):
     factory.staff(role, "quien")
     login(client, "quien")
     for path in ("/eventos", "/clientes"):
@@ -281,6 +281,6 @@ def test_the_events_screens_offer_the_button_only_to_admin_and_super_admin(clien
         # el botón lo pinta la plantilla de Eventos o, en Clientes desde la Fase 1.8, gw-clientes.js
         assert "data-revert-event" in page or "data-revert-event" in open("static/js/gw-clientes.js", encoding="utf-8").read()
     page = client.get("/eventos").text
-    assert ('const CAN_REVERT = STAFF_ROLE === "admin" || STAFF_ROLE === "super_admin"' in page) and (f'const STAFF_ROLE = "{role}"' in page)
+    assert ('const CAN_REVERT = ["coordinador", "admin", "super_admin"].includes(STAFF_ROLE)' in page) and (f'const STAFF_ROLE = "{role}"' in page)
     js = open("static/js/revert-event.js", encoding="utf-8").read()
     assert "showConfirm(" in js and "alert(" not in js and "confirm(" not in js.replace("showConfirm(", "") and "dejará de registrar y reconocer" in js

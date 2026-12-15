@@ -1,4 +1,4 @@
-/* Devolver un evento «En proceso» a «Creado» (solo admin y super_admin; app/routers/events.py `revert_to_created`).
+/* Devolver un evento «En proceso» a «Creado» (coordinador en adelante; app/routers/events.py `revert_to_created`).
    `revertEventToCreated(eventId)` muestra la ventana de confirmación (nombre del evento, cuántas personas e ingresos tiene y el aviso del quiosco), pide un motivo opcional y llama al servidor.
    Devuelve una promesa con true si el evento volvió a «Creado». No borra nada. Requiere toast.js. */
 (function () {

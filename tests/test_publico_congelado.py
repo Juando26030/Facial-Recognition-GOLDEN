@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # 3-dic-2026, pedidos de Juan David del bloque de diciembre (docs/30): roulette_display.html gana la voz opcional que lee al ganador (fase 5) y deja de consultar con la pestaña
 # oculta o sin sorteos (fase 8, costo de Neon); digital_badge.html gana los botones «Mi cartón de bingo» y «Votar en la asamblea» y solo pide códigos QR con la página a la vista.
 # Sin cambios en textos legales, en el QR de entrada ni en la impresión. Huellas renovadas.
-# 15-dic-2026 (PENDIENTE de confirmar con Juan David): badge-render.js gana los destinos del QR «Un enlace» y «Un archivo» (modos url/file; tamaño del QR y de la etiqueta intactos). Huella renovada por quien aplicó la revisión.
+# 15-dic-2026 (confirmado por Juan David el 15-dic-2026): badge-render.js gana los destinos del QR «Un enlace» y «Un archivo» (modos url/file; tamaño del QR y de la etiqueta intactos). Huella renovada por quien aplicó la revisión.
 FROZEN = {
     "templates/form_public.html": "1559922e5543d5b50c6a2484fe9f644b5783b6a92ebc8ffca3c7312598143517",
     "templates/aceptar.html": "a5331fff1d3c6a4056db7474136ec3133fdd0bf8620875664b489ca402af567d",

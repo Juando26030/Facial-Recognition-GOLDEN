@@ -2,6 +2,6 @@
    static/js/event-status-bar.js dentro de la franja «Cliente · Evento · Código». Sin script en línea: los datos van en atributos data-*. Requiere: event, staff_role. #}
 {% if event is defined and event and event.id is defined and event.status is defined and staff_role is defined and staff_role %}
 <script src="{{ url_for('static', path='js/gw-confirm-typed.js') }}" defer></script>
-{% if staff_role in ('admin', 'super_admin') %}<script src="{{ url_for('static', path='js/revert-event.js') }}" defer></script>{% endif %}
+{% if staff_role in ('coordinador', 'admin', 'super_admin') %}<script src="{{ url_for('static', path='js/revert-event.js') }}" defer></script>{% endif %}
 <script src="{{ url_for('static', path='js/event-status-bar.js') }}" defer data-event-id="{{ event.id }}" data-status="{{ event.status }}" data-state-name="{{ event.state.name if event.state else '' }}" data-role="{{ staff_role }}"></script>
 {% endif %}
