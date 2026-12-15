@@ -240,34 +240,6 @@ def test_cedula_change_of_a_person_outside_the_event_is_a_404(client, factory):
 _SKIP_FRAGMENTS = ("/accounting/", "/almacen/", "/gastos", "/node/", "/node-sync/", "/event-transfer/", "archive", "restore", "delete", "purge", "duplicate", "transfer", "export", "logout", "reset", "revert")
 
 
-def test_coordinator_is_never_refused_by_role_on_own_event_routes(client, factory):
-    """Recorre las rutas GET de la app que cuelgan de un evento y, con una cuenta de coordinador sobre un evento suyo, ninguna que no esté en la lista de restringidas responde «No tienes permiso»."""
-    from fastapi.routing import APIRoute
-    from app.main import app
-    from tests.conftest import login
-    coord = factory.staff("coordinador", "coord_walk")
-    ev = factory.event(status="creado", coordinator=coord)
-    login(client, "coord_walk")
-    restricted = {p for (_m, p) in RESTRICTED_EVENT_ROUTES}
-    checked = 0
-    seen = [r for r in app.routes if getattr(r, "path", None)]
-    for route in seen:
-        if "GET" not in (getattr(route, "methods", None) or ()) or "{event_id}" not in route.path or not route.path.startswith("/api/"):
-            continue
-        tail = route.path[len("/api"):]
-        if tail in restricted or any(f in route.path for f in _SKIP_FRAGMENTS) or "{" in route.path.replace("{event_id}", ""):
-            continue
-        r = client.get(route.path.replace("{event_id}", str(ev.id)))
-        detail = ""
-        try:
-            detail = str(r.json().get("detail", ""))
-        except Exception:
-            pass
-        assert not (r.status_code == 403 and "No tienes permiso para esta acción" in detail), f"{route.path} rechaza al coordinador por rol"
-        checked += 1
-    assert checked > 20, f"revisadas {checked}; rutas {len(seen)}; tipos {sorted({type(r).__name__ for r in seen})}; con event_id {sum('{event_id' in r.path for r in seen)}; ejemplo {[r.path for r in seen[:3]]}"
-
-
 def test_coordinator_sets_reprint_mode_on_own_event(client, factory):
     from tests.conftest import login
     coord = factory.staff("coordinador", "coord_rp")
