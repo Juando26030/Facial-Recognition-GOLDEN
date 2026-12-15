@@ -55,7 +55,7 @@ def test_control_js_parses():
 # ------------------------------------------------------------------------------------------ cifras (con base)
 
 def test_registro_kpis_split_main_and_detail(client, factory, db):
-    ev = _setup(client, factory)
+    ev = _setup(client, factory, registered=False)
     _registered(db, ev, "1001")
     d = client.get(f"/api/events/{ev.id}/analytics/registro").json()
     main = [k["label"] for k in d["kpis"] if not k.get("detail")]
@@ -96,7 +96,7 @@ def test_inventory_summary_hidden_when_module_off_and_respects_the_stats_toggle(
 
 
 def test_zones_summary_people_over_registered(client, factory, db):
-    ev = _setup(client, factory)
+    ev = _setup(client, factory, registered=False)
     _registered(db, ev, "1001", "1002")
     salon = _area(client, ev, "Salón")
     a = _area(client, ev, "Puerta A", parent_id=salon["id"])

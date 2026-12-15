@@ -27,6 +27,8 @@ from app import (
     event_history,
     biometric_setup,
     brandcolor,
+    category_rules,
+    chars_filter,
     digital_fields,
     idle,
     lastname,
@@ -66,6 +68,19 @@ CONFIGURABLE_FIXED_FIELDS = [
     ("opt_1", "Tipo de Asistente"),
     ("birth_date", "Fecha de nacimiento"),
 ]
+
+
+ROSTER_HIDDEN_MARK = "carga_base"          # marca (en help_text) de un campo fijo oculto por la carga de la base (api._reset_event_fields): una carga que SÍ trae esa columna lo vuelve a mostrar
+NEW_EVENT_DROPPED_FIXED = ("opt_1",)          # 15-dic-2026: «Tipo de Asistente» ya no nace con cada evento nuevo (la categoría cumple ese papel); los eventos que ya lo tienen lo conservan y se puede quitar con «Borrar campo»
+
+
+def init_new_event_fields(db: Session, event: Event) -> None:
+    """Eventos NUEVOS: deja fuera de «Campos» lo que ya no se ofrece de fábrica (hoy «Tipo de Asistente»), con la misma marca que «Borrar campo» (DELETED_TYPE, sin migración).
+    No toca eventos existentes ni copias de ellos. Si más adelante alguien necesita ese dato, lo agrega como campo propio («Agregar campo»)."""
+    for key in NEW_EVENT_DROPPED_FIXED:
+        if not db.query(EventFieldConfig).filter_by(event_id=event.id, field_key=key).first():
+            db.add(EventFieldConfig(event_id=event.id, field_key=key, field_type=DELETED_TYPE, required=False, default_stat_enabled=False, help_text=ROSTER_HIDDEN_MARK))          # con la marca: una carga con la columna «Tipo de asistente» lo reactiva
+    db.flush()
 
 
 def _configurable_fields(event: Event):
@@ -132,6 +147,8 @@ def _with_card(cfg: dict, row) -> dict:
     cfg["show_in_card"] = _show_in_card(cfg["key"], row)
     cfg["edit_locked"] = bool(row is not None and row.edit_locked)          # 0171: bloqueado para los digitadores en «Editar persona» (app/field_locks.py); de fábrica NADA
     cfg["highlight"] = row.highlight_color if row is not None and valid_highlight(row.highlight_color) else None          # 0172: color para resaltarlo en Editar persona y en Registro
+    cfg["chars_capable"] = chars_filter.applies_to(cfg["key"], cfg.get("field_type") or "text_short")          # 0186: ¿admite el ajuste «Caracteres»? (solo texto escrito)
+    cfg["chars_mode"] = (chars_filter.STRICT if (row is not None and row.chars_mode == chars_filter.STRICT and cfg["chars_capable"]) else chars_filter.ALLOW_ALL)          # 0186: «» = permitir todo; «strict» = bloquear tildes y símbolos raros
     return cfg
 
 
@@ -151,7 +168,7 @@ def _serialize_base(key: str, default_label: str, row: Optional[EventFieldConfig
         return {
             "key": key, "label": label, "default_label": default_label, "locked": locked,
             "label_fixed": key == "certificate",
-            "required": bool(row.required) if (row and key in ("certificate", "digital_contact")) else False,
+            "required": bool(row.required) if (row and key in ("certificate", "digital_contact", "categories")) else False,          # 15-dic-2026: la categoría también puede ser obligatoria
             "field_type": {"categories": "categories", "certificate": "certificate", "digital_contact": "digital_contact", "birth_date": "date"}.get(key, "text_short"),
             "options": categories or [], "help_text": "",
             "default_stat_enabled": False, "default_chart_type": None, "default_stat_scope": "all",
@@ -203,6 +220,8 @@ def field_configs_for_event(db: Session, event: Event, include_virtual: bool = F
             cfg["required"] = last_required
         elif key == "code":
             cfg["required"] = bool(event.code_required)          # lo decide el interruptor del evento, no el diseño del formulario
+        elif key == "categories":
+            cfg["multi"] = bool(event.multi_category)          # 15-dic-2026: «Una persona puede tener más de una categoría» (casillas en vez de botones de opción)
         ordered.append((position, cfg))
     return [cfg for _, cfg in sorted(ordered, key=lambda pair: pair[0])]
 
@@ -536,7 +555,7 @@ def set_certificates_enabled(
 @router.get("/events/{event_id}/categories")
 def get_event_categories(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(get_current_staff)):
     event = get_event_for_staff(event_id, db, staff)
-    return {"categories": event.get_categories(), "badge_per_category": event.badge_per_category}
+    return {"categories": event.get_categories(), "badge_per_category": event.badge_per_category, "multi_category": bool(event.multi_category)}
 
 
 @router.put("/events/{event_id}/categories")
@@ -549,6 +568,8 @@ def set_event_categories(
     event = get_event_for_staff(event_id, db, staff)
     cleaned = []
     for name in (str(x).strip() for x in (data.get("categories") or [])):
+        if category_rules.is_none_label(name):          # 15-dic-2026: «Sin categoría» NO es una categoría: la persona sin categoría simplemente no tiene ninguna
+            continue
         if name and len(name) <= 40 and name.lower() not in {c.lower() for c in cleaned}:
             cleaned.append(name)
     if len(cleaned) > 30:
@@ -556,8 +577,12 @@ def set_event_categories(
     event.set_categories(cleaned)
     if not cleaned:
         event.badge_per_category = False
+    if "multi_category" in data:          # 15-dic-2026: «Una persona puede tener más de una categoría» (apagado = una sola, como siempre)
+        if not isinstance(data["multi_category"], bool):
+            raise HTTPException(status_code=400, detail="multi_category debe ser verdadero o falso")
+        event.multi_category = data["multi_category"]
     db.commit()
-    return {"categories": cleaned, "badge_per_category": event.badge_per_category}
+    return {"categories": cleaned, "badge_per_category": event.badge_per_category, "multi_category": bool(event.multi_category)}
 
 
 @router.post("/events/{event_id}/optional-fields")
@@ -627,6 +652,13 @@ def upsert_field_config(
         if not isinstance(data["edit_locked"], bool):
             raise HTTPException(status_code=400, detail="edit_locked debe ser verdadero o falso")
         row.edit_locked = data["edit_locked"]
+    if "chars_mode" in data:          # 0186: «Caracteres» del campo: «» = permitir todo, «strict» = bloquear tildes y símbolos raros
+        mode = chars_filter.parse_mode(data["chars_mode"])
+        if mode is None:
+            raise HTTPException(status_code=400, detail="«Caracteres» debe ser «Permitir todo» o «Bloquear tildes y símbolos raros»")
+        if mode == chars_filter.STRICT and not chars_filter.applies_to(field_key, str(data.get("field_type") or row.field_type or "text_short")):
+            raise HTTPException(status_code=400, detail="«Caracteres» solo aplica a campos de texto escrito (no a listas, fechas, casillas ni a la categoría)")
+        row.chars_mode = mode or None
     if "highlight" in data:          # 0172: «Resaltar»: None/"" = sin resaltar; si no, un color «#rrggbb»
         hl = data["highlight"]
         if hl in (None, "", False):
@@ -648,7 +680,7 @@ def upsert_field_config(
 
     if field_key in LOCKED_KEYS:
         # Identidad y Categoría: solo etiqueta y posición. Certificado: solo posición y obligatorio.
-        row.required = bool(data.get("required", False)) if field_key in ("certificate", "digital_contact") else False
+        row.required = bool(data.get("required", False)) if field_key in ("certificate", "digital_contact", "categories") else False          # 15-dic-2026: la categoría puede ser obligatoria
         row.field_type, row.default_stat_enabled, row.default_chart_type = "text_short", False, None
         row.set_options([])
         db.commit()

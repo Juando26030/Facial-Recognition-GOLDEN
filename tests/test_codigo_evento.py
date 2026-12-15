@@ -79,7 +79,7 @@ def test_find_user_by_id_first_then_by_code(db, factory):
 
 def test_zone_and_inventory_scans_accept_the_code(client, factory, db):
     ev = _setup(client, factory)
-    factory.person(ev, "1001")
+    factory.person(ev, "1001", registered=True)          # zonas e inventario solo operan con personas registradas
     _enable(client, ev)
     _give(db, ev, "1001", "QR-1")
     area = client.post(f"/api/events/{ev.id}/areas", json={"name": "VIP"}).json()

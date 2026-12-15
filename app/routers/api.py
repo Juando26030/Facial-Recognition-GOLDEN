@@ -26,12 +26,12 @@ from app.database import get_db
 from app.models import Event, EventStaffAuthorization, User, AccessLog, EventAttendee, PersonChange, PersonChangeLog, PrintLog, StaffUser, BulkJob
 from app.biometrics import BiometricEngine
 from app.reports import ReportManager
-from app import testperson, person_code, name_index, notify_hooks
+from app import testperson, person_code, name_index, notify_hooks, event_person
 from app.auth import ROLE_HIERARCHY, effective_roles, get_current_staff, get_event_for_staff, require_event_in_progress, require_role, require_role_excluding, require_role_or_client
 from app import formsvc, status_changes, regtime, roster_append, biometric_setup, bulk_jobs, bulk_steps, crypto, event_rules, faces_version, minors, privacy, roster_columns, security, digital_badge, faces, heavy, legal_texts, uploads, safe_limits
 from app import consent as consent_mod
 from app.eventpeople import member_ids, person_of_event as _person_of_event      # nombre histórico; la regla vive en app/eventpeople.py
-from app import roster_dups, roster_text, personform, lastname, formfiles, enroll as enroll_mod
+from app import roster_dups, roster_text, personform, lastname, formfiles, chars_filter, category_rules, enroll as enroll_mod
 from app.storage import get_storage, photo_key
 from app.email_check import check_email
 from app.routers import parametros, signatures
@@ -63,7 +63,7 @@ def person_missing_required(db: Session, event: Event, user: User) -> list:
     labels = set(_missing_required_fields(field_configs, values))
     if _last_name_error(field_configs, user.last_name):                      # 19-nov-2026: el apellido obligatorio también cuenta (`_missing_required_fields` lo salta porque no viaja en `values`)
         labels.add(_last_name_label(field_configs))
-    if attendee is not None and not attendee.get_categories():              # «Tipo de asistente» obligatorio y sin elegir
+    if attendee is not None and not testperson.is_test(user.id) and not category_rules.keep(attendee.get_categories(), True):              # categoría obligatoria y sin elegir una real (un «Sin categoría» viejo cuenta como sin elegir)
         labels.update(c["label"] for c in all_configs if c["field_type"] == "categories" and c["required"])
     return [{"key": c["key"], "label": c["label"]} for c in all_configs if c["required"] and c["key"] != "code" and c["label"] in labels] + code_missing
 
@@ -79,7 +79,7 @@ def _missing_required_fields(field_configs: list, values: dict) -> list:
     alcance). Un campo booleano "obligatorio" exige estar marcado (true), no solo presente."""
     missing = []
     for cfg in field_configs:
-        if not cfg["required"] or cfg["key"] == "last_name":          # el apellido se comprueba aparte (`lastname.missing_message`): no viaja en `values`
+        if not cfg["required"] or cfg["key"] == "last_name" or cfg["field_type"] == "categories":          # la categoría se comprueba aparte (`_category_required_error`); el apellido se comprueba aparte (`lastname.missing_message`): no viaja en `values`
             continue
         value = values.get(cfg["key"])
         if cfg["field_type"] == "boolean":
@@ -349,6 +349,14 @@ def _text_case_or_400(value) -> str:
     return mode
 
 
+def _chars_or_400(value) -> str:
+    """Control «Caracteres especiales» de la carga (paso 2): '' = dejar como vienen; 'strict' = quitar tildes y símbolos raros (la ñ se conserva)."""
+    mode = chars_filter.parse_mode(value)
+    if mode is None:
+        raise HTTPException(status_code=400, detail="«Caracteres especiales» debe ser «Dejar como vienen» o «Quitar tildes y símbolos raros».")
+    return mode
+
+
 def _send_now(value) -> bool:
     """Casilla «Enviar ahora la escarapela» (2026-09-23): por defecto SÍ. Guardar a una persona ya no reenvía
     el enlace por sí solo; solo se envía si la casilla viene marcada. Ausente (una pantalla vieja en caché) = enviar,
@@ -452,7 +460,7 @@ def _clean_categories(event: Event, raw, auto_add: bool = False) -> list:
     by_lower = {c.lower(): c for c in known}
     result = []
     for name in (str(x).strip() for x in (raw or [])):
-        if not name:
+        if not name or category_rules.is_none_label(name):          # 15-dic-2026: «Sin categoría» NO es una categoría: vacío = sin categoría, nunca se guarda esa frase ni se agrega al evento
             continue
         canonical = by_lower.get(name.lower())
         if not canonical and auto_add:
@@ -463,7 +471,33 @@ def _clean_categories(event: Event, raw, auto_add: bool = False) -> list:
             result.append(canonical)
     if auto_add:
         event.set_categories(known)
-    return result[:1]          # UNA sola categoría por persona (19-nov-2026): define su escarapela y su formulario; si llegan varias, vale la primera
+    return category_rules.keep(result, bool(event.multi_category))          # UNA sola categoría por persona (19-nov-2026; si llegan varias vale la primera) salvo que el evento active «Una persona puede tener más de una categoría» (15-dic-2026)
+
+
+def _chars_errors(field_configs: list, values: dict, only: Optional[set] = None, stored: Optional[dict] = None) -> list:
+    """15-dic-2026: «Caracteres» por campo (app/chars_filter.py). Mensajes (uno por campo) de lo que escribió una persona y el campo no admite; vacío = todo bien. `only` limita a las claves tocadas
+    (editar un dato no debe frenarse por otro que ya estaba guardado antes de activar la regla). `stored` = lo que la persona ya tenía guardado: un carácter malo que YA estaba ahí (sin distinguir
+    mayúsculas) no se rechaza, así activar la regla no impide editar a quien ya tiene «JOSÉ». Solo escritura MANUAL: las cargas masivas limpian en vez de rechazar (roster_text.apply)."""
+    out = []
+    for cfg in field_configs:
+        key = cfg["key"]
+        if cfg.get("chars_mode") != chars_filter.STRICT or (only is not None and key not in only):
+            continue
+        bad = chars_filter.bad_chars(values.get(key), key)
+        if bad and stored is not None:
+            before = {c.lower() for c in chars_filter.bad_chars(stored.get(key), key)}
+            bad = [c for c in bad if c.lower() not in before]
+        if bad:
+            out.append(chars_filter.message(cfg["label"], bad))
+    return out
+
+
+def _category_required_error(event: Event, field_configs: list, categories: list) -> Optional[str]:
+    """15-dic-2026: con categorías definidas y la fila «Categoría» marcada Obligatoria, hay que elegir una real (nunca «Sin categoría»)."""
+    cfg = next((c for c in field_configs if c["key"] == "categories"), None)
+    if cfg and cfg.get("required") and event.get_categories() and not category_rules.keep(categories, True):
+        return category_rules.REQUIRED_MSG
+    return None
 
 
 def _already_checked_in(db: Session, event_id: int, user_id: str) -> bool:
@@ -1304,6 +1338,16 @@ def _outbox_edit_person(db: Session, event: Event, staff: StaffUser, op_id: str,
     bad = _invalid_email_fields([c for c in field_configs if c["key"] in touched], final)
     if bad:
         return {"op_id": op_id, "result": "error", "detail": _bad_value_prefix(bad) + "; ".join(bad)}
+    if not testperson.is_test(user.id):          # 15-dic-2026: «Caracteres» (solo lo que esta edición escribió y no estaba ya guardado) y categoría obligatoria, igual que PATCH /users/{id}
+        stored = {k: getattr(user, k, None) for k in ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1")}
+        stored.update(user.get_extras())
+        chars_bad = _chars_errors(field_configs, {**changes, **extras}, touched, stored)
+        if chars_bad:
+            return {"op_id": op_id, "result": "error", "detail": " ".join(chars_bad)}
+        if categories is not None or not _already_checked_in(db, event.id, user.id):
+            cat_bad = _category_required_error(event, field_configs, categories if categories is not None else (attendee.get_categories() if attendee else []))
+            if cat_bad:
+                return {"op_id": op_id, "result": "error", "detail": cat_bad}
     missing = _missing_required_fields(field_configs, final)
     if _last_name_error(field_configs, changes.get("last_name") or user.last_name):
         missing = missing + [_last_name_label(field_configs)]
@@ -1321,6 +1365,10 @@ def _outbox_edit_person(db: Session, event: Event, staff: StaffUser, op_id: str,
                 merged.update(extras)
                 user.set_extras(merged)
             person_history.record(db, user, history_before, event_id=event.id, staff_id=staff.id, source="outbox")
+            if person_code.linked_key(event):          # 0187: campo enlazado como código
+                _lc, _lp = person_code.sync_from_link(db, event, user)
+                if _lp:
+                    warnings.append(f"El campo que se usa como código no sirve para esta persona: {_lp}")
             if categories is not None or contact is not None or certificate is not None:
                 _upsert_attendee(db, event.id, user.id, event.tenant_id, categories, certificate=certificate, digital_contact=contact)
             db.add(AccessLog(tenant_id=event.tenant_id, user_id=user.id, record_type="Actualizado", event_id=event.id, registered_by_staff_id=staff.id, client_id=op_id, timestamp=when))
@@ -1522,6 +1570,11 @@ def update_user(
         # real (`User.extra_fields`) es un Text con JSON serializado a mano (`get_extras()`/
         # `set_extras()`), no un dict crudo; asignarlo directo lo corrompería.
         history_before = person_history.snapshot(user)          # historial de cambios por persona (Fase 10 E): lo de ANTES de editar
+        _linked_before = person_code.linked_value(event, user)          # lo que decía el campo enlazado ANTES de tocar nada
+        stored_values = {k: getattr(user, k, None) for k in ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1")}
+        stored_values.update(user.get_extras())          # lo ya guardado: «Caracteres» no rechaza lo que ya estaba (F2)
+        touched = set(data.keys()) | set((data.get("extra_fields") or {}).keys() if isinstance(data.get("extra_fields"), dict) else [])          # 15-dic-2026: «Caracteres» solo revisa lo que ESTA edición escribió
+        typed_values = {**{k: v for k, v in data.items() if isinstance(v, str)}, **{k: v for k, v in (data.get("extra_fields") or {}).items() if isinstance(v, str)}} if isinstance(data.get("extra_fields") or {}, dict) else {}
         categories = data.pop("categories", None)  # ítem 14: por evento (EventAttendee), no una columna de User
         if categories is not None:
             _upsert_attendee(db, event.id, user.id, event.tenant_id, _clean_categories(event, categories))
@@ -1562,6 +1615,10 @@ def update_user(
         data.pop("tenant_id", None)
         for key, value in _clean_user_fields(data).items():
             setattr(user, key, value)
+        if person_code.linked_key(event):          # 0187: el campo enlazado manda el código; solo se rechaza si ESTA edición cambió ese campo a un valor que no sirve (no se bloquea editar otros datos)
+            _linked_code, _linked_problem = person_code.sync_from_link(db, event, user)
+            if _linked_problem and person_code.linked_value(event, user) != _linked_before:
+                raise HTTPException(status_code=400, detail=f"El campo que se usa como código no sirve para esta persona: {_linked_problem}")
         if birth_change:
             was_minor = minors.is_minor(user.birth_date)
             db.add(PersonChange(tenant_id=event.tenant_id, event_id=event.id, user_id=user.id, staff_user_id=staff.id, kind="birth_date",
@@ -1590,6 +1647,12 @@ def update_user(
         missing = _missing_required_fields(field_configs, final_values)
         if missing:
             raise HTTPException(status_code=400, detail=f"Faltan campos obligatorios: {', '.join(missing)}")
+        cat_error = None if (testperson.is_test(user.id) or not (categories is not None or not _already_checked_in(db, event.id, user.id))) else _category_required_error(event, field_configs, (_clean_categories(event, categories) if categories is not None else (attendee.get_categories() if attendee else [])))
+        if cat_error:
+            raise HTTPException(status_code=400, detail=cat_error)
+        chars_errors = [] if testperson.is_test(user.id) else _chars_errors(field_configs, typed_values, touched, stored_values)
+        if chars_errors:
+            raise HTTPException(status_code=400, detail=" ".join(chars_errors))
         last_error = None if testperson.is_test(user.id) else _last_name_error(field_configs, user.last_name)
         if last_error:
             raise HTTPException(status_code=400, detail=last_error)
@@ -1646,47 +1709,50 @@ def update_user_cedula(
     if not user:
         raise HTTPException(status_code=404, detail="Persona no encontrada")
 
-    conflict = db.query(User).filter(User.id == new_id, User.tenant_id == event.tenant_id).first()
-    if conflict:
-        raise HTTPException(status_code=409, detail="Ya existe otra persona con esa cédula en este cliente")
+    # 15-dic-2026 (cada evento con su propia base): «ya existe» solo cuenta DENTRO de este evento (y su superevento, que comparte la base). Una cédula que existe en OTRO evento del cliente no
+    # bloquea: se une a esa persona en este evento, y la cédula vieja NO se renombra para los demás eventos (app/event_person.py: plan_cedula_change).
+    scope_ids = event_person.scope_event_ids(db, event)
+    if not event_person.in_scope(db, event, old_id, scope_ids):          # la persona no está en la base de ESTE evento: no se toca desde aquí
+        raise HTTPException(status_code=404, detail="Persona no encontrada en este evento")
+    if privacy.is_suppressed(db, event.tenant_id, new_id):
+        raise HTTPException(status_code=409, detail=SUPPRESSED_MSG)
+    target = db.query(User).filter(User.id == new_id, User.tenant_id == event.tenant_id).first()
+    plan = event_person.plan_cedula_change(in_scope_new=event_person.in_scope(db, event, new_id, scope_ids), elsewhere=event_person.elsewhere(db, event, old_id, scope_ids), target_exists=target is not None)
+    if plan["action"] == "reject":
+        raise HTTPException(status_code=409, detail="Ya hay otra persona con esa cédula en este evento")
     try:
         person_code.require_free_id(db, event, new_id)          # 0140: la nueva identificación no puede ser igual a un código ya usado en el evento
     except person_code.CodeError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
-    new_user = User(
-        id=new_id, tenant_id=user.tenant_id, first_name=user.first_name, last_name=user.last_name,
-        role=user.role, entity=user.entity, phone=user.phone, email=user.email,
-        opt_1=user.opt_1, opt_2=user.opt_2, extra_fields=user.extra_fields, face_encoding=user.face_encoding,
-        biometric_consent_at=user.biometric_consent_at, biometric_consent_source=user.biometric_consent_source,
-    )
-    db.add(new_user)
-    db.flush()  # el nuevo User debe existir antes de reapuntar las filas hijas hacia él
+    if plan["create_target"]:
+        new_user = User(
+            id=new_id, tenant_id=user.tenant_id, first_name=user.first_name, last_name=user.last_name,
+            role=user.role, entity=user.entity, phone=user.phone, email=user.email,
+            opt_1=user.opt_1, opt_2=user.opt_2, extra_fields=user.extra_fields, birth_date=user.birth_date, is_biometric_enabled=user.is_biometric_enabled,
+        )
+        if plan["copy_biometrics"]:          # la persona solo vivía aquí: se muda completa (rostro y constancia incluidos). Si la vieja sigue en otros eventos, la nueva NACE sin rostro ni consentimiento.
+            new_user.face_encoding, new_user.biometric_consent_at, new_user.biometric_consent_source = user.face_encoding, user.biometric_consent_at, user.biometric_consent_source
+            new_user.face_captured_at = user.face_captured_at
+        db.add(new_user)
+        db.flush()  # el nuevo User debe existir antes de reapuntar las filas hijas hacia él
 
-    db.query(EventAttendee).filter(
-        EventAttendee.user_id == old_id, EventAttendee.tenant_id == event.tenant_id
-    ).update({"user_id": new_id}, synchronize_session=False)
-    db.query(AccessLog).filter(
-        AccessLog.user_id == old_id, AccessLog.tenant_id == event.tenant_id
-    ).update({"user_id": new_id}, synchronize_session=False)
-    # PrintLog (Sprint 2.4 Fase 3, 2026-09-16) tiene la misma FK compuesta (user_id, tenant_id)
-    # que EventAttendee/AccessLog — bug real encontrado en Fase 7 (2026-09-16): faltaba
-    # reapuntarlo acá también, así que renombrar la cédula de alguien que ya se había impreso
-    # antes tumbaba este endpoint con un ForeignKeyViolation al borrar el User viejo más abajo.
-    db.query(PrintLog).filter(
-        PrintLog.user_id == old_id, PrintLog.tenant_id == event.tenant_id
-    ).update({"user_id": new_id}, synchronize_session=False)
-    db.query(PersonChangeLog).filter(PersonChangeLog.user_id == old_id, PersonChangeLog.tenant_id == event.tenant_id).update({"user_id": new_id}, synchronize_session=False)      # su historial de cambios la sigue
+    # Persona que solo vivía aquí: se mueve TODO su historial del cliente (como siempre). Si sigue en otros eventos: solo las filas de este evento (y su superevento).
+    # `move_person_rows` recorre las tablas del modelo con user_id + event_id (asistencias, accesos, impresiones, zonas, entregas, cambios, solicitudes…); el consentimiento (solo-INSERT) no se toca.
+    event_person.move_person_rows(db, event.tenant_id, old_id, new_id, scope_ids if plan["scope"] == "event" else None)
     person_history.record_id_change(db, event.tenant_id, new_id, old_id, event_id=event.id, staff_id=staff.id)
     db.flush()
 
-    db.delete(user)
-
-    signatures.rename_signatures(event.tenant_id, old_id, new_id)
-    enroll_mod.move_photos(event.tenant_id, old_id, new_id)          # la foto vigente y la pendiente siguen a la persona
+    if plan["delete_old"]:
+        db.delete(user)
+        signatures.rename_signatures(event.tenant_id, old_id, new_id)
+        if plan["create_target"]:
+            enroll_mod.move_photos(event.tenant_id, old_id, new_id)          # la foto vigente y la pendiente siguen a la persona
+        else:
+            enroll_mod.delete_photos(event.tenant_id, old_id, all_versions=True)          # se unió a una cédula que ya existía: el rostro de la vieja (huérfana) no se conserva
 
     db.commit()
-    return {"message": "Cédula actualizada correctamente", "new_id": new_id}
+    return {"message": "Cédula actualizada correctamente", "new_id": new_id, **({"kept_old": True} if not plan["delete_old"] else {})}
 
 
 @router.delete("/users/{user_id}/logs")
@@ -1733,7 +1799,7 @@ def delete_user_from_event(
     # 26-oct-2026 (A2): TODO lo de la persona en este evento, sin dejar huérfanos. Antes quedaban el historial de impresión (print_logs, con llave hacia la persona: al borrarla del todo
     # el servidor fallaba), los trabajos de impresión compartida, movimientos de áreas, entregas de inventario, envíos de enlaces y el historial de cambios. Lo legal (aceptación de la
     # persona: audit_consent_logs y web_acceptances) NO se toca: es un registro inmutable con su propia retención (app/consent.py, app/privacy.py).
-    from app.models import AcceptMailLog, AreaMovement, InventoryDelivery, PersonChange, PrintJob, PrintLog, ReprintRequest
+    from app.models import AcceptMailLog, AreaMovement, InventoryDelivery, PersonChange, PrintJob, ReprintRequest
     att_ids = [a for (a,) in db.query(EventAttendee.id).filter(EventAttendee.event_id == event_id, EventAttendee.user_id == user_id)]
     if att_ids:
         db.query(PrintJob).filter(PrintJob.event_id == event_id, PrintJob.attendee_id.in_(att_ids)).delete(synchronize_session=False)
@@ -1914,6 +1980,18 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
     event = get_event_for_staff(event_id, db, staff)
     event_archive.require_data_open(event, staff)
     require_event_in_progress(event)
+    _link = person_code.linked_key(event)
+    linked_warning = ""
+    if _link:          # 0187: con campo enlazado, el código sale de ese campo (si viene vacío, se respeta el que se haya escrito)
+        linked_code = person_code.value_from_person(_link, role, entity, opt_1, _parse_extra_fields(extra_fields))
+        code = linked_code or code
+        if linked_code and event.code_enabled and not event.code_required:          # 15-dic-2026: si el campo enlazado no sirve como código, la persona se registra SIN código y se avisa (no se pierde)
+            try:
+                person_code.validate(db, event, linked_code, id)
+                person_code.require_free_id(db, event, id)
+            except person_code.CodeError as exc:
+                linked_warning = f"⚠️ El campo enlazado como código no sirve ({exc}) — se registró sin código."
+                code = ""
     code_clean = _validated_code(db, event, id, code, enforce_required=(method != "autoregistro"))          # 0140: código opcional del evento (vacío si el evento no lo usa)
 
     extras = _parse_extra_fields(extra_fields)
@@ -1971,6 +2049,12 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
         _store_code(db, event, existing.id, code_clean)
         db.commit()
         reply = {"message": "Esta persona ya existía en el sistema — registrada para este evento.", **person_flags(db, event, existing.id)}
+        diff = event_person.different_fields({k: getattr(existing, k, "") for k in ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1")},
+                                             {"first_name": first_name, "last_name": last_name, "role": role, "entity": entity, "phone": phone, "email": email, "opt_1": opt_1}, ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1"))
+        if linked_warning:
+            reply["warning"] = linked_warning
+        if diff:          # 15-dic-2026: lo tecleado difiere de lo guardado (de otro evento): NO se pisa (la fila de la persona la comparten sus eventos); se avisa QUÉ campos para corregirlos con «Editar»
+            reply["kept_existing_fields"] = diff
         if contact_clean and event.digital_badge_enabled:
             reply["digital"] = _send_digital(db, event, existing, request) if _send_now(send_digital_now) else {"sent": False, "detail": "Correo guardado. La escarapela NO se envió (dejaste sin marcar «Enviar ahora la escarapela»)"}
         return reply
@@ -1980,6 +2064,12 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
     missing = _missing_required_fields(field_configs, final_values)
     if missing:
         raise HTTPException(status_code=400, detail=f"Faltan campos obligatorios: {', '.join(missing)}")
+    cat_error = None if testperson.is_test(id) else _category_required_error(event, field_configs, person_categories)
+    if cat_error:
+        raise HTTPException(status_code=400, detail=cat_error)
+    chars_errors = [] if testperson.is_test(id) else _chars_errors(field_configs, {"id": id, "first_name": first_name, "last_name": last_name, **final_values})
+    if chars_errors:
+        raise HTTPException(status_code=400, detail=" ".join(chars_errors))
     last_error = _last_name_error(field_configs, last_name)
     if last_error:
         raise HTTPException(status_code=400, detail=last_error)
@@ -2055,6 +2145,8 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
         get_storage().delete(enroll_mod.pending_photo_key(event.tenant_id, id))          # foto nueva de registro: una pendiente vieja ya no aplica (revisión 23-nov, A5)
 
     reply = {"message": "Usuario registrado exitosamente como Nuevo.", **person_flags(db, event, id)}
+    if linked_warning:
+        reply["warning"] = linked_warning
     if img_array is not None and not face_enc_json:
         reply["face_pending"] = "La foto quedó guardada; el reconocimiento facial se activa cuando la persona acepte en la pantalla de autorización."
     if minor:
@@ -2126,19 +2218,19 @@ def roster_template(event_id: int, db: Session = Depends(get_db), staff: StaffUs
 def bulk_roster(
     event_id: int = Form(...), roster_file: UploadFile = File(None), field_labels: str = Form(None), source_event_id: List[int] = Form(None), background: bool = Form(True),
     roster_upload: str = Form(None), overwrite_birth: str = Form(None), append_only: str = Form(None),
-    keep_duplicates: str = Form(None), text_case: str = Form(None), dup_offsets: str = Form(None),
+    keep_duplicates: str = Form(None), text_case: str = Form(None), dup_offsets: str = Form(None), chars_mode: str = Form(None),
     db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",))),
 ):
     """Carga de SOLO la base (Excel/CSV, sin fotos). Es la misma carga que `bulk_register`, pero esta ruta la sirve el servicio WEB (sin dlib): `bulk_register` vive en el servicio de BIOMETRÍA (ver
     app/appmode.py), que se apaga cuando no se usa y al arrancar carga el modelo facial: ese arranque en frío (~15 s) lo pagaba hasta una carga de una sola persona."""
     return bulk_register(event_id=event_id, roster_file=roster_file, zip_file=None, field_labels=field_labels, source_event_id=source_event_id, background=background, photos_authorized=None,
                          roster_upload=roster_upload, zip_upload=None, overwrite_birth=overwrite_birth, append_only=append_only,
-                         keep_duplicates=keep_duplicates, text_case=text_case, dup_offsets=dup_offsets, db=db, staff=staff)
+                         keep_duplicates=keep_duplicates, text_case=text_case, dup_offsets=dup_offsets, chars_mode=chars_mode, db=db, staff=staff)
 
 
 @router.post("/bulk_roster/preview")
 def bulk_roster_preview(
-    event_id: int = Form(...), roster_file: UploadFile = File(None), roster_upload: str = Form(None), keep_duplicates: str = Form(None), text_case: str = Form(None),
+    event_id: int = Form(...), roster_file: UploadFile = File(None), roster_upload: str = Form(None), keep_duplicates: str = Form(None), text_case: str = Form(None), chars_mode: str = Form(None),
     mode: str = Form("append"),
     db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",))),
 ):
@@ -2159,7 +2251,7 @@ def bulk_roster_preview(
         raise HTTPException(status_code=400, detail=roster_append.NEEDS_FILE)
     name = roster_up.filename if roster_up else roster_file.filename
     res = _bulk_register_impl(db, staff, event_id=event_id, roster_filename=name, content=content, zip_bytes=None, field_labels=None, source_event_id=None, step={"phase": "prepare", "preview": True}, append_only=append,
-                           keep_duplicates=_truthy(keep_duplicates), text_case=_text_case_or_400(text_case))
+                           keep_duplicates=_truthy(keep_duplicates), text_case=_text_case_or_400(text_case), chars_mode=_chars_or_400(chars_mode))
     db.rollback()          # nada se escribe; si algo quedó abierto, se descarta
     from app import roster_preview
     out = roster_append.preview(db, event, res["prepared"]) if append else {}
@@ -2172,7 +2264,7 @@ def bulk_register(
     event_id: int = Form(...), roster_file: UploadFile = File(None), zip_file: UploadFile = File(None),
     field_labels: str = Form(None), source_event_id: List[int] = Form(None), background: bool = Form(False), photos_authorized: str = Form(None),
     roster_upload: str = Form(None), zip_upload: str = Form(None), overwrite_birth: str = Form(None), append_only: str = Form(None),
-    keep_duplicates: str = Form(None), text_case: str = Form(None), dup_offsets: str = Form(None),
+    keep_duplicates: str = Form(None), text_case: str = Form(None), dup_offsets: str = Form(None), chars_mode: str = Form(None),
     db: Session = Depends(get_db), staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",))),
 ):
     """Carga masiva de la base del evento (ver `_bulk_register_impl` para las reglas). Con `background=true`
@@ -2182,6 +2274,7 @@ def bulk_register(
     event = get_event_for_staff(event_id, db, staff)  # 403/404 de acceso, de inmediato
     event_lease.assert_writable_by(event, staff)          # un solo escritor: con el evento en un servidor local, la nube solo lo ve
     event_archive.require_data_open(event, staff)
+    chars = _chars_or_400(chars_mode)          # 15-dic-2026: «Caracteres especiales» del paso 2
     case_mode, keep_dups = _text_case_or_400(text_case), _truthy(keep_duplicates)          # Plan 5: «Texto» y «No eliminar repetidos» (app/roster_text.py, app/roster_dups.py)
     append = _truthy(append_only)          # «solo agregar personas nuevas» (app/roster_append.py): se valida ANTES de leer nada
     if append and (zip_upload or (zip_file is not None and bool(zip_file.filename))):
@@ -2211,7 +2304,7 @@ def bulk_register(
         log.info("carga masiva: camino=%s motivo=%s backend=%s evento=%s", "pasos" if use_steps else ("job" if bulk_jobs.uses_cloud_run() else "hilo"), why,
                  os.getenv("BULK_BACKEND", "thread"), event.id)
     if background and bulk_jobs.uses_cloud_run() and not use_steps:      # el Job de Cloud Run: cargas con fotos; la base sola va por pasos (app/bulk_steps.py)
-        return _launch_bulk_cloud_run(db, event, staff, roster_file, zip_file, roster_upload, zip_upload, field_labels, source_event_id, zip_ignored, _truthy(overwrite_birth), case_mode, keep_dups, dup_offsets)
+        return _launch_bulk_cloud_run(db, event, staff, roster_file, zip_file, roster_upload, zip_upload, field_labels, source_event_id, zip_ignored, _truthy(overwrite_birth), case_mode, keep_dups, dup_offsets, chars)
     # Archivos grandes: llegan ya subidos al almacenamiento (`*_upload`, ver app/uploads.py); los chicos pueden seguir viniendo en la petición.
     roster_up = uploads.fetch(roster_upload, "bulk_roster", {"e": event_id})
     zip_up = uploads.fetch(zip_upload, "bulk_zip", {"e": event_id})
@@ -2220,7 +2313,7 @@ def bulk_register(
     zip_bytes = zip_up.content if zip_up else (zip_file.file.read() if (zip_file is not None and zip_file.filename) else None)
     args = dict(event_id=event_id, roster_filename=roster_filename,
                 content=content, zip_bytes=zip_bytes, field_labels=field_labels, source_event_id=source_event_id, zip_ignored=zip_ignored, overwrite_birth=_truthy(overwrite_birth), append_only=append,
-                text_case=case_mode, keep_duplicates=keep_dups, dup_offsets=dup_offsets)
+                text_case=case_mode, keep_duplicates=keep_dups, dup_offsets=dup_offsets, chars_mode=chars)
 
     def cleanup(result):
         # NEEDS_LABELS: el navegador reenvía la MISMA carga con los nombres de las columnas; los archivos temporales tienen que seguir ahí.
@@ -2247,7 +2340,7 @@ def bulk_register(
     return {"background": True, "job_id": job_id, "mode": "thread", "reason": why}
 
 
-def _launch_bulk_cloud_run(db, event, staff, roster_file, zip_file, roster_upload, zip_upload, field_labels, source_event_id, zip_ignored=False, overwrite_birth=False, text_case="", keep_duplicates=False, dup_offsets=None) -> dict:
+def _launch_bulk_cloud_run(db, event, staff, roster_file, zip_file, roster_upload, zip_upload, field_labels, source_event_id, zip_ignored=False, overwrite_birth=False, text_case="", keep_duplicates=False, dup_offsets=None, chars_mode="") -> dict:
     """BULK_BACKEND=cloudrun: la carga la ejecuta un Cloud Run Job. Aquí NO se descargan los archivos (un ZIP de 2 GB no cabe en el
     servicio web): solo se guardan sus tokens; los que vinieron en la petición se dejan antes en el almacenamiento (`uploads.stash`)."""
     scope = {"e": event.id}
@@ -2262,7 +2355,7 @@ def _launch_bulk_cloud_run(db, event, staff, roster_file, zip_file, roster_uploa
 
     spec = {"roster": token(roster_upload, roster_file, "bulk_roster"), "zip": token(zip_upload, zip_file, "bulk_zip"),
             "field_labels": field_labels, "source_event_id": source_event_id, "zip_ignored": zip_ignored, "overwrite_birth": overwrite_birth,
-            "text_case": text_case, "keep_duplicates": keep_duplicates, "dup_offsets": dup_offsets}
+            "text_case": text_case, "keep_duplicates": keep_duplicates, "dup_offsets": dup_offsets, "chars_mode": chars_mode}
     if bulk_jobs.active_job(db, event.id):
         raise HTTPException(status_code=409, detail="Ya hay una carga en curso para este evento — espera a que termine.")
     job_id = bulk_jobs.create_job(db, event.id, staff.id, spec)
@@ -2285,7 +2378,7 @@ def run_bulk_spec(db: Session, job, progress) -> dict:
         db, staff, event_id=event_id, roster_filename=roster_up.filename if roster_up else None, content=roster_up.content if roster_up else None,
         zip_bytes=zip_up.content if zip_up else None, field_labels=spec.get("field_labels"), source_event_id=spec.get("source_event_id"), progress=progress,
         zip_ignored=bool(spec.get("zip_ignored")), overwrite_birth=bool(spec.get("overwrite_birth")),
-        text_case=spec.get("text_case") or "", keep_duplicates=bool(spec.get("keep_duplicates")), dup_offsets=spec.get("dup_offsets"))
+        text_case=spec.get("text_case") or "", keep_duplicates=bool(spec.get("keep_duplicates")), dup_offsets=spec.get("dup_offsets"), chars_mode=spec.get("chars_mode") or "")
     if not (isinstance(result, dict) and result.get("result") == "NEEDS_LABELS"):     # NEEDS_LABELS: la misma carga vuelve con los nombres
         uploads.discard(roster_up, zip_up)
     return result
@@ -2338,7 +2431,7 @@ def bulk_job_status(
     return bulk_jobs.serialize(job, db)
 
 
-ROSTER_HIDDEN_MARK = "carga_base"          # marca (en help_text) de un campo fijo oculto por la carga; uno que el usuario borró a mano NO la lleva y no se vuelve a mostrar solo
+ROSTER_HIDDEN_MARK = parametros.ROSTER_HIDDEN_MARK          # marca (en help_text) de un campo fijo oculto por la carga; uno que el usuario borró a mano NO la lleva y no se vuelve a mostrar solo
 _FIXED_BY_COLUMN = {"cargo": "role", "entidad": "entity", "telefono": "phone", "correo": "email", "tipo de asistente": "opt_1"}      # columna canónica → campo fijo de Parámetros (DELETABLE_FIXED)
 
 
@@ -2363,13 +2456,26 @@ def _reset_event_fields(db: Session, event: Event, header_columns: dict, kept_la
 _CODE_KEYS = ("codigo", "código")
 
 
+def _row_code(event: Event, clean_row: dict) -> str:
+    """Código de una fila de la carga: el del campo ENLAZADO del evento (0187, «¿Ya existe en tu base con otro nombre de campo?») si trae valor; si no, la columna «código» de siempre."""
+    key = person_code.linked_key(event)
+    linked = person_code.value_from_row(key, clean_row, _normalize_optional_key) if key else ""
+    return linked or person_code.normalize(next((clean_row[k] for k in _CODE_KEYS if clean_row.get(k)), ""))
+
+
+def _row_code_is_linked(event: Event, clean_row: dict, code: str) -> bool:
+    """¿El código de la fila salió del campo ENLAZADO (y no de la columna «código»)?"""
+    key = person_code.linked_key(event)
+    return bool(key) and person_code.value_from_row(key, clean_row, _normalize_optional_key) == code
+
+
 def _bulk_code_state(db: Session, event: Event, row_infos: list):
     """0140: estado en memoria para validar los códigos de UNA tanda de la carga masiva sin una consulta por fila. None = el evento no usa código.
     `owner` = códigos ya usados en el evento (en minúsculas -> identificación); `id_clash` = códigos del archivo que son iguales a una identificación del cliente."""
     if not event.code_enabled:
         return None
     owner = {(c or "").lower(): uid for uid, c in db.query(EventAttendee.user_id, EventAttendee.code).filter(EventAttendee.event_id == event.id, EventAttendee.code.isnot(None))}
-    file_codes = {person_code.normalize(next((i["clean_row"][k] for k in _CODE_KEYS if i["clean_row"].get(k)), "")).lower() for i in row_infos}
+    file_codes = {_row_code(event, i["clean_row"]).lower() for i in row_infos}
     file_codes.discard("")
     id_clash = set()
     for part in _chunks(sorted(file_codes), _LOOKUP_CHUNK):
@@ -2398,7 +2504,7 @@ def _bulk_code_problem(state: dict, event: Event, identificador: str, code: str,
 
 def _bulk_register_impl(
     db: Session, staff: StaffUser, event_id: int, roster_filename, content, zip_bytes, field_labels, source_event_id, progress=None, zip_ignored: bool = False, overwrite_birth: bool = False, step: Optional[dict] = None, append_only: bool = False,
-    text_case: str = "", keep_duplicates: bool = False, dup_offsets=None,
+    text_case: str = "", keep_duplicates: bool = False, dup_offsets=None, chars_mode: str = "",
 ):
     """Carga la base de asistentes esperados para el evento — sirve para CUALQUIER método de
     registro (cédula, facial, QR futuro), no es exclusiva de facial. roster_file acepta .csv o
@@ -2475,7 +2581,8 @@ def _bulk_register_impl(
             configured = {k for (k,) in db.query(EventFieldConfig.field_key).filter(EventFieldConfig.event_id == event.id, EventFieldConfig.field_key.like("opcional\\_%", escape="\\"))}
             known_labels = {k: v for k, v in known_labels.items() if k in configured}
         header_columns, rows, columns_report, auto_labels = roster_columns.canonicalize(header_columns, rows, known_labels, create_fields=not append_only)
-        rows = roster_text.apply(rows, roster_text.parse_mode(text_case))
+        field_chars = {c["key"]: c["chars_mode"] for c in parametros.field_configs_for_event(db, event) if c.get("chars_mode")}          # 15-dic-2026: «Caracteres» de cada campo (en cargas se LIMPIA, no se rechaza)
+        rows = roster_text.apply(rows, roster_text.parse_mode(text_case), chars_mode, field_chars)
         phases.mark("columnas")
         # La fecha de nacimiento solo sirve para el control de menores del reconocimiento facial: sin rostro (y sin fotos que lo vayan a encender) la columna se ignora, con aviso.
         birth_used = bool(event.facial_enabled)          # una sola fuente de verdad: el paso guiado de Parámetros (la carga ya no enciende ni apaga el rostro)
@@ -2767,9 +2874,13 @@ def _bulk_register_impl(
 
                         row_code = ""
                         if code_state is not None:          # 0140: código opcional del evento (columna «código»); una fila con código inválido se omite
-                            row_code = person_code.normalize(next((clean_row[k] for k in _CODE_KEYS if clean_row.get(k)), ""))
+                            row_code = _row_code(event, clean_row)
                             known_att = attendees_by_user.get(identificador)
                             problem = _bulk_code_problem(code_state, event, identificador, row_code, known_att.code if known_att is not None else None)
+                            if problem and row_code and not event.code_required and not problem.startswith("la identificación") and _row_code_is_linked(event, clean_row, row_code):
+                                # 15-dic-2026: el código viene del campo ENLAZADO y no sirve (repetido, igual a una cédula...): la persona NO se pierde; se carga sin código y se avisa
+                                errors.append(f"⚠️ Fila {row_num}: el campo enlazado como código no sirve ({problem}) — se cargó sin código.")
+                                row_code, problem = "", None
                             if problem:
                                 where = info["id_cell"] or f"fila {row_num}"
                                 errors.append(f"❌ Fila {row_num} ({where}): se omitió, {problem}.")

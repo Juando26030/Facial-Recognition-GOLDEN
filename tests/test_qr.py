@@ -90,7 +90,7 @@ def test_registro_qr_needs_event_in_progress(client, factory):
 def _area_event(client, factory):
     factory.staff("admin", "root")
     ev = factory.event("en_proceso", auto_register=True)
-    factory.person(ev, "1001", "Ana", "Prueba")
+    factory.person(ev, "1001", "Ana", "Prueba", registered=True)
     login(client, "root")
     client.put(f"/api/events/{ev.id}/modules", json={"areas_enabled": True, "inventory_enabled": True})
     return ev

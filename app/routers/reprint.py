@@ -28,7 +28,7 @@ LINK_GET_MAX, LINK_POST_MAX, LINK_WINDOW_S = 40, 12, 600
 
 OPERATOR = require_role_excluding("digitador", ("comercial",))
 DECIDER = require_role_excluding("coordinador", ("comercial",))
-ADMIN = require_role("admin")
+ADMIN = require_role("admin")          # (ya no protege reprint-mode; queda por si otra ruta lo necesita)
 
 
 def _row(db: Session, r: ReprintRequest, event: Event = None) -> dict:
@@ -38,13 +38,15 @@ def _row(db: Session, r: ReprintRequest, event: Event = None) -> dict:
             "requested_by": reprint.staff_name(requester), "requested_at": reprint.iso(r.requested_at), "requested_hhmm": reprint.hhmm(r.requested_at), "expires_at": reprint.iso(r.expires_at), "status": r.status}
 
 
-# ------------------------------------------------------------------------------------------------ Parámetros (admin+)
+# ------------------------------------------------------------------------------------------------ Parámetros (coordinador+)
 @router.put("/events/{event_id}/reprint-mode")
-def set_mode(event_id: int, data: dict, db: Session = Depends(get_db), staff: StaffUser = Depends(ADMIN)):
-    """Reimpresión del evento: habilitada (por defecto) o deshabilitada. SOLO admin o super_admin."""
+def set_mode(event_id: int, data: dict, db: Session = Depends(get_db), staff: StaffUser = Depends(DECIDER)):
+    """Reimpresión del evento: habilitada (por defecto) o deshabilitada. Coordinador en adelante, sobre los eventos a los que tiene acceso (15-dic-2026: antes solo admin: era configuración del evento)."""
     event = get_event_for_staff(event_id, db, staff)
-    if not reprint.can_decide(event, staff):
+    if staff.tenant_id is not None and staff.tenant_id != event.tenant_id:
         raise HTTPException(status_code=404, detail="Evento no encontrado")      # otro cliente (tenant)
+    if not reprint.can_decide(event, staff):          # coordinador ASIGNADO a este evento o admin+: un coordinador de otro evento no lo cambia
+        raise HTTPException(status_code=403, detail="Solo el coordinador de este evento o un administrador cambia la reimpresión.")
     value = data.get("disabled")
     if not isinstance(value, bool):
         raise HTTPException(status_code=400, detail="«disabled» debe ser verdadero o falso")

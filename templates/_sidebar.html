@@ -14,6 +14,7 @@
 <script src="{{ url_for('static', path='js/notifications.js') }}" defer></script>
 <script src="{{ url_for('static', path='js/version-banner.js') }}" defer></script>
 <script src="{{ url_for('static', path='js/kiosk-back.js') }}" defer></script>
+{% include "_event_status_bar.html" %}
 <aside class="golden-sidebar" id="gwSidebar">
   <button type="button" class="golden-sidebar-hide" id="sidebarHideBtn" aria-label="Ocultar el menú lateral" title="Ocultar el menú"><svg class="gw-icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-chevron"/></svg> Ocultar menú</button>
   <nav>

@@ -57,6 +57,7 @@
 {% if text_case_json != "null" %}<script src="{{ url_for('static', path='js/text-case-default.js') }}"></script>{% endif %}
 <script>window.EVENT_REPRINT_DISABLED = {{ "true" if event.reprint_disabled else "false" }};</script>{# Fase 1B: reimpresión con permisos (static/js/reprint.js) #}
 <script src="{{ url_for('static', path='js/field-render.js') }}"></script>
+<script src="{{ url_for('static', path='js/chars-filter.js') }}"></script>
 {# Formulario de persona diseñado por el admin (Fase 1A, pieza 5): solo con PERSON_FORM_ENABLED y el evento con él prendido; si no, nada de esto se carga y la pantalla es la de siempre. #}
 {% if person_form_json != "null" %}<script src="{{ url_for('static', path='js/form-render.js') }}"></script>
 <script src="{{ url_for('static', path='js/person-form.js') }}"></script>{% endif %}
@@ -181,7 +182,7 @@
                     <table class="golden-table">
                         <thead>
                             <tr>
-                                <th scope="col" data-col="action">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th><th scope="col" data-col="last_name">{{ field_labels.last_name }}</th><th scope="col" data-col="opt_1">{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
+                                <th scope="col" data-col="action">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th><th scope="col" data-col="last_name">{{ field_labels.last_name }}</th><th scope="col" data-col="opt_1"{% if "opt_1" not in field_labels %} hidden{% endif %}>{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
                             </tr>
                         </thead>
                         <tbody id="directoryTableBody"></tbody>
@@ -291,7 +292,7 @@
                     <table class="golden-table">
                         <thead>
                             <tr>
-                                <th scope="col" data-col="action" data-gw-tour-step="2" data-gw-tour-title="2. Acredita" data-gw-tour-text="Cuando aparezca la persona, pulsa «Acreditar» en su fila. Si te equivocas, tienes unos segundos para deshacer.">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th><th scope="col" data-col="last_name">{{ field_labels.last_name }}</th><th scope="col" data-col="opt_1">{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
+                                <th scope="col" data-col="action" data-gw-tour-step="2" data-gw-tour-title="2. Acredita" data-gw-tour-text="Cuando aparezca la persona, pulsa «Acreditar» en su fila. Si te equivocas, tienes unos segundos para deshacer.">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th><th scope="col" data-col="last_name">{{ field_labels.last_name }}</th><th scope="col" data-col="opt_1"{% if "opt_1" not in field_labels %} hidden{% endif %}>{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
                             </tr>
                         </thead>
                         <tbody id="directoryTableBody"></tbody>

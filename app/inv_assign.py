@@ -44,9 +44,12 @@ def get_config(event) -> dict:
 
 def holder_fields(event) -> list:
     """Campos de la base de registro que pueden decir el producto o la cantidad del titular: Cargo, Entidad, Tipo de asistente y los campos opcionales del evento."""
-    out = [{"key": k, "label": label} for k, label in FIXED_HOLDER_FIELDS]
+    from app import person_code
+    gone = person_code.deleted_field_keys(event, fresh=True)          # un campo borrado en el evento (p. ej. «Tipo de asistente») ya no se ofrece
+    out = [{"key": k, "label": label} for k, label in FIXED_HOLDER_FIELDS if k not in gone]
     for key, label in sorted(event.get_optional_labels().items(), key=lambda kv: int(kv[0].split("_")[1])):
-        out.append({"key": key, "label": label})
+        if key not in gone:
+            out.append({"key": key, "label": label})
     return out
 
 
@@ -272,7 +275,8 @@ def deliver(db, event, staff, user: User, keys, everything: bool = False, preche
     recalculado después del candado, dos puestos a la vez no entregan dos veces lo mismo. Solo a personas REGISTRADAS."""
     from app import area_dwell_svc, subcat
     from app.routers.areas_inventory import multi_units_allowed
-    if not deps_mod.is_registered(db, event, user.id):
+    from app import event_person
+    if event_person.blocks_unregistered(user.id, deps_mod.is_registered(db, event, user.id)):          # la persona de prueba (PRUEBA) queda exenta, igual que /inventory/deliver
         raise HTTPException(status_code=409, detail=NOT_REGISTERED)
     lines = raw_lines(db, event, user)
     wanted_keys = [ln["key"] for ln in lines] if everything else [str(k) for k in (keys or [])]

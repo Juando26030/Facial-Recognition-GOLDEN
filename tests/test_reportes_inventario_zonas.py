@@ -79,7 +79,7 @@ def _setup(client, factory):
     factory.staff("admin", "root")
     ev = factory.event("en_proceso", auto_register=True)
     for ced, nom in (("1001", "Ana"), ("1002", "Beto"), ("1003", "Cami")):
-        factory.person(ev, ced, nom, "Prueba")
+        factory.person(ev, ced, nom, "Prueba", registered=True)
     login(client, "root")
     client.put(f"/api/events/{ev.id}/modules", json={"inventory_enabled": True, "areas_enabled": True})
     return ev

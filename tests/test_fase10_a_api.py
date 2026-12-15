@@ -18,7 +18,7 @@ def setup(client, factory, db):
     ev = factory.event("en_proceso", coordinator=coord, areas_enabled=True, inventory_enabled=True, start_date=date.today(), end_date=date.today(),
                        event_time_start="00:00", event_time_end="23:59")
     for uid in ("1001", "1002", "1003"):
-        factory.person(ev, uid)
+        factory.person(ev, uid, registered=True)
     factory.person(ev, "PRUEBA", first_name="Prueba")
     login(client, "coord")
     area = client.post(f"/api/events/{ev.id}/areas", json={"name": "Salón"}).json()

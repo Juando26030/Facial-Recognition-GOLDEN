@@ -31,6 +31,7 @@ from app import preprint as preprint_mod
 from app.routers import event_history as event_history_router      # Fase 5: historial de cambios del evento por campo
 from app.routers import clean_url as clean_url_router      # D2.5k: /inscripciones/<evento>/<formulario> (se registra al final)
 from app.routers import public_link as public_link_router
+from app.routers import qr_files as qr_files_router      # 15-dic-2026: archivo público de un QR de escarapela
 from app.routers import contacts as contacts_router      # Fase 8: contactos para expositores
 from app.routers import event_lease as event_lease_router
 from app.routers import selfreg as selfreg_router
@@ -554,6 +555,7 @@ _include(roulette.public_router)  # /r/<token>, pantalla del proyector (sin logi
 _include(certificates_public.router)  # /c/<token>, público (sin login) a propósito
 _include(certificates_public.staff_router, prefix="/api")
 _include(digital_public.router)  # /b/<token>, público (sin login) a propósito
+_include(qr_files_router.router)      # 15-dic-2026: /archivo/<token>/<nombre>, el archivo que abre un QR de escarapela (público, sin login; el token es la llave)
 _include(signatures.router, prefix="/api")
 _include(calendar_router.router, prefix="/api")
 _include(form_transfer.router, prefix="/api")      # exportar / importar un formulario entre entornos (solo admin)
@@ -1242,6 +1244,7 @@ def _resolve_kiosk_page(event_id: int, request: Request, db: Session, template_n
         "dependents_cfg_json": json.dumps(dependents_cfg).replace("</", "<\\/") if dependents_cfg else "null",        # 0161: campo «Dependientes» en «Editar persona»
         "reg_card_fields_json": json.dumps([{"key": c["key"], "label": c["label"], "type": c.get("field_type")} for c in field_configs_all if c.get("show_in_card")]).replace("</", "<\\/"),        # 0161: lo que se ve en la tarjeta de la persona en Registro
         "inventory_assigned": inv_assign.is_assigned(event),
+        "code_link_fields": inv_assign.holder_fields(event),          # 0187: campos que se pueden enlazar como código de la persona (mismos que «qué campo define el inventario»)
         "search_unified": os.getenv("SEARCH_UNIFIED", "1") != "0",       # Fase 1A: buscador único en el directorio; SEARCH_UNIFIED=0 vuelve a las 3 cajas
     }
     if template_name == "kiosk_registro.html" and context["contingency_enabled"]:          # imprimir sin red (docs/28): datos del evento para armar la escarapela en el dispositivo

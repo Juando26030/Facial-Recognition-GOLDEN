@@ -8,6 +8,15 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-15 — Ajustes del 15-dic: caracteres, categorías, QR y código, permisos del coordinador, cada evento con su base (migraciones `0186_chars_multicat` y `0187_code_source_field`; **Rama** `hotfix/codigo-obligatorio-2026-11-25`: pruebas con base solo en GitHub)
+Detalle, tabla de permisos y límites: `docs/35_AJUSTES_15_DIC_2026.md`. Pruebas: `tests/test_cambios_15_dic_a.py` a `_e.py`, `tests/test_chars_filter.py`, `tests/js/chars_filter_check.js`.
+- **«Caracteres» por campo** (bloquear tildes y símbolos raros; la ñ siempre se puede): rechaza al escribir a mano solo lo que no estaba ya guardado, limpia en la carga de la base.
+- **Categorías:** «Sin categoría» no se guarda; una sola por persona salvo que el evento active varias; la obligatoria se exige en el alta y en las ediciones que la tocan (o a quien aún no está registrado).
+- **QR de la escarapela** a un enlace o a un archivo subido (`/archivo/<token>/<nombre>`); **código enlazado** a un campo de la base: si el valor no sirve, la persona se carga sin código y se avisa.
+- **Coordinador** configura todo su evento (estado, reimpresión del suyo, plantilla, formulario de persona…); lo irreversible o con dinero sigue siendo de admin/super_admin.
+- **Zonas e Inventario no operan con personas «No registradas»** (la persona PRUEBA queda exenta). **Cada evento con su propia base:** cambiar una cédula solo afecta a este evento si la persona sigue en otros; corrige el 500 del evento 36 (llaves foráneas de zonas y entregas).
+- Tipo de asistente ya no nace con los eventos nuevos; estado del evento visible en la franja de toda pantalla del evento.
+
 ## 2026-12-04 — Evento compartido a prueba de fallas (migración `0182_compartido_a_prueba`; **Rama** `fix/evento-compartido-a-prueba-de-fallas`: pruebas con base solo en GitHub)
 Detalle: `docs/23_EVENTO_COMPARTIDO_NUBE.md` § 9. Pruebas: `tests/test_evento_compartido_seguro.py`, `tests/js/release_all_check.js`. Todos los servidores locales deben actualizarse (esquema `0182`).
 - **Un solo estado para todos:** si en un servidor ponen el evento «en proceso» o «finalizado», los demás lo reciben solos en segundos (o en ≤ 5 min si estaban en «creado»). Nunca retrocede por sincronización; reabrir es a mano en cada servidor.

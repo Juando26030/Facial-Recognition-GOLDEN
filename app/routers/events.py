@@ -526,6 +526,8 @@ def create_event(
     event_template_svc.after_create(db, event)
     testperson.ensure_for_event(db, event)          # toda evento nuevo trae su persona de prueba (no cuenta en reportes ni estadísticas)
     personform.init_new_event(db, event)          # y «Texto al escribir» en MAYÚSCULAS por defecto (12-dic-2026)
+    from app.routers import parametros as parametros_router
+    parametros_router.init_new_event_fields(db, event)          # 15-dic-2026: «Tipo de Asistente» ya no se crea por defecto en eventos nuevos
     if pledge.text_available():
         pledge.create_or_regenerate(db, event, staff)          # el enlace del compromiso queda listo desde el primer día (sin texto aprobado no se publica: ver pledge.missing_for_login)
     try:

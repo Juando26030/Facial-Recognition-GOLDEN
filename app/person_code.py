@@ -155,3 +155,123 @@ def find_user(db: Session, event: Event, value, module: str = "registro") -> Tup
 def code_of(db: Session, event: Event, user_id: str) -> Optional[str]:
     row = db.query(EventAttendee.code).filter(EventAttendee.event_id == event.id, EventAttendee.user_id == user_id).first()
     return row[0] if row else None
+
+
+# ------------------------------------------------------------------------------------------------ código enlazado a un campo existente (0187, 15-dic-2026)
+# «¿Ya existe en tu base con otro nombre de campo?»: el evento puede decir que su código ES un campo de la persona (Cargo, Entidad, Tipo de asistente o un opcional con rótulo).
+# `EventAttendee.code` sigue siendo lo que leen la búsqueda, la escarapela y los reportes: se llena y se mantiene al día DESDE ese campo (carga masiva, Registrar y Editar).
+# Sin enlace (`events.code_source_field` vacío) todo funciona exactamente como antes.
+LINK_FIXED_FIELDS = ("role", "entity", "opt_1")
+# Encabezados de la carga masiva (en minúsculas, como los normaliza la carga) de los campos fijos enlazables.
+LINK_FIXED_HEADERS = {"role": ("cargo",), "entity": ("entidad", "empresa"), "opt_1": ("tipo de asistente", "tipo_asistente")}
+
+
+def deleted_field_keys(event: Event, fresh: bool = False) -> set:
+    """Campos del evento marcados como BORRADOS (event_field_configs.field_type == 'deleted'; p. ej. «Tipo de asistente» en los eventos nuevos): no se pueden enlazar ni usar en el inventario.
+    Se guarda en la instancia del evento (la comprobación corre por fila en las cargas); `fresh=True` vuelve a leer. Sin sesión (objeto suelto) = ninguno."""
+    from sqlalchemy.orm import object_session
+    from app.models import EventFieldConfig
+    cached = event.__dict__.get("_gw_deleted_keys")
+    if cached is not None and not fresh:
+        return cached
+    db = object_session(event)
+    keys = set()
+    if db is not None and getattr(event, "id", None) is not None:
+        keys = {k for (k,) in db.query(EventFieldConfig.field_key).filter(EventFieldConfig.event_id == event.id, EventFieldConfig.field_type == "deleted")}
+    event.__dict__["_gw_deleted_keys"] = keys
+    return keys
+
+
+def is_linkable_key(event: Event, key) -> bool:
+    """¿`key` es un campo que se puede enlazar como código en este evento? (fijos del inventario por base + opcionales ya rotulados; nunca uno borrado)."""
+    key = str(key or "").strip()
+    return bool(key) and (key in LINK_FIXED_FIELDS or key in event.get_optional_labels()) and key not in deleted_field_keys(event)
+
+
+def linked_key(event: Event) -> str:
+    """Clave del campo enlazado, o '' (sin enlace, evento sin código, o el campo ya no existe)."""
+    key = str(getattr(event, "code_source_field", None) or "").strip()
+    if not key or not getattr(event, "code_enabled", False) or not is_linkable_key(event, key):
+        return ""
+    return key
+
+
+def value_from_person(key: str, role=None, entity=None, opt_1=None, extras: Optional[dict] = None) -> str:
+    """Valor del campo `key` con los datos de la persona ya separados (alta manual: aún no existe el User)."""
+    if key in LINK_FIXED_FIELDS:
+        return normalize({"role": role, "entity": entity, "opt_1": opt_1}[key])
+    return normalize((extras or {}).get(key))
+
+
+def linked_value(event: Event, user) -> str:
+    """Lo que dice hoy el campo enlazado para esta persona ('' = sin enlace o sin valor)."""
+    key = linked_key(event)
+    if not key or user is None:
+        return ""
+    return value_from_person(key, user.role, user.entity, user.opt_1, user.get_extras())
+
+
+def value_from_row(key: str, clean_row: dict, optional_key=None) -> str:
+    """Valor del campo `key` en una fila de la carga masiva (`clean_row` = encabezados en minúsculas). `optional_key` = normalizador «opcional N» → «opcional_N» (api._normalize_optional_key)."""
+    if not key:
+        return ""
+    if key in LINK_FIXED_HEADERS:
+        return normalize(next((clean_row[h] for h in LINK_FIXED_HEADERS[key] if clean_row.get(h)), ""))
+    if optional_key is not None:
+        for raw, value in clean_row.items():
+            if optional_key(raw) == key and normalize(value):
+                return normalize(value)
+    return ""
+
+
+def sync_from_link(db: Session, event: Event, user) -> Tuple[Optional[str], str]:
+    """Copia el campo enlazado al código de la persona (si ya está inscrita en el evento). Devuelve (código nuevo | None, motivo): motivo '' = todo bien o nada que hacer.
+    Si el valor no sirve como código (repetido, igual a una identificación, relleno tipo «N/A»), NO se toca el código y se devuelve el motivo. Sin commit."""
+    value = linked_value(event, user)
+    if not value:
+        return None, ""
+    row = db.query(EventAttendee).filter_by(event_id=event.id, user_id=user.id).first()
+    if row is None:
+        return None, ""
+    if (row.code or "") == value:
+        return None, ""
+    try:
+        clean = validate(db, event, value, user.id)
+        require_free_id(db, event, user.id)
+    except CodeError as exc:
+        return None, str(exc)
+    row.code = clean or None
+    db.flush()
+    return row.code, ""
+
+
+def backfill_from_link(db: Session, event: Event) -> dict:
+    """Al enlazar (o cambiar) el campo: llena el código de TODAS las personas del evento desde ese campo. Devuelve {"updated", "skipped"} (solo cuentas, nunca datos de personas)."""
+    key = linked_key(event)
+    out = {"updated": 0, "skipped": 0}
+    if not key:
+        return out
+    rows = db.query(EventAttendee, User).join(User, (User.id == EventAttendee.user_id) & (User.tenant_id == EventAttendee.tenant_id)).filter(EventAttendee.event_id == event.id).all()
+    owner = {(a.code or "").lower(): a.user_id for a, _u in rows if a.code}
+    ids = {u.id.lower() for _a, u in rows}
+    for att, user in rows:
+        value = value_from_person(key, user.role, user.entity, user.opt_1, user.get_extras())
+        if not value or (att.code or "") == value:
+            continue
+        low = value.lower()
+        holder = owner.get(low)
+        bad = (len(value) > MAX_CODE_LENGTH or is_placeholder(value) or low == user.id.lower() or (holder and holder != att.user_id)
+               or (low in ids))        # igual a una identificación de alguien del evento
+        if not bad:
+            clash = db.query(User.id).filter(User.tenant_id == event.tenant_id, func.lower(User.id) == low).first()
+            bad = bool(clash)
+        if bad:
+            out["skipped"] += 1
+            continue
+        if att.code:
+            owner.pop(att.code.lower(), None)
+        att.code = value
+        owner[low] = att.user_id
+        out["updated"] += 1
+    db.flush()
+    return out

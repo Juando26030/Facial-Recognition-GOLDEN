@@ -1270,6 +1270,25 @@
   .gw-page .gw-page-head__title, .gw-page h1.gw-title, .gw-page .golden-section-title h2 { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 }
 
+/* Estado del evento en la franja de arriba (static/js/event-status-bar.js, 15-dic-2026): botón grande con palabra + color (nunca solo color); abre la ventana con los tres estados. */
+.gw-evstatus { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2); min-height: var(--gw-tap); padding: var(--gw-sp-1) var(--gw-sp-4); border: 2px solid var(--gw-border-strong); border-radius: var(--gw-radius-pill); background: var(--gw-surface); color: var(--gw-text); font: inherit; font-size: var(--gw-fs-md); line-height: var(--gw-lh-tight); cursor: pointer; margin-left: auto; }
+.gw-evstatus:hover { background: var(--gw-surface-2); }
+.gw-evstatus:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: var(--gw-sp-1); }
+.gw-evstatus__lbl { font-size: var(--gw-fs-sm); color: var(--gw-text-muted); }
+.gw-evstatus__val { font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-bold); }
+.gw-evstatus__act { padding: 0 var(--gw-sp-2); border-radius: var(--gw-radius-sm); background: var(--gw-secondary-bg); color: var(--gw-secondary-text); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-bold); }
+.gw-evstatus--ok { background: var(--gw-ok-bg); border-color: var(--gw-ok-line); color: var(--gw-ok-text); }
+.gw-evstatus--ok .gw-evstatus__lbl { color: var(--gw-ok-text); }
+.gw-evstatus--info { background: var(--gw-info-bg); border-color: var(--gw-info-line); color: var(--gw-info-text); }
+.gw-evstatus--info .gw-evstatus__lbl { color: var(--gw-info-text); }
+.gw-evstatus__help { margin: var(--gw-sp-3) 0 0; padding-left: var(--gw-sp-5); color: var(--gw-text-muted); font-size: var(--gw-fs-sm); }
+.gw-evstatus__help li + li { margin-top: var(--gw-sp-1); }
+.gw-evstatus__opts .gw-segment__opt { flex: 1 1 100%; }
+.gw-page .golden-event-strip .gw-evstatus__val { position: static; display: inline; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip: auto; white-space: normal; color: inherit; font-size: var(--gw-fs-lg); letter-spacing: normal; text-transform: none; line-height: var(--gw-lh-tight); }
+.gw-page .golden-event-strip .gw-evstatus__lbl, .gw-page .golden-event-strip .gw-evstatus__act { white-space: normal; text-transform: none; }
+.gw-page .golden-event-strip-inner > .gw-evstatus { display: inline-flex; white-space: normal; }
+@media (max-width: 760px) { .gw-page .golden-event-strip-inner > .gw-evstatus { display: flex; margin-top: var(--gw-sp-1); } }
+
 /* ============================================================ Revisión 22-nov-2026 (docs/revision_2026-11-22/13): ayudas ⓘ por rol y por sección, y bloques «Avanzado».
    - `.gw-rolehelp` / `__item`: fila de nombres de rol, cada uno con su ⓘ (Staff y Usuarios del evento).
    - ⓘ dentro del título de un `.gw-form-group` (Editar evento): a la derecha; el cuadro de ayuda no hereda la negrita ni la mano del título.

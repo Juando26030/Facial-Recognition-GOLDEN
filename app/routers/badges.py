@@ -1,4 +1,5 @@
 import os
+import secrets
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -7,11 +8,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from typing import Optional
 
-from app import audit_actions, contacts, crypto, form_client, person_code, publicurl, reprint
+from app import audit_actions, category_rules, contacts, crypto, form_client, person_code, publicurl, qr_file_core, reprint
 from app.timeutil import utcnow
 from app.eventpeople import require_person_of_event
-from app.storage import badge_asset_key, get_storage, photo_key
-from app import event_archive
+from app.storage import badge_asset_key, get_storage, photo_key, qr_file_key
+from app import event_archive, event_lease
 from app.database import get_db
 from app import testperson
 from app.inputcheck import text_validator
@@ -41,11 +42,12 @@ def set_badge_mode(
     por categoría (las que no tengan plantilla propia siguen usando la general)."""
     event = get_event_for_staff(event_id, db, staff)
     per_category = bool(data.get("per_category"))
-    if per_category and not event.get_categories():
+    cats = [c for c in event.get_categories() if not category_rules.is_none_label(c)]          # «Sin categoría» no es una categoría
+    if per_category and not cats:
         raise HTTPException(status_code=400, detail="Este evento no tiene categorías — créalas primero en Parámetros del Evento")
     event.badge_per_category = per_category
     db.commit()
-    return {"badge_per_category": event.badge_per_category, "categories": event.get_categories()}
+    return {"badge_per_category": event.badge_per_category, "categories": cats}
 
 
 class BadgeTemplateIn(BaseModel):
@@ -133,7 +135,7 @@ def template_category_for_user(event, db: Session, user_id: str) -> Optional[str
     if not event.badge_per_category:
         return None
     attendee = db.query(EventAttendee).filter_by(event_id=event.id, user_id=user_id).first()
-    for category in (attendee.get_categories() if attendee else []):
+    for category in category_rules.keep(attendee.get_categories() if attendee else [], True):
         if db.query(BadgeTemplate).filter(BadgeTemplate.event_id == event.id, BadgeTemplate.category == category, BadgeTemplate.kind == "badge").first():
             return category
     return None
@@ -175,9 +177,36 @@ def update_badge_template(
     tpl.orientation = data.orientation
     tpl.background_type = data.background_type
     tpl.background_value = data.background_value
-    tpl.set_elements(data.elements)
+    try:
+        tpl.set_elements(qr_file_core.sanitize_qr_elements(data.elements))          # 15-dic-2026: QR a «Un enlace» / «Un archivo» bien armados (o mensaje claro)
+    except qr_file_core.QrFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     db.commit()
     return _serialize_template(tpl)
+
+
+@router.post("/events/{event_id}/badge-template/upload-qr-file")
+def upload_qr_file(
+    event_id: int, request: Request, file: UploadFile = File(...), db: Session = Depends(get_db),
+    staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",))),
+):
+    """Sube el archivo que abrirá un QR de escarapela («Un archivo»). Queda en el almacenamiento de la app (`get_storage()`) bajo un token al azar y se sirve en `/archivo/<token>/<nombre>`
+    (público, sin login: quien escanea el QR no tiene cuenta). Devuelve lo que el diseñador guarda en el elemento (`qr_file`)."""
+    event = get_event_for_staff(event_id, db, staff)
+    event_lease.assert_writable_by(event, staff)          # con el evento en un servidor local, la nube solo lo ve
+    event_archive.require_data_open(event, staff)
+    content = file.file.read(qr_file_core.MAX_FILE_BYTES + 1)
+    try:
+        ext, name = qr_file_core.check_upload(file.filename or "", content)
+    except qr_file_core.QrFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    token = secrets.token_hex(16)
+    get_storage().put(qr_file_key(token, ext), content)
+    path = qr_file_core.public_path(token, name)
+    base = publicurl.base(str(request.base_url))
+    audit_actions.record(db, staff, "create", "qr_file", event.id, name)
+    db.commit()
+    return {"qr_file": {"token": token, "name": name, "ext": ext, "size": len(content), "path": path, **({"url": base + path} if base else {})}}
 
 
 @router.get("/events/{event_id}/saved-badge-templates")
@@ -395,7 +424,7 @@ def get_badge_print_data(
         "opt_1": user.opt_1, "extra_fields": user.get_extras(),
         "optional_field_labels": event.get_optional_labels(),
         "has_photo": has_photo,
-        "categories": ", ".join(attendee.get_categories()) if attendee else "",
+        "categories": ", ".join(category_rules.keep(attendee.get_categories(), True)) if attendee else "",          # un «Sin categoría» ya guardado no se imprime
         **({"code": (attendee.code if attendee and attendee.code else "")} if event.code_enabled else {}),          # 17-nov-2026: el código de la persona (QR) como variable de la escarapela; la clave solo existe con el interruptor activo
         "template_category": template_category_for_user(event, db, user.id),  # qué plantilla usar (ítem 14)
     }

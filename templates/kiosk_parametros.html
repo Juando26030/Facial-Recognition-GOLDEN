@@ -5,7 +5,7 @@
 {% macro ayuda(id, titulo) %}<div class="gw-help"><button type="button" class="gw-help__btn" data-gw-help-btn aria-expanded="false" aria-controls="{{ id }}" aria-haspopup="dialog" aria-label="Ayuda: {{ titulo }}">{{ ic('help') }}</button>
   <div class="gw-popover" id="{{ id }}" role="dialog" aria-modal="true" aria-labelledby="{{ id }}t" hidden><p class="gw-popover__title" id="{{ id }}t">{{ titulo }}</p><p class="gw-popover__text">{{ caller() }}</p>
   <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" data-gw-help-close>Entendido</button></div></div>{% endmacro %}
-{% set can_change_reprint = ('admin' in staff_role) %}
+{% set can_change_reprint = staff_role in ['coordinador', 'admin', 'super_admin'] %}
 {% set is_admin_plus = staff_role in ["admin", "super_admin"] %}
 {% set can_archive = staff_role in ["coordinador", "comercial", "admin", "super_admin"] %}
 {% set n_categories = ((event.categories | fromjson) | length) if event.categories else 0 %}
@@ -27,6 +27,7 @@
     <script src="{{ url_for('static', path='js/gw-confirm-typed.js') }}"></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
     <script src="{{ url_for('static', path='js/params-save.js') }}"></script>
+    <script src="{{ url_for('static', path='js/params-layout.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/queue-params.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/dwell-params.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/event-quiz.js') }}" defer></script>
@@ -344,7 +345,7 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
                 <label class="gw-choice"><input type="radio" name="reprintMode" value="disabled" {% if event.reprint_disabled %}checked{% endif %} {% if not can_change_reprint %}disabled{% endif %}> <span class="gw-choice__text"><b>Deshabilitada</b><span>Solo con permiso del coordinador; vale una vez y vence en {{ reprint_approval_minutes }} minutos.</span></span></label>
               </fieldset>
             </div>
-            {% if not can_change_reprint %}<p class="gw-alert" role="note">{{ ic('lock') }}<span class="gw-alert__body">Solo un administrador cambia esta opción.</span></p>{% endif %}
+            {% if not can_change_reprint %}<p class="gw-alert" role="note">{{ ic('lock') }}<span class="gw-alert__body">Solo un coordinador o un administrador cambia esta opción.</span></p>{% endif %}
             <div class="gw-sub"><h5>Solicitudes de permiso de este evento</h5></div>
             <div id="reprintHistory" aria-live="polite">{{ skeleton('list', rows=2, label='Cargando las solicitudes…') }}</div>
           </div>
@@ -649,6 +650,15 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
               {# 26-nov-2026 (Juan David): al activar «Usar código» se despliegan «Obligatorio» y cómo se busca a la persona EN CADA PANTALLA (0169). #}
               <div id="codeOptions" class="gw-stack gw-code-opts" {% if not event.code_enabled %}hidden{% endif %}>
                 <label class="gw-check"><input type="checkbox" id="codeRequired" {% if event.code_required %}checked{% endif %}> Obligatorio: toda persona debe tener código al registrarla (escrito a mano o cargado de antemano)</label>
+                {# 0187 (15-dic-2026): «¿Ya existe en tu base con otro nombre de campo?»: mismo patrón que «campo de la base que dice el producto» del inventario (inv_assign.holder_fields). #}
+                <div class="gw-field">
+                  <label class="gw-label" for="codeSourceField">¿Ya existe en tu base con otro nombre de campo?</label>
+                  <select class="gw-select" id="codeSourceField">
+                    <option value="">— No: que el sistema cree el código (o lo escribo yo) —</option>
+                    {% for f in code_link_fields %}<option value="{{ f.key }}" {% if event.code_source_field == f.key %}selected{% endif %}>Sí, es el campo «{{ f.label }}»</option>{% endfor %}
+                  </select>
+                  <p class="gw-hint">Si tu archivo ya trae el código en otra columna (por ejemplo «Cargo» o un campo opcional con nombre), elígela aquí: ese campo se usa como código de cada persona, en la carga de la base, al registrar y al editar. Si no eliges ninguna, todo sigue como siempre. El código no se puede repetir ni ser igual a una cédula: lo que no sirva se avisa y esa persona queda sin código. Importante: el campo enlazado debe tener valores únicos por persona.</p>
+                </div>
                 <p class="gw-hint">Cómo se busca a la persona en cada pantalla (lo que se escribe, se lee con el lector o se escanea con la cámara). Los nombres siempre se pueden buscar.</p>
                 <div class="gw-code-opts__grid">
                   {% for col, label in [("code_search_registro", "Registro"), ("code_search_inventario", "Control de inventario"), ("code_search_zonas", "Control de zonas")] %}
@@ -668,10 +678,15 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
 
           <!-- Categorías del evento (ítem 14): de aquí salen las casillas de "Categoría" en Registrar/Editar y las plantillas de escarapela por categoría (editor de escarapelas). -->
           <div class="gw-group__item" id="qzCategoriesItem">
-            <div class="gw-item-head"><h4>Categorías del evento</h4>{% call ayuda('ay_categorias', 'Categorías del evento') %}Al haber categorías aparece el campo «Categoría» (casillas; se puede marcar más de una) en Registrar y Editar, una columna en el reporte y la columna «categoria» en la carga de base. En el editor de escarapelas podrás usar una plantilla distinta por categoría.{% endcall %}</div>
+            <div class="gw-item-head"><h4>Categorías del evento</h4>{% call ayuda('ay_categorias', 'Categorías del evento') %}Al haber categorías aparece el campo «Categoría» en Registrar y Editar (se elige una; si activas «Una persona puede tener más de una categoría», se pueden marcar varias), una columna en el reporte y la columna «categoria» en la carga de base. En el editor de escarapelas podrás usar una plantilla distinta por categoría.{% endcall %}</div>
             <div class="gw-field">
               <label class="gw-label" for="categoriesBox">Una categoría por línea</label>
               <textarea class="gw-textarea" id="categoriesBox" data-psave="categories" rows="3" placeholder="Por ejemplo: VIP, Prensa, Staff">{{ (event.categories | fromjson) | join("\n") if event.categories else "" }}</textarea>
+              <p class="gw-hint">Escribe solo categorías reales: «Sin categoría» no se guarda (una persona sin categoría simplemente no tiene ninguna).</p>
+            </div>
+            <div class="gw-field">
+              <label class="gw-check" for="multiCategory"><input type="checkbox" id="multiCategory" data-psave="categories" {% if event.multi_category %}checked{% endif %}> <span>Una persona puede tener más de una categoría</span></label>
+              <p class="gw-hint">Apagado (lo normal): cada persona tiene UNA sola categoría y se elige con botones de opción. Encendido: se pueden marcar varias. Si es varias, la escarapela y el formulario por categoría usan la primera que se marque.</p>
             </div>
             <div hidden><button type="button" id="saveCategoriesBtn" class="gw-btn gw-btn--secondary">Guardar categorías</button></div>
           </div>
@@ -679,8 +694,18 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
           <div class="gw-group__item" id="qzFieldsItem">
             <div class="gw-item-head"><h4>Campos de la persona</h4>{% call ayuda('ay_campos', 'Campos de la persona') %}Para cada campo de este evento defines cómo se llama (solo aquí; no cambia el nombre en otros eventos), en qué orden aparece en «Registrar nuevo» y «Editar persona» (arrastra las filas con el ícono de la izquierda), si es obligatorio, qué tipo de campo es y si debe generar su gráfico al entrar a Estadísticas. La identidad (nombres, apellidos y cédula) siempre es texto corto obligatorio: de ella solo se cambian el nombre y la posición.{% endcall %}</div>
             <p class="gw-hint">Arrastra las filas para cambiar el orden.</p>
-            <div class="gw-table-wrap">
-              <table class="gw-table gw-table--fields">
+            {# 15-dic-2026: en celular las ayudas «?» de los encabezados no se ven (cada campo es una tarjeta): aquí van los mismos textos #}
+            <details class="gw-fold gw-only-mobile gw-colhelp">
+              <summary>Qué significa cada columna</summary>
+              <dl class="gw-colhelp__list">
+                <dt>Mostrar en el registro</dt><dd>Qué datos se ven en la tarjeta de cada persona en Registro, sin abrir «Editar». De fábrica: cédula, nombres y apellidos. Lo que marques aparece debajo, con su nombre. No cambia lo que se guarda ni lo que se pide al registrar.</dd>
+                <dt>Bloquear a digitadores</dt><dd>Un digitador ve el campo en «Editar persona» pero no lo puede cambiar. De fábrica nada queda bloqueado. El coordinador, el comercial y el administrador editan todo. Ojo con la cédula: cambiarla afecta a la persona en todos los eventos del cliente.</dd>
+                <dt>Resaltar</dt><dd>Marca el campo y elige un color: en «Editar persona» sale con ese fondo y, si está en «Mostrar en el registro», también en la tarjeta de Registro. No lo vuelve obligatorio ni cambia lo que se guarda.</dd>
+                <dt>Caracteres</dt><dd>«Permitir todo» (lo normal) no cambia nada. «Bloquear tildes y símbolos raros» no deja escribir vocales con tilde ni símbolos como $ # % &amp; * &lt; &gt; (la ñ siempre se puede; el @ solo en el correo). Aplica al escribir en «Registrar nuevo» y «Editar persona»; en la carga de la base limpia en vez de rechazar. No cambia lo que ya está guardado.</dd>
+              </dl>
+            </details>
+            <div class="gw-table-wrap gw-fieldscroll" data-gw-fieldscroll>
+              <table class="gw-table gw-table--fields gw-pm-stack">
                 <caption class="gw-sr-only">Campos del evento</caption>
                 <thead>
                   <tr>
@@ -690,6 +715,7 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
                     <th scope="col">Mostrar en el registro {% call ayuda('ay_showcard', 'Mostrar en el registro') %}<b>Qué es:</b> qué datos se ven en la tarjeta de cada persona en la pantalla de Registro, sin abrir «Editar». <b>De fábrica:</b> cédula, nombres y apellidos. <b>Si marcas más:</b> aparecen debajo, cada uno con su nombre; la tarjeta crece hacia abajo y nada se corta. <b>Qué NO hace:</b> no cambia lo que se guarda ni lo que se pide al registrar.{% endcall %}</th>
                     <th scope="col">Bloquear a digitadores {% call ayuda('ay_editlock', 'Bloquear a digitadores') %}<b>Qué es:</b> si marcas un campo, un digitador lo ve en «Editar persona» pero NO lo puede cambiar. <b>De fábrica:</b> nada queda bloqueado, tampoco la cédula. <b>Quién no se ve afectado:</b> el coordinador, el comercial y el administrador editan todo. <b>Ojo con la cédula:</b> cambiarla afecta a la persona en todos los eventos del cliente; márcala si no quieres que un digitador la corrija.{% endcall %}</th>
                     <th scope="col">Resaltar {% call ayuda('ay_highlight', 'Resaltar campo') %}<b>Qué es:</b> marca el campo y elige un color: en «Editar persona» ese campo sale con ese color de fondo, y si además está en «Mostrar en el registro», también se ve resaltado en la tarjeta de Registro. <b>Para qué:</b> que el digitador no pase por alto un dato importante (por ejemplo la talla o el código). <b>Qué NO hace:</b> no lo vuelve obligatorio ni cambia lo que se guarda.{% endcall %}</th>
+                    <th scope="col">Caracteres {% call ayuda('ay_chars', 'Caracteres del campo') %}<b>Qué es:</b> qué se puede escribir en este campo. <b>Permitir todo</b> (lo normal): sin cambios. <b>Bloquear tildes y símbolos raros</b>: no deja escribir vocales con tilde (á, é, ã, ü…) ni símbolos como $ # % &amp; * &lt; &gt; ni @ (salvo en el correo); la <b>ñ siempre se puede</b>. Sí se permiten letras, números, espacios y . , - _ '. <b>Dónde aplica:</b> al escribir en «Registrar nuevo» y «Editar persona» (el sistema avisa y quita el carácter) y, al guardar, el servidor lo vuelve a revisar. En la carga de la base no rechaza: limpia (á pasa a a). <b>Qué NO hace:</b> no cambia lo que ya está guardado.{% endcall %}</th>
                     <th scope="col">Tipo de campo</th>
                     <th scope="col">Opciones</th>
                     <th scope="col">Estadística</th>
@@ -818,7 +844,8 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
     window.GWParamsHelpers = { jsonPut, must };
     GWParams.register({ key: 'categories', label: 'Categorías', order: 80, reload: true, save: async () => {
         const categories = document.getElementById('categoriesBox').value.split('\n').map(s => s.trim()).filter(Boolean);
-        await must(await jsonPut(`/api/events/${window.EVENT_ID}/categories`, { categories }), 'No se pudieron guardar las categorías');
+        const multi = document.getElementById('multiCategory');
+        await must(await jsonPut(`/api/events/${window.EVENT_ID}/categories`, { categories, multi_category: !!(multi && multi.checked) }), 'No se pudieron guardar las categorías');
     } });
     document.getElementById('saveCategoriesBtn').addEventListener('click', () => GWParams.saveKey('categories'));
 
@@ -877,9 +904,11 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
         const modes = Array.from(document.querySelectorAll('[data-code-search]'));          // 0169: un modo de búsqueda por pantalla (Registro, Inventario, Zonas)
         en.addEventListener('change', () => { box.hidden = !en.checked; if (!en.checked) { rq.checked = false; modes.forEach((m) => { m.value = 'id_first'; }); } });
         GWParams.register({ key: 'mod_code', label: 'Código de la persona', order: 67, reload: true, save: async () => {
-            const body = { code_enabled: en.checked, code_required: en.checked && rq.checked };
+            const src = document.getElementById('codeSourceField');
+            const body = { code_enabled: en.checked, code_required: en.checked && rq.checked, code_source_field: en.checked && src ? src.value : '' };
             modes.forEach((m) => { body[m.dataset.codeSearch] = en.checked ? m.value : 'id_first'; });
-            await must(await jsonPut(`${base}/modules`, body), 'No se pudo guardar el código del evento');
+            const saved = await must(await jsonPut(`${base}/modules`, body), 'No se pudo guardar el código del evento');
+            if (saved && saved.code_source_field && (saved.code_link_filled || saved.code_link_skipped)) showToast(`Código tomado del campo elegido: ${saved.code_link_filled} personas actualizadas` + (saved.code_link_skipped ? `, ${saved.code_link_skipped} sin cambio (valor repetido, vacío o igual a una cédula)` : '') + '.', saved.code_link_skipped ? 'warning' : 'success');
         } });
     })();
 
@@ -1351,6 +1380,9 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
         showToast(`Campo «${out.label}» borrado. Datos borrados: ${out.cleared}${out.kept_other_events ? ` (se conservaron ${out.kept_other_events} de personas que también están en otro evento)` : ''}.`, 'success');
     }
 
+    const CHARS_OPTIONS = [{ value: '', label: 'Permitir todo' }, { value: 'strict', label: 'Bloquear tildes y símbolos raros' }];          // 15-dic-2026: «Caracteres» por campo (app/chars_filter.py)
+    const CHARS_TEXT_TYPES = ['text_short', 'text_long', 'text_only', 'email'];
+    const CHARS_NEVER = ['categories', 'certificate', 'digital_contact', 'birth_date', 'dependents', 'code'];
     const HL_DEFAULT = '#' + 'ffe066';          // 0172: amarillo suave de partida para «Resaltar» (el <input type=color> exige #rrggbb; el coordinador elige el que quiera)
     function buildRow(cfg) {
         const tr = document.createElement('tr');
@@ -1361,10 +1393,11 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
         tr.innerHTML = `
             <td class="gw-drag drag-handle" title="Arrastra para reordenar">${gwIcon('grip')}</td>
             <td><input type="text" class="gw-input cfg-label" maxlength="60" ${cfg.label_fixed ? 'disabled' : ''} value="${esc(customLabel)}" placeholder="${esc(defaultLabel)}" aria-label="Nombre del campo ${esc(defaultLabel)} en este evento"></td>
-            <td><label class="gw-check"><input type="checkbox" class="cfg-required" ${cfg.required || (locked && !['certificate', 'digital_contact', 'birth_date', 'last_name', 'code'].includes(cfg.key)) ? 'checked' : ''} ${locked && !['certificate', 'digital_contact'].includes(cfg.key) ? 'disabled' : ''} aria-label="Obligatorio: ${esc(defaultLabel)}"></label></td>
+            <td><label class="gw-check"><input type="checkbox" class="cfg-required" ${cfg.required || (locked && !['certificate', 'digital_contact', 'birth_date', 'last_name', 'code', 'categories'].includes(cfg.key)) ? 'checked' : ''} ${locked && !['certificate', 'digital_contact', 'categories'].includes(cfg.key) ? 'disabled' : ''} aria-label="Obligatorio: ${esc(defaultLabel)}"></label></td>
             <td><label class="gw-check"><input type="checkbox" class="cfg-show-card" ${cfg.show_in_card ? 'checked' : ''} ${cfg.field_type === 'signature' || ['id', 'first_name', 'last_name'].includes(cfg.key) ? 'disabled' : ''} ${['id', 'first_name', 'last_name'].includes(cfg.key) ? 'title="Siempre se muestra"' : ''} aria-label="Mostrar ${esc(defaultLabel)} en la tarjeta de Registro"></label></td>
             <td data-label="Bloquear a digitadores"><label class="gw-check"><input type="checkbox" class="cfg-edit-locked" ${cfg.edit_locked ? 'checked' : ''} ${cfg.key === 'dependents' ? 'disabled' : ''} aria-label="Bloquear ${esc(defaultLabel)} a los digitadores"></label></td>
             <td data-label="Resaltar"><div class="gw-pm-hl"><label class="gw-check"><input type="checkbox" class="cfg-hl-on" ${cfg.highlight ? 'checked' : ''} aria-label="Resaltar ${esc(defaultLabel)}"></label><input type="color" class="gw-pm-color cfg-hl-color" value="${esc(cfg.highlight || HL_DEFAULT)}" ${cfg.highlight ? '' : 'hidden'} aria-label="Color para resaltar ${esc(defaultLabel)}"></div></td>
+            <td data-label="Caracteres"><select class="gw-select cfg-chars" ${cfg.chars_capable === false ? 'disabled title="Este campo no es de texto escrito"' : ''} aria-label="Caracteres permitidos en ${esc(defaultLabel)}">${optionsHtml(CHARS_OPTIONS, cfg.chars_mode || '')}</select><p class="gw-hint cfg-chars-note" ${cfg.chars_capable === false ? '' : 'hidden'}>No aplica: este campo no es de texto escrito.</p></td>
             <td><select class="gw-select cfg-field-type" aria-label="Tipo del campo ${esc(defaultLabel)}">${optionsHtml(cfg.key.startsWith('opcional_') ? FIELD_TYPE_OPTIONS.concat(EXTRA_TYPE_OPTIONS) : FIELD_TYPE_OPTIONS, cfg.field_type)}</select></td>
             <td><textarea class="gw-textarea cfg-options" placeholder="Una opción por línea" aria-label="Opciones de la lista de ${esc(defaultLabel)}">${esc((cfg.options || []).join('\n'))}</textarea>
                 <textarea class="gw-textarea cfg-help" placeholder="Texto de la política o del consentimiento (se muestra junto a la casilla o la firma)" aria-label="Texto de política de ${esc(defaultLabel)}">${esc(cfg.help_text || '')}</textarea>
@@ -1404,6 +1437,8 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
             helpBox.value = text;
         });
         typeSelect.addEventListener('change', () => {
+            const charsSel = tr.querySelector('.cfg-chars');          // «Caracteres» solo aplica a texto escrito
+            if (charsSel && !locked) { const ok = CHARS_TEXT_TYPES.includes(typeSelect.value); charsSel.disabled = !ok; if (!ok) charsSel.value = ''; const note = tr.querySelector('.cfg-chars-note'); if (note) note.hidden = ok; }
             optionsBox.style.display = typeSelect.value === 'select' ? '' : 'none';
             if (optionsBox._otWrap) optionsBox._otWrap.style.display = typeSelect.value === 'select' ? '' : 'none';
             helpBox.style.display = ['consent', 'signature'].includes(typeSelect.value) ? '' : 'none';
@@ -1478,6 +1513,7 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
                     show_in_card: !!(tr.querySelector('.cfg-show-card') && tr.querySelector('.cfg-show-card').checked),
                     edit_locked: !!(tr.querySelector('.cfg-edit-locked') && tr.querySelector('.cfg-edit-locked').checked),
                     highlight: tr.querySelector('.cfg-hl-on') && tr.querySelector('.cfg-hl-on').checked ? tr.querySelector('.cfg-hl-color').value : null,
+                    chars_mode: CHARS_NEVER.includes(key) || !CHARS_TEXT_TYPES.includes(fieldType) ? '' : (tr.querySelector('.cfg-chars') ? tr.querySelector('.cfg-chars').value : ''),
                     default_stat_scope: statEnabled ? tr.querySelector('.cfg-stat-scope').value : 'all',
                 };
                 const res = await fetch(`/api/events/${window.EVENT_ID}/field-configs/${encodeURIComponent(key)}`, {

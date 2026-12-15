@@ -299,5 +299,10 @@ def badge_asset_key(tenant_id: str, filename: str) -> str:
     return key_of(tenant_id, "badge_assets", os.path.basename(filename))
 
 
+def qr_file_key(token: str, ext: str) -> str:
+    """Archivo que un QR de escarapela abre al escanearlo (15-dic-2026): se guarda bajo `qr_files/<token><ext>`; el token (128 bits al azar) es la única llave, sin listado."""
+    return key_of("qr_files", f"{token}{ext}")
+
+
 def form_file_key(tenant_id: str, form_id: int, stored: str = "") -> str:
     return key_of(tenant_id, "form_files", form_id, os.path.basename(stored)) if stored else key_of(tenant_id, "form_files", form_id)

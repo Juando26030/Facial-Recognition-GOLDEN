@@ -89,10 +89,21 @@ def set_modules(event_id: int, data: dict, db: Session = Depends(get_db), staff:
             setattr(event, column, "id_first")
     if event.code_required and not event.code_enabled:
         raise HTTPException(status_code=400, detail="Para hacer el código obligatorio primero activa «Usar código»")
+    linked_before = event.code_source_field or ""
+    if "code_source_field" in data:          # 0187: «¿Ya existe en tu base con otro nombre de campo?» (vacío = el código lo crea el sistema, como siempre)
+        wanted = str(data.get("code_source_field") or "").strip()
+        if wanted and not person_code.is_linkable_key(event, wanted):
+            raise HTTPException(status_code=400, detail="Ese campo no se puede usar como código: elige Cargo, Entidad, Tipo de asistente o un campo opcional con nombre")
+        event.code_source_field = wanted or None
+    if not event.code_enabled:
+        event.code_source_field = None
+    backfill = {"updated": 0, "skipped": 0}
+    if event.code_source_field and event.code_source_field != linked_before:
+        backfill = person_code.backfill_from_link(db, event)          # llena el código de toda la base desde ese campo; lo que no sirve (repetido, relleno) se cuenta y queda como estaba
     _hr = event_history.record(db, event, _hb, staff, "switch")
     db.commit()
     event_history.kick_after(_hr)
-    return {"areas_enabled": event.areas_enabled, "inventory_enabled": event.inventory_enabled, "code_enabled": event.code_enabled, "code_required": event.code_required, **{column: getattr(event, column) for column in person_code.MODULES.values()}}
+    return {"areas_enabled": event.areas_enabled, "inventory_enabled": event.inventory_enabled, "code_enabled": event.code_enabled, "code_required": event.code_required, "code_source_field": event.code_source_field or "", "code_link_filled": backfill["updated"], "code_link_skipped": backfill["skipped"], **{column: getattr(event, column) for column in person_code.MODULES.values()}}
 
 
 def _person_data(user: User) -> dict:
@@ -106,6 +117,22 @@ def _find_person(db: Session, event, cedula: str, module: str) -> User:
     if not in_event:
         raise HTTPException(status_code=404, detail="Esa persona no está en la base de este evento")
     return user
+
+
+NOT_REGISTERED_MSG = "Esta persona no está registrada en el evento: regístrala primero (Registro)."
+
+
+def is_unregistered(db: Session, event, user_id) -> bool:
+    """15-dic-2026: «No registrado» en ESTE evento = sin ninguna acreditación real (misma regla que el Directorio, Estadísticas y dependents.is_registered: «Actualizado» no cuenta).
+    La persona de prueba (PRUEBA) queda exenta: existe para ensayar el flujo sin registrarla. Solo lee."""
+    from app import dependents as deps_mod, event_person
+    return event_person.blocks_unregistered(user_id, deps_mod.is_registered(db, event, str(user_id)))
+
+
+def require_registered(db: Session, event, user) -> None:
+    """Zonas e Inventario NO operan con quien no está registrado: 409 ANTES de crear movimientos, entregas o contadores."""
+    if is_unregistered(db, event, user.id):
+        raise HTTPException(status_code=409, detail=NOT_REGISTERED_MSG)
 
 
 # ---------------------------------------------------------------------------------------- Áreas
@@ -280,6 +307,7 @@ def _apply_movement(db: Session, event, area: EventArea, user: User, direction: 
     label = f"{parent.name}{subcat.SEP}{area.name}" if parent is not None else area.name
 
     if direction == "in":
+        require_registered(db, event, user)          # 15-dic-2026: quien no está registrado NO entra a una zona (la salida sí se registra: pudo quedar adentro antes de deshacerle el registro)
         blocked = cat_restrict.problem(cat_restrict.effective(area, parent), cat_restrict.person_categories(db, event.id, user.id), label, who)          # 12-dic-2026: solo las categorías permitidas entran a la zona
         if blocked:
             return {"result": "RESTRICTED", "direction": "in", "area": label, "data": data, "details": blocked}
@@ -643,6 +671,7 @@ def deliver(event_id: int, data: dict, db: Session = Depends(get_db), staff: Sta
     if inv_assign.is_assigned(event):          # 0161: con «La base lo define» no se elige: se entrega lo asignado (/inventory/deliver-assigned)
         raise HTTPException(status_code=400, detail=inv_assign.MODE_BLOCKS_CHOOSE)
     user = _find_person(db, event, str(data.get("cedula") or ""), "inventario")
+    require_registered(db, event, user)          # 15-dic-2026: no se entrega a quien no está registrado (antes de tocar existencias ni crear la entrega)
     lines = data.get("items") or []
     if not lines:
         raise HTTPException(status_code=400, detail="Elige al menos un ítem para entregar")

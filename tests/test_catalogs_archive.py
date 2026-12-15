@@ -10,7 +10,7 @@ from tests.conftest import login
 
 def _setup(client, factory, role="admin"):
     ev = factory.event()
-    factory.person(ev, "1001")
+    factory.person(ev, "1001", registered=True)          # zonas e inventario solo operan con personas registradas (15-dic-2026)
     factory.staff(role, "actor")
     login(client, "actor")
     return ev
@@ -103,7 +103,7 @@ def test_digitador_and_cliente_cannot_list_archived(client, factory, role):
 
 def test_area_hard_delete_rules(client, factory, db):
     ev = factory.event()
-    factory.person(ev, "1001")
+    factory.person(ev, "1001", registered=True)
     factory.staff("admin", "adm")
     factory.staff("super_admin", "sup")
     login(client, "sup")
@@ -140,7 +140,7 @@ def test_item_archive_blocks_delivery_but_keeps_stock_history(client, factory):
 
 def test_item_hard_delete_rules(client, factory, db):
     ev = factory.event()
-    factory.person(ev, "1001")
+    factory.person(ev, "1001", registered=True)
     factory.staff("super_admin", "sup")
     login(client, "sup")
     libre, entregado = _item(client, ev, "Libre"), _item(client, ev, "Entregado")

@@ -159,20 +159,19 @@ def test_default_approval_is_fifteen_minutes(monkeypatch):
 
 
 # ---------------------------------------------------------------------------------------------------- quién cambia el modo y quién decide
-def test_only_admin_changes_the_mode(client, env):
-    for who in ("coord", "dig"):
-        _as(client, who)
-        assert client.put(f"/api/events/{env.ev.id}/reprint-mode", json={"disabled": True}).status_code == 403
+def test_coordinator_and_admin_change_the_mode_but_not_the_digitador(client, env):
+    _as(client, "dig")
+    assert client.put(f"/api/events/{env.ev.id}/reprint-mode", json={"disabled": True}).status_code == 403
+    _as(client, "coord")          # 15-dic-2026: es configuración del evento, la cambia el coordinador
+    assert client.put(f"/api/events/{env.ev.id}/reprint-mode", json={"disabled": True}).status_code == 200
     _disable(client, env)
 
 
-def test_parametros_shows_the_option_enabled_for_admin_and_locked_for_the_coordinator(client, env):
-    _as(client, "adm")
-    page = client.get(f"/kiosk/{env.ev.id}/parametros").text
-    assert 'name="reprintMode"' in page and "Solo un administrador cambia esta opción" not in page
-    _as(client, "coord")
-    page = client.get(f"/kiosk/{env.ev.id}/parametros").text
-    assert "Solo un administrador cambia esta opción" in page
+def test_parametros_shows_the_option_enabled_for_admin_and_coordinator(client, env):
+    for who in ("adm", "coord"):
+        _as(client, who)
+        page = client.get(f"/kiosk/{env.ev.id}/parametros").text
+        assert 'name="reprintMode"' in page and "Solo un coordinador o un administrador cambia esta opción" not in page
 
 
 def test_only_the_coordinator_of_that_event_sees_and_decides(client, env, db):

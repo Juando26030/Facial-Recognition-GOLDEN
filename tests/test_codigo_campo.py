@@ -26,7 +26,7 @@ def test_switch_lives_in_fields_above_categories():
 
 def test_required_checkbox_in_fields_table_follows_the_event():
     html = _read("templates/kiosk_parametros.html")
-    assert "'birth_date', 'last_name', 'code'].includes(cfg.key)" in html
+    assert "'birth_date', 'last_name', 'code', 'categories'].includes(cfg.key)" in html          # 15-dic-2026: la categoría también puede ser obligatoria
 
 
 def test_registration_and_edit_use_the_field_config_not_a_hardcoded_box():

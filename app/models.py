@@ -309,6 +309,7 @@ class Event(Base):
     areas_autoscan = Column(Boolean, default=False, server_default='false', nullable=False)  # 0122: escanear / Enter registra la entrada o salida sin pulsar «Acreditar»
     code_enabled = Column(Boolean, default=False, server_default='false', nullable=False)  # 0140: el evento usa «código» (serial del QR distinto de la cédula); al escanear se busca primero por ID y luego por código (app/person_code.py)
     code_required = Column(Boolean, default=False, server_default='false', nullable=False)
+    code_source_field = Column(String(40), nullable=True)  # 0187: campo de la persona (role | entity | opt_1 | opcional_N) que se usa COMO código (app/person_code.py › linked_value); NULL = el sistema lo crea / se escribe como siempre
     code_search_first = Column(Boolean, default=False, server_default='false', nullable=False)
     code_search_only = Column(Boolean, default=False, server_default='false', nullable=False)  # 0168: lo buscado en números solo se compara con el código (nunca con la cédula); excluyente con code_search_first  # 0166: con el código activo, el buscador del registro y el escaneo dan prioridad al código sobre la cédula  # 0140: con el código activo, ¿es obligatorio al registrar?
     # 0169 (26-nov-2026): cómo se busca a la persona EN CADA PANTALLA: 'id_first' | 'code_first' | 'code_only' | 'id_only' (app/person_code.search_mode).
@@ -337,6 +338,7 @@ class Event(Base):
     logo_mode = Column(String, default='default', server_default='default', nullable=False)  # 'default' (logo de Golden) | 'hidden' | 'custom' — reunión 2026-09-21, ítem 1
     categories = Column(Text, nullable=True)  # JSON: nombres de las categorías del evento (ítem 14)
     badge_per_category = Column(Boolean, default=False, server_default='false', nullable=False)  # False = una plantilla para todas las categorías, True = una por categoría
+    multi_category = Column(Boolean, default=False, server_default='false', nullable=False)  # 0186: False = UNA categoría por persona (como siempre); True = puede tener varias (Parámetros › Campos › categorías)
     brand_color = Column(String, nullable=True)  # 0098: color de marca del evento '#rrggbb' (NULL = el dorado general de Golden); app/brandcolor.py
     logo_path = Column(String, nullable=True)  # archivo del logo propio (solo si logo_mode='custom'), en data/<tenant>/event_logos/
     faces_version = Column(Integer, default=0, server_default='0', nullable=False)  # sube en cada cambio de rostros del evento (app/faces_version.py); el reconocimiento recarga su matriz en memoria cuando cambia
@@ -621,6 +623,7 @@ class EventFieldConfig(Base):
     edit_locked = Column(Boolean, nullable=True)  # 0171: bloqueado para los DIGITADORES en Editar persona (app/field_locks.py); NULL/false = libre; el coordinador en adelante edita todo
     highlight_color = Column(String(7), nullable=True)  # 0172: «#rrggbb» con que se resalta el campo en Editar persona y en la tarjeta de Registro; NULL = sin resaltar
     show_in_card = Column(Boolean, nullable=True)  # 0161: se ve en la tarjeta de la persona en Registro sin abrir «Editar»; NULL = de fábrica (cédula, nombres y apellidos sí; lo demás no)
+    chars_mode = Column(String(8), nullable=True)  # 0186: «Caracteres» del campo: NULL/'' = permitir todo; 'strict' = bloquear tildes y símbolos raros (app/chars_filter.py; la ñ siempre se permite)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 

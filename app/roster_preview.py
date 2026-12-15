@@ -22,7 +22,7 @@ def _first(row: dict, keys) -> str:
     return ""
 
 
-def incoming_values(row: dict, birth_used: bool, code_enabled: bool) -> dict:
+def incoming_values(row: dict, birth_used: bool, code_enabled: bool, code_source: str = "") -> dict:
     """Lo que la carga guardaría de una fila, por clave de campo del evento (mismas columnas que lee la carga, app/routers/api.py)."""
     from app.routers.api import _normalize_optional_key
     out = {k: _first(row, keys) for k, keys in FIXED}
@@ -35,6 +35,8 @@ def incoming_values(row: dict, birth_used: bool, code_enabled: bool) -> dict:
         norm = _normalize_optional_key(raw_key)
         if norm and str(value or "").strip():
             out[norm] = str(value).strip()
+    if code_enabled and code_source and out.get(code_source):          # 0187: con un campo enlazado como código, el código que se guardaría es el de ESE campo
+        out["code"] = out[code_source]
     return out
 
 
@@ -98,10 +100,12 @@ def build(db, event, prepared: dict, mode: str) -> dict:
     labels = dict(prepared.get("labels") or event.get_optional_labels())
     fields = _field_list(db, event, labels, prepared.get("unnamed") or [])
     birth_used, code_enabled = bool(prepared.get("birth_used")), bool(event.code_enabled)
+    from app import person_code
+    code_source = person_code.linked_key(event)          # 0187: campo enlazado como código (vacío = como siempre)
     samples = []
     for idx in core.sample_indices(len(infos)):
         row_num, ident, row = infos[idx]
-        incoming = incoming_values(row, birth_used, code_enabled)
+        incoming = incoming_values(row, birth_used, code_enabled, code_source)
         user = users.get(ident)
         att = attendees.get(ident)
         old = current_values(user, att) if user is not None else {}

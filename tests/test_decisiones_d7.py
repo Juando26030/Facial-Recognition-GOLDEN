@@ -6,8 +6,8 @@ from tests.conftest import login
 def _setup(client, factory):
     factory.staff("admin", "root")
     ev = factory.event("en_proceso", auto_register=True)
-    factory.person(ev, "1001", "Ana", "Prueba")
-    factory.person(ev, "1002", "Beto", "Prueba")
+    factory.person(ev, "1001", "Ana", "Prueba", registered=True)
+    factory.person(ev, "1002", "Beto", "Prueba", registered=True)
     login(client, "root")
     client.put(f"/api/events/{ev.id}/modules", json={"inventory_enabled": True})
     return ev

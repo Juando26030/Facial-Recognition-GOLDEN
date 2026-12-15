@@ -22,9 +22,9 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 :root[data-theme="dark"] .gw-parametros input[type="checkbox"], :root[data-theme="dark"] .gw-parametros input[type="range"] { accent-color: var(--gw-gold-2); }
 /* Tabla de campos: ocupa el ancho disponible (anchos por columna en gw-tablas.css); en pantallas angostas se desplaza dentro de su caja */
 .gw-table--fields { min-width: 0; }
-.gw-table--fields { min-width: 1460px; table-layout: auto; }
+.gw-table--fields { min-width: 1700px; table-layout: auto; }          /* 12 columnas: mover, campo, obligatorio, mostrar, bloquear, resaltar, caracteres, tipo, opciones, estadística, gráfico, borrar */
 .gw-table--fields th:nth-child(2), .gw-table--fields td:nth-child(2) { min-width: 11rem; }
-.gw-table--fields th:nth-child(7), .gw-table--fields td:nth-child(7) { min-width: 14rem; }
+.gw-table--fields th:nth-child(9), .gw-table--fields td:nth-child(9) { min-width: 14rem; }          /* Opciones */
 .gw-table--fields td { vertical-align: top; }
 .gw-table--fields .gw-textarea { min-height: 72px; margin-bottom: var(--gw-sp-2); }
 .gw-table--fields .gw-drag { width: 3rem; }
@@ -65,8 +65,12 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 .gw-table--fields th:nth-child(3), .gw-table--fields td:nth-child(3) { width: 7.5rem; }
 .gw-table--fields th:nth-child(4), .gw-table--fields td:nth-child(4) { width: 10rem; }
 .gw-table--fields th:nth-child(5), .gw-table--fields td:nth-child(5) { width: 9rem; }
-.gw-table--fields th:nth-child(8), .gw-table--fields td:nth-child(8), .gw-table--fields th:nth-child(9), .gw-table--fields td:nth-child(9) { width: 8rem; }
-.gw-table--fields th:nth-child(9), .gw-table--fields td:nth-child(9) { width: 9rem; }
+.gw-parametros .gw-table--fields th:nth-child(7), .gw-parametros .gw-table--fields td:nth-child(7) { width: 11rem; }          /* Caracteres */
+.gw-parametros .gw-table--fields th:nth-child(8), .gw-parametros .gw-table--fields td:nth-child(8) { width: 9rem; }          /* Tipo de campo */
+.gw-parametros .gw-table--fields th:nth-child(9), .gw-parametros .gw-table--fields td:nth-child(9) { width: 16rem; }          /* Opciones */
+.gw-parametros .gw-table--fields th:nth-child(10), .gw-parametros .gw-table--fields td:nth-child(10) { width: 7rem; }          /* Estadística */
+.gw-parametros .gw-table--fields th:nth-child(11), .gw-parametros .gw-table--fields td:nth-child(11) { width: 9rem; }          /* Gráfico */
+.gw-parametros .gw-table--fields th:nth-child(12), .gw-parametros .gw-table--fields td:nth-child(12) { width: 9rem; }          /* Borrar */
 .gw-parametros .gw-table--fields td .cfg-delete { white-space: nowrap; width: 100%; }
 /* Botones del editor de opciones de lista (los crea option-tools.js con estilos propios): altura táctil y tokens */
 .gw-parametros .cfg-options + div > div:first-child > button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--gw-tap); padding: var(--gw-sp-1) var(--gw-sp-3) !important; font: inherit !important; font-size: var(--gw-fs-sm) !important; font-weight: var(--gw-fw-bold) !important; color: var(--gw-secondary-text); background: var(--gw-secondary-bg) !important; border: 2px solid var(--gw-border-strong) !important; border-radius: var(--gw-radius-md) !important; text-align: center; }
@@ -195,3 +199,57 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 .gw-catpick > summary { cursor: pointer; padding: var(--gw-sp-2) var(--gw-sp-3); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-surface); color: var(--gw-text); font-size: var(--gw-fs-sm); }
 .gw-catpick[open] > summary { border-color: var(--gw-gold-1); }
 .gw-catpick > .gw-check { display: flex; gap: var(--gw-sp-2); align-items: center; padding: var(--gw-sp-1) var(--gw-sp-2); }
+
+/* ============================================================ Parámetros · diseño (15-dic-2026, static/js/params-layout.js). Solo tokens --gw-*.
+   A) Columna de secciones OCULTABLE: «franja» angosta con solo los íconos (el nombre sigue disponible para lectores de pantalla y como ayuda al pasar el cursor). Solo ≥ 900 px. */
+.gw-navbar { display: none; }
+@media (min-width: 900px) {
+  .gw-navbar { display: flex; margin-bottom: var(--gw-sp-2); }
+  .gw-parametros .gw-tabs--rail .gw-tablist { flex: 0 0 calc(var(--gw-tap) + var(--gw-sp-4)); }
+  .gw-parametros .gw-tabs--rail .gw-tab { grid-template-columns: 1fr; justify-items: center; min-width: 0; padding: var(--gw-sp-2); }
+  .gw-parametros .gw-tabs--rail .gw-tab__icon { grid-row: auto; }
+  .gw-parametros .gw-tabs--rail .gw-tab__name, .gw-parametros .gw-tabs--rail .gw-tab__sum { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .gw-parametros .gw-tabs--rail .gw-tab__flag:not([hidden]) { position: absolute; top: var(--gw-sp-1); right: var(--gw-sp-1); width: var(--gw-sp-3); height: var(--gw-sp-3); min-height: 0; padding: 0; margin: 0; overflow: hidden; white-space: nowrap; text-indent: 100%; }
+  .gw-parametros .gw-tabs--rail .gw-tab__flag > svg { display: none; }
+  .gw-parametros .gw-tabs--rail .gw-tab__flag[data-group-pending]:not([hidden]) { right: auto; left: var(--gw-sp-1); }
+}
+
+/* B) Tabla «Campos de la persona»: caja con altura máxima y las DOS barras dentro (no hay que bajar al final de la página); encabezados pegados arriba; las dos primeras columnas
+   (mover y nombre del campo) pegadas a la izquierda. Funciona con cualquier número de columnas: solo mira la 1.ª y la 2.ª. */
+.gw-scrollbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2); margin-bottom: var(--gw-sp-2); }
+.gw-scrollbar[hidden] { display: none; }
+.gw-scrollbar .gw-hint { margin: 0; }
+.gw-fieldscroll { max-height: min(75vh, 52rem); overflow: auto; }
+.gw-fieldscroll:focus-visible { outline: 3px solid var(--gw-focus); outline-offset: 2px; }
+.gw-fieldscroll .gw-table--fields { border-collapse: separate; border-spacing: 0; }
+.gw-fieldscroll .gw-table--fields tbody td { border-bottom: 1px solid var(--gw-border); }
+@media (min-width: 641px) {
+  .gw-fieldscroll .gw-table--fields thead th { position: sticky; top: 0; z-index: 3; background: var(--gw-surface-2); box-shadow: 0 1px 0 var(--gw-border-strong); }
+  .gw-fieldscroll .gw-table--fields th:nth-child(1), .gw-fieldscroll .gw-table--fields td:nth-child(1) { position: sticky; left: 0; z-index: 2; width: 3rem; min-width: 3rem; max-width: 3rem; background: var(--gw-surface); }
+  .gw-fieldscroll .gw-table--fields th:nth-child(2), .gw-fieldscroll .gw-table--fields td:nth-child(2) { position: sticky; left: 3rem; z-index: 2; background: var(--gw-surface); box-shadow: 1px 0 0 var(--gw-border-strong); }
+  .gw-fieldscroll .gw-table--fields thead th:nth-child(1), .gw-fieldscroll .gw-table--fields thead th:nth-child(2) { z-index: 4; background: var(--gw-surface-2); }
+  .gw-fieldscroll .gw-table--fields tbody tr:hover > td:nth-child(-n+2) { background: var(--gw-surface-2); }
+  .gw-fieldscroll .gw-table--fields tbody tr.dragging > td:nth-child(-n+2) { background: var(--gw-warn-bg); }
+}
+
+/* C) Celular (≤ 640 px): cada campo es una TARJETA con todos sus ajustes (las mismas opciones y el mismo guardado: son las mismas filas). */
+@media (max-width: 640px) {
+  .gw-fieldscroll { max-height: none; overflow: visible; border: 0; background: none; }
+  .gw-fieldscroll .gw-table--fields { min-width: 0; table-layout: auto; }
+  .gw-fieldscroll .gw-table--fields tr { margin-bottom: var(--gw-sp-3); background: var(--gw-surface); border: 1px solid var(--gw-border-strong); border-radius: var(--gw-radius-md); }
+  .gw-fieldscroll .gw-table--fields th, .gw-fieldscroll .gw-table--fields td { position: static; width: auto; min-width: 0; max-width: none; box-shadow: none; background: none; }
+  .gw-fieldscroll .gw-table--fields td.gw-drag { display: flex; align-items: center; gap: var(--gw-sp-2); }
+  .gw-fieldscroll .gw-table--fields td.gw-drag::after { content: "Arrastra para cambiar el orden"; font-size: var(--gw-fs-sm); color: var(--gw-text-muted); }
+  .gw-fieldscroll .gw-table--fields tbody td { border-bottom: 0; }
+  .gw-scrollbar { display: none; }
+}
+
+/* Ayuda de columnas SOLO en celular (V5): en pantalla grande ya están los «?» de los encabezados */
+.gw-only-mobile { display: none; }
+@media (max-width: 640px) {
+  .gw-only-mobile { display: block; margin-bottom: var(--gw-sp-3); }
+  .gw-colhelp > summary { cursor: pointer; min-height: var(--gw-tap); display: flex; align-items: center; font-weight: var(--gw-fw-bold); color: var(--gw-text); }
+  .gw-colhelp__list { margin: var(--gw-sp-2) 0 0; display: grid; gap: var(--gw-sp-1); }
+  .gw-colhelp__list dt { font-weight: var(--gw-fw-bold); color: var(--gw-text); }
+  .gw-colhelp__list dd { margin: 0 0 var(--gw-sp-2); color: var(--gw-text-muted); font-size: var(--gw-fs-sm); }
+}

@@ -2,11 +2,11 @@
 from tests.conftest import login
 
 
-def _setup(client, factory, people=("1001", "1002")):
+def _setup(client, factory, people=("1001", "1002"), registered=True):
     factory.staff("admin", "root")
     ev = factory.event("en_proceso", auto_register=True)
     for p in people:
-        factory.person(ev, p, f"P{p}", "Prueba")
+        factory.person(ev, p, f"P{p}", "Prueba", registered=registered)          # zonas e inventario solo operan con personas registradas
     login(client, "root")
     client.put(f"/api/events/{ev.id}/modules", json={"inventory_enabled": True, "areas_enabled": True})
     return ev

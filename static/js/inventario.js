@@ -289,7 +289,8 @@
     const full = users.find(x => x.id === u.id) || u;
     /* 26-nov-2026 (Juan David): lo que se entrega va DENTRO de la tarjeta, debajo de «Registrado», grande. «La base lo define»: una celda por regalo con su propio «Entregar»
        (la llena static/js/inventario-asignado.js); inventario elegido: lo marcado en celdas y un solo «Entregar» grande. */
-    const action = ASSIGNED ? '<div class="gw-pcard__deliver" id="pcardAssign" aria-live="polite"><p class="gw-hint">Buscando lo que le corresponde…</p></div>'
+    const canOp = !window.GWPersonCard || GWPersonCard.canOperate(full);          // 15-dic-2026: no registrada → sin botón «Entregar» (solo el aviso rojo de la tarjeta)
+    const action = !canOp ? '' : ASSIGNED ? '<div class="gw-pcard__deliver" id="pcardAssign" aria-live="polite"><p class="gw-hint">Buscando lo que le corresponde…</p></div>'
       : `<div class="gw-pcard__deliver" id="pcardSel"></div><button type="button" class="gw-btn gw-btn--primary gw-btn--xl gw-pcard__go" id="deliverHereBtn">${icon('check-lg')} Entregar</button>`;
     const card = window.GWPersonCard ? GWPersonCard.render(full, { action }) : null;
     if (card) { b.className = card.cls + ' gw-ai__person'; b.innerHTML = card.html; }
@@ -297,7 +298,7 @@
     b.hidden = false;
     paintCardSel();
     $('suggest').innerHTML = ''; $('suggest').hidden = true;
-    if (ASSIGNED && window.GWInvAssigned) window.GWInvAssigned.show(u, { auto: AUTOSCAN && !!u.__auto });
+    if (ASSIGNED && window.GWInvAssigned && canOp) window.GWInvAssigned.show(u, { auto: AUTOSCAN && !!u.__auto });
   }
   let notFound = false;          // la última lectura no está en la base (aviso rojo): la cámara también se cierra (28-nov-2026)
   function byId(id, auto) {
@@ -345,6 +346,7 @@
   async function deliver() {
     if (!person) { showToast('Primero elige a quién se le entrega', 'error'); return; }
     if (delivering) return;          // un segundo Enter mientras se entrega no duplica la entrega
+    if (window.GWPersonCard && !GWPersonCard.canOperate(users.find(x => x.id === person.id) || person)) { verdict('err', 'No registrada en el evento', esc(GWPersonCard.NOT_REGISTERED_MSG) + ' No se entregó nada.'); return; }          // 15-dic-2026 (también con red caída: la copia local sabe su estado)
     const sel = selection();
     const lines = Object.keys(sel).map(id => ({ item_id: parseInt(id, 10), qty: sel[id] }));
     if (!lines.length) { showToast(AUTOSCAN ? 'Marca primero qué se entrega: se entregará solo al escanear a cada persona' : 'Elige al menos un ítem', 'error'); return; }
@@ -378,6 +380,7 @@
       }
       data = await res.json().catch(() => ({}));
     } catch (e) { res = null; data = { detail: 'No se pudo entregar: sin conexión con el servidor. Inténtalo de nuevo.' }; }
+    if (res && res.status === 409 && /no está registrada/i.test(String(data.detail || ''))) { verdict('err', 'No registrada en el evento', esc(data.detail) + ' No se entregó nada.'); return; }          // 15-dic-2026
     if (!res || !res.ok) { verdict(res ? 'warn' : 'err', res ? 'No se pudo entregar' : 'Sin conexión', esc(data.detail || 'No se pudo entregar')); return; }
     verdict('ok', 'Entregado', `<strong>${esc(person.first_name)} ${esc(person.last_name)}</strong>: ${data.delivered.map(d => `${d.qty} × ${esc(d.name)}`).join(', ')}. Quedan: ${data.stock.map(s => `${esc(s.name)} ${s.available}`).join(' · ')}`);
     await loadItems(); await loadDeliveries();

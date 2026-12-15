@@ -1068,9 +1068,15 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
         </fieldset>
         <p class="prop-note">Marca los que quieras; si marcas varios se combinan separados por «|».</p>
         <div class="prop-field"><label for="p_qr_mode">Qué lleva el QR al escanearlo</label>
-          <select id="p_qr_mode">${[['vcard', 'Contacto completo (vCard)'], ['mecard', 'Contacto corto (MECARD)'], ['link', 'Enlace a la tarjeta de la persona'], ['code', 'Solo el código']].map(([k, label]) => `<option value="${k}" ${BadgeRender.qrMode(el) === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
+          <select id="p_qr_mode">${[['vcard', 'Contacto completo (vCard)'], ['mecard', 'Contacto corto (MECARD)'], ['link', 'Enlace a la tarjeta de la persona'], ['code', 'Solo el código'], ['url', 'Un enlace (URL) igual para todos'], ['file', 'Un archivo (PDF, imagen…) igual para todos']].map(([k, label]) => `<option value="${k}" ${BadgeRender.qrMode(el) === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
         </div>
         <p class="prop-note" id="p_qr_mode_note"></p>
+        <div class="prop-field" id="p_qr_url_box" hidden><label for="p_qr_url">Enlace al que lleva el QR</label>
+          <input class="gw-input" type="url" id="p_qr_url" inputmode="url" autocomplete="off" placeholder="https://golden-eventos.com/mi-pagina" value="${window.escapeHtml(el.qr_url || '')}">
+          <p class="prop-note" id="p_qr_url_msg" role="status"></p></div>
+        <div class="prop-field" id="p_qr_file_box" hidden><label for="p_qr_file">Archivo que abre el QR (máximo 15 MB)</label>
+          <input type="file" id="p_qr_file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp4,.mp3,.zip">
+          <p class="prop-note" id="p_qr_file_msg" role="status"></p></div>
         <fieldset class="prop-field" id="p_qr_fields"><legend>Datos que lleva el contacto (el nombre va siempre)</legend>
           ${[['org', 'Empresa / entidad'], ['title', 'Cargo / rol'], ['phone', 'Teléfono'], ['email', 'Correo'], ['categories', 'Categoría']].map(([k, label]) => `<label class="prop-check"><input type="checkbox" data-qr-field="${k}" ${(Array.isArray(el.vcard_fields) ? el.vcard_fields : BadgeRender.DEFAULT_VCARD_FIELDS).includes(k) ? 'checked' : ''}> ${label}</label>`).join('')}
         </fieldset>
@@ -1180,9 +1186,20 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
         mecard: 'Contacto más corto: nombre, teléfono y correo (sin empresa ni cargo). Android lo lee bien; en iPhone puede variar, pruébalo.',
         link: 'El QR queda chico: solo lleva el enlace de la tarjeta. Allí se ven los datos SOLO de quien aceptó compartirlos. El lector de la puerta sigue leyendo la cédula.',
         code: 'Solo el código (cédula): el QR más chico y el que mejor lee el lector. El celular no ofrece guardar contacto.' };
+      MODE_NOTES.url = 'Todas las escarapelas llevan el MISMO QR, que abre este enlace (sin importar la persona). Ejemplo: la página del evento o un formulario. El lector de la puerta no lo usa: agrega otro QR «Solo el código» si lo necesitas.';
+      MODE_NOTES.file = 'Todas las escarapelas llevan el MISMO QR, que abre el archivo que subas (por ejemplo el programa del evento en PDF). Quien escanea no necesita cuenta. Para cambiar el archivo, súbelo de nuevo y guarda la plantilla.';
+      const paintFixed = () => {          // mensajes de los modos «Un enlace» y «Un archivo»
+        const um = document.getElementById('p_qr_url_msg'), fm = document.getElementById('p_qr_file_msg');
+        if (um) um.textContent = el.qr_url ? 'El QR abre: ' + el.qr_url : 'Aún no hay enlace: mientras tanto el QR lleva solo el código.';
+        if (fm) fm.textContent = el.qr_file && el.qr_file.token ? 'Archivo subido: ' + el.qr_file.name + ' (' + Math.max(1, Math.round((el.qr_file.size || 0) / 1024)) + ' KB). El QR abre ' + BadgeRender.qrFileUrl(el) : 'Aún no hay archivo: mientras tanto el QR lleva solo el código.';
+      };
       const paintMode = () => {
         const m = BadgeRender.qrMode(el), f = document.getElementById('p_qr_fields');
         document.getElementById('p_qr_mode_note').textContent = MODE_NOTES[m];
+        document.getElementById('p_qr_url_box').hidden = m !== 'url';
+        document.getElementById('p_qr_file_box').hidden = m !== 'file';
+        document.getElementById('p_qr_vars').hidden = m === 'url' || m === 'file';
+        paintFixed();
         f.hidden = !(m === 'vcard' || m === 'mecard');
         f.querySelectorAll('[data-qr-field]').forEach((c) => { c.disabled = m === 'mecard' && !['phone', 'email'].includes(c.dataset.qrField); });
       };
@@ -1190,6 +1207,31 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
       document.getElementById('p_qr_mode').addEventListener('change', (e) => {
         el.qr_mode = e.target.value; delete el.vcard;
         paintMode(); renderCanvas(); paintDensity();
+      });
+      document.getElementById('p_qr_url').addEventListener('change', (e) => {          // al terminar de escribir: se normaliza y se avisa claro si no sirve
+        const r = BadgeRender.normalizeQrUrl(e.target.value);
+        if (!r.ok) { delete el.qr_url; showToast(r.message, 'error'); paintFixed(); renderCanvas(); paintDensity(); return; }
+        el.qr_url = r.url; e.target.value = r.url; delete el.qr_file;
+        paintFixed(); renderCanvas(); paintDensity();
+      });
+      document.getElementById('p_qr_file').addEventListener('change', async (e) => {
+        const input = e.target, file = input.files[0];
+        if (!file) return;
+        if (file.size > 15 * 1024 * 1024) { showToast('El archivo pesa más de 15 MB. Reduce el peso (por ejemplo comprime el PDF) y súbelo de nuevo.', 'error'); input.value = ''; return; }
+        input.disabled = true;
+        const status = document.createElement('span');
+        status.className = 'prop-upload';
+        status.innerHTML = '<span class="gw-spinner" aria-hidden="true"></span>Subiendo...';
+        input.insertAdjacentElement('afterend', status);
+        try {
+          const fd = new FormData(); fd.append('file', file);
+          const res = await fetch(`/api/events/${window.EVENT_ID}/badge-template/upload-qr-file`, { method: 'POST', body: fd });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showToast(typeof data.detail === 'string' ? data.detail : 'No se pudo subir el archivo', 'error'); }
+          else { el.qr_file = data.qr_file; delete el.qr_url; showToast('Archivo subido. Guarda la plantilla para que el QR quede en las escarapelas.', 'success'); }
+        } catch (err) { showToast('No se pudo subir el archivo: revisa tu conexión', 'error'); }
+        status.remove(); input.disabled = false; input.value = '';
+        paintFixed(); renderCanvas(); paintDensity();
       });
       document.getElementById('p_qr_fields').addEventListener('change', (e) => {
         if (!e.target.matches('[data-qr-field]')) return;

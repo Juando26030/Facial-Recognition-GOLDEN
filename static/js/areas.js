@@ -57,6 +57,7 @@
     const presence = {}, rowsBy = {};
     for (const a of siblings) { const rows = (await OFF.get(presUrl(a.id))) || []; rowsBy[a.id] = rows; presence[a.id] = {}; rows.forEach(r => { presence[a.id][String(r.id)] = r.direction; }); }
     const r = OFF.areaDecide({ area, parent, siblings, presence, user: u, direction: forcedDirection || direction, confirm: !!confirm, autoRegister: !!window.AUTOREG, autoScan: false });
+    if (r.direction === 'in' && window.GWPersonCard && !GWPersonCard.canOperate(u)) { notRegistered(u); return true; }          // 15-dic-2026: no registrada → no entra a la zona (ni sin red)
     if (r.result === 'OK') {
       const who = `${u.first_name || ''} ${u.last_name || ''}`.trim();
       const res = await OFF.send(`/api/events/${window.EVENT_ID}/areas/${area.id}/movement`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -224,6 +225,11 @@
     }
   }
 
+  /* 15-dic-2026: la persona no está registrada en el evento → aviso rojo, SIN botón para continuar ni forzar (la tarjeta ya la marca «No registrado»). */
+  function notRegistered(u) {
+    if (u) showPerson(u, ''); else showPerson(null);
+    show('err', 'No registrada en el evento', 'Esta persona no está registrada en el evento: regístrala primero (Registro). No se registró ninguna entrada.');
+  }
   let lastQuery = '', notFound = false;          // notFound: la última lectura no está en la base (aviso rojo): la cámara también se cierra (28-nov-2026)
   function noMatch(text) { notFound = true; showPerson(null); $('banner').hidden = true; finder.showNoMatch(text); }
   async function register(cedula, confirm, forcedDirection, method) {
@@ -238,6 +244,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 404 && /no está en la base/i.test(String(data.detail || ''))) { noMatch(cedula); return false; }          // 26-nov-2026: el mismo aviso rojo de la búsqueda
+      if (res.status === 409 && /no está registrada/i.test(String(data.detail || ''))) { notRegistered(users.find(x => String(x.id) === String(cedula)) || users.find(x => x.code && String(x.code).toLowerCase() === String(cedula).trim().toLowerCase())); return true; }          // 15-dic-2026: el servidor no deja entrar a quien no está registrado
       if (!res.ok) { show('warn', 'No se pudo registrar', esc(data.detail || 'No se pudo registrar')); return false; }
       await handle(data, (c, d) => register(cedula, c, d, method));
       return FOUND.includes(data.result);          // true = la persona se encontró (la cámara se cierra sola); false = el aviso queda y la cámara sigue abierta
@@ -356,6 +363,7 @@
         const fd = new FormData(); fd.append('file', blob, 'face.jpg'); fd.append('direction', forcedDirection || direction); fd.append('confirm', confirm ? 'true' : 'false');
         const res = await fetch(`/api/events/${window.EVENT_ID}/areas/${areaId()}/movement-face`, { method: 'POST', body: fd });
         const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && /no está registrada/i.test(String(data.detail || ''))) { notRegistered(null); return; }          // 15-dic-2026
         if (!res.ok) { show('warn', 'No se pudo registrar', esc(data.detail || 'No se pudo registrar')); return; }
         await handle(data, send);
       } catch (e) { show('err', 'Sin conexión', 'No se pudo registrar: sin conexión con el servidor. Inténtalo de nuevo.'); }

@@ -161,6 +161,14 @@
                   </select>
                   <p id="textCaseHelp" class="gw-hint">Aplica a nombres, apellidos y campos de texto. Nunca cambia la cédula ni el teléfono; el correo siempre va en minúsculas.</p>
                 </div>
+                <div class="gw-field">
+                  <label class="gw-label" for="charsMode">Caracteres especiales</label>
+                  <select class="gw-input" name="chars_mode" id="charsMode" aria-describedby="charsModeHelp">
+                    <option value="" selected>Dejar como vienen</option>
+                    <option value="strict">Quitar tildes y símbolos raros</option>
+                  </select>
+                  <p id="charsModeHelp" class="gw-hint">«Quitar» cambia á por a, ã por a, ç por c, ü por u… y elimina símbolos como $ @ # %. La ñ siempre se conserva y los espacios dobles se limpian. Solo toca nombres, apellidos y campos de texto: nunca la cédula, el teléfono ni el correo.</p>
+                </div>
               </div>
             </details>
           </div>
@@ -251,6 +259,10 @@
           <label class="gw-label" for="appendTextCase">Cómo guardar los textos</label>
           <select class="gw-input" id="appendTextCase"><option value="" selected>Como vienen en el archivo</option><option value="upper">MAYÚSCULAS</option><option value="lower">minúsculas</option></select>
         </div>
+        <div class="gw-field">
+          <label class="gw-label" for="appendCharsMode">Caracteres especiales</label>
+          <select class="gw-input" id="appendCharsMode"><option value="" selected>Dejar como vienen</option><option value="strict">Quitar tildes y símbolos raros</option></select>
+        </div>
         <button type="submit" id="appendSubmit" class="gw-btn gw-btn--secondary">Ver resumen y agregar</button>
       </div>
     </form>
@@ -323,6 +335,7 @@ useSourceEvent.addEventListener("change", async () => {
 const rosterForm = document.getElementById("rosterForm");
 const keepDuplicates = document.getElementById("keepDuplicates");
 const textCase = document.getElementById("textCase");
+const charsMode = document.getElementById("charsMode");          // 15-dic-2026: «Caracteres especiales» (paso 2)
 const rosterResult = document.getElementById("rosterResult");
 const EVENT_STATUS = "{{ event.status }}";
 const ROSTER_BLOCKED = {{ 'true' if roster_blocked else 'false' }};      // el servidor decide (app/event_rules.py roster_block_reason); aquí solo se muestra
@@ -741,6 +754,7 @@ async function submitRosterAutoBatched(rosterFile, zipFile, sourceEventIds) {
         if (document.getElementById("overwriteBirth") && document.getElementById("overwriteBirth").checked) fd.append("overwrite_birth", "true");
         if (keepDuplicates.checked) { fd.append("keep_duplicates", "true"); if (Object.keys(group.offsets).length) fd.append("dup_offsets", JSON.stringify(group.offsets)); }
         fd.append("text_case", textCase.value);
+        fd.append("chars_mode", charsMode ? charsMode.value : "");
         if (i === 0) (sourceEventIds || []).forEach(id => fd.append("source_event_id", id));  // los eventos anteriores entran una sola vez, con el primer lote
         fd.append("roster_file", buildRosterBlob(kind, header, group.rows), `lote_${i + 1}.${kind}`);
         const zipBlob = await buildBatchZip(zip, group.ids);
@@ -800,6 +814,7 @@ rosterForm.addEventListener("submit", async (e) => {
             pfd.append("mode", "normal");
             if (keepDuplicates.checked) pfd.append("keep_duplicates", "true");
             pfd.append("text_case", textCase.value);
+            pfd.append("chars_mode", charsMode ? charsMode.value : "");
             setButtonLoading(btn, true, "Revisando el archivo...");
             await DirectUpload.replaceFiles(pfd, { roster_file: ["roster_upload", "bulk_roster"] }, { body: { event_id: String(window.EVENT_ID) } });
             const pres = await xhrPost("/api/bulk_roster/preview", pfd);
@@ -872,6 +887,7 @@ if (appendForm) appendForm.addEventListener("submit", async (e) => {
         fd.append("roster_file", file);
         if (document.getElementById("appendKeepDuplicates").checked) fd.append("keep_duplicates", "true");
         fd.append("text_case", document.getElementById("appendTextCase").value);
+        fd.append("chars_mode", document.getElementById("appendCharsMode").value);
         await DirectUpload.replaceFiles(fd, { roster_file: ["roster_upload", "bulk_roster"] }, { body: { event_id: String(window.EVENT_ID) } });
         const res = await xhrPost("/api/bulk_roster/preview", fd);
         let p;

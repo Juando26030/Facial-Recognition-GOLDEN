@@ -11,7 +11,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
-from app import person_history, report_book, testperson
+from app import category_rules, person_history, report_book, testperson
 from app.models import User, AccessLog, EventAttendee, Event, EventFieldConfig, StaffUser
 
 log = logging.getLogger("golden.reports")
@@ -136,7 +136,7 @@ class ReportManager:
         for log in logs:
             first_log_by_user.setdefault(log.user_id, log)
 
-        categories_by_user = {a.user_id: ", ".join(a.get_categories()) for a in db.query(EventAttendee).filter(EventAttendee.event_id == event_id)}
+        categories_by_user = {a.user_id: ", ".join(category_rules.keep(a.get_categories(), True)) for a in db.query(EventAttendee).filter(EventAttendee.event_id == event_id)}
         certificate_by_user = {a.user_id: bool(a.certificate) for a in db.query(EventAttendee).filter(EventAttendee.event_id == event_id)}
         code_by_user = {a.user_id: (a.code or "") for a in db.query(EventAttendee.user_id, EventAttendee.code).filter(EventAttendee.event_id == event_id)} if event and event.code_enabled else {}
         origin_by_user = {a.user_id: a.origin for a in db.query(EventAttendee.user_id, EventAttendee.origin).filter(EventAttendee.event_id == event_id)}      # B1

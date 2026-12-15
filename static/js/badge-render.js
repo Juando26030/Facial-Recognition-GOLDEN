@@ -202,11 +202,39 @@
        link    solo el enlace a la tarjeta de la persona (QR chico, sin límite de datos; los datos salen solo si ella aceptó compartirlos)
        code    solo el código (el más chico y el que mejor lee el lector de la puerta)
      Dos QR en la misma escarapela = dos elementos «Código QR», cada uno con su modo. Si un modo no se puede armar (sin vcard.js, sin enlace público) se cae a «solo el código». */
-  const QR_MODES = ['vcard', 'mecard', 'link', 'code'];
+  /* 15-dic-2026: dos destinos fijos más (iguales en todas las escarapelas):
+       url     `qr_url`  = un enlace que escribe el diseñador (ya normalizado http/https)
+       file    `qr_file` = un archivo subido (`{token, name, path, url?}`): el QR lleva su enlace público estable /archivo/<token>/<nombre> (sin login). `url` (absoluta, la que arma el servidor) manda; sin ella, el mismo sitio.
+     Si falta el dato (sin enlace escrito o sin archivo subido) se cae a «solo el código», como los demás modos. El tamaño del QR y de la etiqueta NO cambia. */
+  const QR_MODES = ['vcard', 'mecard', 'link', 'code', 'url', 'file'];
+  /* Enlace escrito a mano: devuelve { ok, url } o { ok:false, message }. Misma regla que app/qr_file_core.normalize_url (el servidor decide al guardar). */
+  function normalizeQrUrl(raw) {
+    let t = String(raw || '').trim();
+    if (!t) return { ok: false, message: 'Escribe el enlace al que debe llevar el QR (por ejemplo https://golden-eventos.com).' };
+    if (t.length > 1000) return { ok: false, message: 'El enlace es demasiado largo (máximo 1000 caracteres): un QR así de apretado no se lee.' };
+    if (/\s/.test(t)) return { ok: false, message: 'El enlace no puede tener espacios. Revisa que lo copiaste completo.' };
+    if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t)) t = 'https://' + t.replace(/^\/+/, '');
+    let u;
+    try { u = new URL(t); } catch (e) { return { ok: false, message: 'El enlace no parece una dirección web válida (por ejemplo https://golden-eventos.com).' }; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, message: 'El enlace debe empezar por http:// o https://.' };
+    if (!u.hostname || (u.hostname.indexOf('.') < 0 && u.hostname !== 'localhost')) return { ok: false, message: 'El enlace no parece una dirección web válida (falta el dominio, por ejemplo golden-eventos.com).' };
+    return { ok: true, url: u.href };
+  }
+  function qrFileUrl(el) {
+    const f = el && el.qr_file;
+    if (!f || !f.token) return '';
+    if (f.url) return String(f.url);
+    const origin = typeof location !== 'undefined' && location.origin && location.origin !== 'null' ? location.origin : '';
+    return origin ? origin + (f.path || ('/archivo/' + f.token + '/' + (f.name || ''))) : '';
+  }
   function qrMode(el) { return el && QR_MODES.indexOf(el.qr_mode) >= 0 ? el.qr_mode : (el && el.vcard === false ? 'code' : 'vcard'); }
   function qrText(el, payload, person) {
     const V = (window && window.GWVcard) || (typeof globalThis !== 'undefined' ? globalThis.GWVcard : null) || null;
     const mode = qrMode(el), p = person || {};
+    if (mode === 'url' || mode === 'file') {          // destino fijo: el mismo QR en todas las escarapelas (no depende de vcard.js ni de la persona)
+      const fixed = mode === 'url' ? String((el && el.qr_url) || '').trim() : qrFileUrl(el);
+      return { text: fixed || payload, card: false, level: 'M', fixed: !!fixed };
+    }
     if (!V || mode === 'code') return { text: payload, card: false, level: 'M' };
     if (mode === 'link') {
       if (!p.card_url) return { text: payload, card: false, level: 'M' };
@@ -338,7 +366,7 @@
     return fetch(`/api/events/${eventId}/badge-template?${qs.toString()}`, { cache: 'no-store' });
   }
 
-  window.BadgeRender = { resolveVariable, renderElement, renderBadge, loadFonts, fetchTemplate, applyTextCase, textContent, SIGLAS, PARTICULAS, TEXT_CASES, fitText, wrapWords, roomBelow, qrText, qrMode, QR_MODES, qrDensity, redrawQrs, VCARD_FIELDS, DEFAULT_VCARD_FIELDS, textHeightMm, LINE_HEIGHT, MIN_RATIO };
+  window.BadgeRender = { resolveVariable, renderElement, renderBadge, loadFonts, fetchTemplate, applyTextCase, textContent, SIGLAS, PARTICULAS, TEXT_CASES, fitText, wrapWords, roomBelow, qrText, qrMode, QR_MODES, qrFileUrl, normalizeQrUrl, qrDensity, redrawQrs, VCARD_FIELDS, DEFAULT_VCARD_FIELDS, textHeightMm, LINE_HEIGHT, MIN_RATIO };
 
   /* Disparo de impresión (Historia 2.2) — compartido por los 4 puntos donde un registro puede
      terminar exitosamente (escáner facial, cédula, alta manual, botón "Acreditar" del

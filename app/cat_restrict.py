@@ -6,6 +6,8 @@ Los mensajes dicen QUÉ categoría tiene la persona y cuáles se admiten, para q
 import json
 from typing import List, Optional
 
+from app import category_rules
+
 MAX_CATEGORIES = 60
 
 
@@ -17,7 +19,7 @@ def clean(raw) -> List[str]:
     for item in raw or []:
         name = str(item or "").strip()[:80]
         key = name.lower()
-        if name and key not in seen:
+        if name and key not in seen and not category_rules.is_none_label(name):          # 15-dic-2026: «Sin categoría» no es una categoría que se pueda exigir
             seen.add(key)
             out.append(name)
         if len(out) >= MAX_CATEGORIES:
@@ -51,7 +53,8 @@ def problem(allowed: List[str], person_cats: List[str], name: str, who: str = ""
     """Mensaje si la persona NO puede (None si puede). Basta UNA categoría en común; sin lista no hay restricción."""
     if not allowed:
         return None
-    have = {c.strip().lower() for c in person_cats or [] if str(c).strip()}
+    person_cats = category_rules.keep(person_cats, True)          # un «Sin categoría» guardado antes de 15-dic-2026 cuenta como «no tiene categoría»
+    have = {c.strip().lower() for c in person_cats if str(c).strip()}
     if have & {a.lower() for a in allowed}:
         return None
     sujeto = f"{who} " if who else "La persona "

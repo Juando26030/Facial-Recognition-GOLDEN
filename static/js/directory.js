@@ -115,6 +115,7 @@
      modal de "Editar" (ver buildEditModal), no como <td> sueltos en la fila. opt_2 (antes
      "cantidad de empl") sigue deprecado, ni siquiera vive en el modal. */
   const FIELDS_ORDER = ['id', 'first_name', 'last_name', 'opt_1'];
+  const OPT1_GONE = Array.isArray(window.FIELD_CONFIGS) && !window.FIELD_CONFIGS.some((c) => c && c.key === 'opt_1');          // los campos borrados no vienen en FIELD_CONFIGS (sin la lista, otras pantallas, no cambia nada)
 
   /* Mismos mínimos que el backend exige de verdad (PATCH /api/users/{id} = coordinador+, ver tabla
      de "Roles y permisos" en CLAUDE.md) — bug real encontrado en testing (DIR-06, 2026-09-21): el
@@ -643,8 +644,8 @@
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ new_id: newId }),
           }, `Cambio de cédula: ${who}`));
           if (!cedulaRes.ok) {
-            const data = await cedulaRes.json().catch(() => ({}));
-            showToast(data.detail || 'No se pudo cambiar la cédula', 'error');
+            const why = window.gwApiError ? await window.gwApiError(cedulaRes, 'No se pudo cambiar la cédula') : 'No se pudo cambiar la cédula';          // el motivo claro del servidor (también si llega como lista o como error 500)
+            showToast(why, 'error');
             saveBtn.disabled = false;
             return;
           }
@@ -936,6 +937,7 @@
       td.dataset.field = field;                     // el modo «Registro touch» arma la tarjeta de dos filas con estas marcas (static/js/shared-print.js)
       td.innerText = field === 'id' ? shownId(user[field]) : (user[field] || '');
       if (!inCard(field)) td.dataset.cardHidden = '1'; else paint(td, field);
+      if (field === 'opt_1' && OPT1_GONE) td.hidden = true;          // «Tipo de asistente» borrado en el evento: la columna fija no se muestra
       tr.appendChild(td);
     });
 

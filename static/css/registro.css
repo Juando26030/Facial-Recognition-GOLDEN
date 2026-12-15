@@ -100,6 +100,7 @@ html[data-theme="dark"] .gw-registro .golden-table tbody tr.row-registrado td[da
 .gw-registro__status { font-weight: var(--gw-fw-bold); }
 .gw-registro__empty { padding: var(--gw-sp-6) var(--gw-sp-4); text-align: center; color: var(--gw-text-muted); }
 .gw-registro__empty--err { color: var(--gw-err-text); font-weight: var(--gw-fw-bold); }
+.gw-chars-hint:empty { margin: 0; min-height: 0; }          /* la pista de «Caracteres» está siempre en la página (vacía) para que el lector de pantalla la anuncie */
 .gw-registro__pager { padding: var(--gw-sp-3); text-align: center; color: var(--gw-text-muted); }
 .gw-registro__goto { display: inline-block; width: 8rem; margin: 0 var(--gw-sp-2); }
 .gw-registro__localnote { padding: var(--gw-sp-3); text-align: center; font-weight: var(--gw-fw-bold); background: var(--gw-warn-bg); color: var(--gw-warn-text); }
@@ -286,3 +287,8 @@ html body .gw-bell, html body .gw-registro__retry, html body .golden-env-badge {
 /* 0172 «Resaltar» (Parámetros › Campos): el color lo elige el coordinador (variable --gw-hl); fondo suave + borde del mismo color para que el texto siga legible en claro y oscuro */
 .gw-registro__editfield.gw-hl { background: color-mix(in srgb, var(--gw-hl) 28%, var(--gw-surface)); border-left: 6px solid var(--gw-hl); border-radius: var(--gw-radius-md); padding: var(--gw-sp-2) var(--gw-sp-3); }
 .gw-hl-cell { background: color-mix(in srgb, var(--gw-hl) 30%, transparent); box-shadow: inset 4px 0 0 var(--gw-hl); }
+
+/* 15-dic-2026: «Tipo de asistente» borrado en el evento: la columna fija no ocupa lugar (las reglas de tabla/tarjeta ponen display a las celdas y pasarían por encima del atributo hidden) */
+.gw-registro th[data-col="opt_1"][hidden], .gw-registro td[data-field="opt_1"][hidden], th[data-col="opt_1"][hidden], td[data-field="opt_1"][hidden] { display: none; }
+/* Categoría de la persona (static/js/field-render.js): opciones en fila que ajustan de línea; cada una es un .gw-check normal */
+.gw-catgroup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-1) var(--gw-sp-4); }

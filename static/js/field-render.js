@@ -26,10 +26,14 @@
       </select>`;
     }
     if (config.field_type === 'categories') {
-      // Categoría de la persona en este evento: UNA sola (19-nov-2026). Define su escarapela y su formulario; «Sin categoría» la deja en blanco. Si traía varias (datos viejos), se muestra la primera.
-      const selected = Array.isArray(value) && value.length ? value[0] : '';
-      const radio = (v, label, on) => `<label style="display:flex; gap:5px; align-items:center; font-weight:400; text-transform:none; margin:0;"><input type="radio" name="categories" value="${esc(v)}" ${on ? 'checked' : ''} style="width:16px; height:16px;"> ${esc(label)}</label>`;
-      return `<div role="radiogroup" style="display:flex; gap:6px 14px; flex-wrap:wrap;">${radio('', 'Sin categoría', !selected)}${(config.options || []).map(o => radio(o, o, o === selected)).join('')}</div>`;
+      // Categoría de la persona en este evento. Por defecto UNA sola (19-nov-2026; botones de opción); con «Una persona puede tener más de una categoría» (config.multi, 15-dic-2026) son casillas.
+      // «Sin categoría» ya NO es una opción: no es una categoría. Si no es obligatoria, «Quitar la elección» deja a la persona sin categoría.
+      const multi = !!config.multi;
+      const picked = Array.isArray(value) ? value.map(String) : (value ? [String(value)] : []);
+      const selected = multi ? picked : picked.slice(0, 1);          // con una sola categoría y datos viejos con varias, se muestra la primera
+      const opt = (o) => `<label class="gw-check"><input type="${multi ? 'checkbox' : 'radio'}" name="categories" value="${esc(o)}" ${selected.includes(String(o)) ? 'checked' : ''} ${!multi && requiredAttr ? 'required' : ''}> <span>${esc(o)}</span></label>`;
+      const clear = !multi && !config.required && (config.options || []).length ? '<button type="button" class="gw-btn gw-btn--ghost gw-btn--sm" data-cat-clear>Quitar la elección</button>' : '';
+      return `<div class="gw-catgroup" role="${multi ? 'group' : 'radiogroup'}" aria-label="Categoría">${(config.options || []).map(opt).join('')}${clear}</div>`;
     }
     if (config.field_type === 'digital_contact') {
       // Escarapela digital (ítem 17): solo correo (2026-09-21, se descartó WhatsApp por costo) — el
@@ -214,6 +218,13 @@
     });
   }
 
+  /* «Quitar la elección» de la categoría (15-dic-2026): desmarca los botones de opción de ese grupo. */
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-cat-clear]') : null;
+    if (!btn) return;
+    const group = btn.parentElement;
+    if (group) group.querySelectorAll('input[name="categories"]').forEach((i) => { i.checked = false; });
+  });
   /* Campos de tipo «Número» (data-gw-number): al escribir o pegar solo quedan cifras, un signo «-» al inicio y un separador decimal (punto o coma). */
   document.addEventListener('input', (e) => {
     const el = e.target;

@@ -48,7 +48,10 @@
     };
   }
 
-  const api = { render, extraFields, valueOf, isRegistered };
+  /* 15-dic-2026: Zonas e Inventario solo operan con personas registradas (la persona PRUEBA se exceptúa, como en la impresión). El servidor lo vuelve a exigir (409). */
+  const NOT_REGISTERED_MSG = 'Esta persona no está registrada en el evento: regístrala primero (Registro).';
+  const canOperate = (u) => !!u && (u.status !== 'No registrado' || String(u.id).toUpperCase() === 'PRUEBA');
+  const api = { render, extraFields, valueOf, isRegistered, canOperate, NOT_REGISTERED_MSG };
   if (typeof module === 'object' && module.exports) module.exports = api;
   root.GWPersonCard = api;
 }(typeof self !== 'undefined' ? self : this));
