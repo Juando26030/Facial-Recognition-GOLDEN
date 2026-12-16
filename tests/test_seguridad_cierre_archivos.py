@@ -183,9 +183,36 @@ def test_borrar_el_evento_deja_el_rostro_en_cola_de_borrado(client, factory, db)
     db.commit()
     assert client.post(f"/api/events/{ev.id}/archive").status_code == 200            # Fase 3: borrado definitivo = super_admin + evento archivado
     assert client.delete(f"/api/events/{ev.id}").status_code == 200
+    db.expire_all()
+    assert db.query(User).filter_by(id="7003").count() == 0          # 0188 (opción B): evento suelto = su espacio se borra con él (filas, rostro y fotos), sin esperar la purga
+    assert privacy.purge_expired(db)["people"] == 0
+
+
+def test_borrar_un_evento_de_un_super_evento_deja_el_rostro_en_cola_de_borrado(client, factory, db):
+    """En un super evento el espacio sigue (lo usan los otros eventos): la fila de quien solo estaba en el evento borrado queda sin inscripciones y su rostro
+    entra en la purga por retención (7 días desde la captura sin eventos que lo retengan)."""
+    from app import privacy
+    from app.models import SuperEvent, User
+    from app.timeutil import utcnow
+    factory.staff("super_admin", "adm1")
+    factory.tenant("acme")
+    se = SuperEvent(tenant_id="acme", name="Congreso")
+    db.add(se)
+    db.commit()
+    ev, otro = factory.event("en_proceso", super_event_id=se.id), factory.event("en_proceso", super_event_id=se.id)
+    u = factory.person(ev, "7003")
+    u.face_encoding, u.face_captured_at = "[[0.1]]", utcnow() - timedelta(days=10)
+    db.commit()
+    assert privacy.purge_expired(db, dry_run=True)["people"] == 0            # evento abierto: se conserva
+    login(client, "adm1")
+    ev.status = "finalizado"
+    db.commit()
+    assert client.post(f"/api/events/{ev.id}/archive").status_code == 200
+    assert client.delete(f"/api/events/{ev.id}").status_code == 200
     assert privacy.purge_expired(db)["people"] == 1
     db.expire_all()
-    assert db.query(User).filter_by(id="7003").one().face_encoding is None
+    assert db.query(User).filter_by(id="7003", space_key=f"s{se.id}").one().face_encoding is None
+    assert otro.id
 
 
 # ------------------------------------------------------------------ D3: borrar cuentas con historial

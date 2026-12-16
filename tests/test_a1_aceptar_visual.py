@@ -72,7 +72,7 @@ def test_the_page_shows_the_golden_logo_or_the_events_own(client, factory, db):
 # ------------------------------------------------------------------------------------------------------------------------------------ foto biométrica en la escarapela
 def test_the_biometric_photo_is_not_printed_unless_a_super_admin_allows_it(client, factory, db):
     ev, att, _token = _event(factory, db)
-    get_storage().put(photo_key(ev.tenant_id, "1001"), _jpg())
+    get_storage().put(photo_key(ev.tenant_id, "1001", f"e{ev.id}"), _jpg())
     factory.staff("coordinador", "coord1")
     login(client, "coord1")
     data = client.get(f"/api/users/1001/badge-print-data?event_id={ev.id}").json()
@@ -90,7 +90,7 @@ def test_the_biometric_photo_is_not_printed_unless_a_super_admin_allows_it(clien
 
 def test_the_digital_badge_also_hides_the_biometric_photo_while_the_switch_is_off(client, factory, db):
     ev, att, _token = _event(factory, db, digital_badge_enabled=True)
-    get_storage().put(photo_key(ev.tenant_id, "1001"), _jpg())
+    get_storage().put(photo_key(ev.tenant_id, "1001", f"e{ev.id}"), _jpg())
     tok = digital_badge.ensure_token(db, att)
     db.commit()
     assert client.get(f"/b/{tok}/data").json()["person"]["has_photo"] is False

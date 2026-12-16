@@ -25,7 +25,7 @@ from app.person_space_core import (ORPHAN, STATUS_MOVABLE, SPACE_SQL, check, is_
 
 __all__ = ["ORPHAN", "STATUS_MOVABLE", "SPACE_SQL", "CHILDREN", "CHILD_TABLES", "check", "is_valid", "merge_values", "parse", "plan_move", "space_of", "space_of_ids",
            "space_of_event_id", "users_q", "get", "join_on", "event_ids_in_space", "new_user", "preview_move", "move_event", "merge_event_into", "split_event_out",
-           "copy_people", "delete_space_if_empty"]
+           "copy_people", "delete_space_if_empty", "leased_in_move"]
 
 log = logging.getLogger("golden.person_space")
 
@@ -69,6 +69,18 @@ def event_ids_in_space(db: Session, tenant_id: str, space: str) -> list:
     else:
         q = q.filter(Event.super_event_id == n)
     return [i for (i,) in q.order_by(Event.id)]
+
+
+def leased_in_move(db: Session, event, new_super_id: Optional[int]) -> list:
+    """Nombres de los eventos del espacio ORIGEN o DESTINO de un cambio de super evento (incluido el propio) que están en un servidor local (`local_node_name`).
+    Con alguno así no se mueve nada (16-dic-2026): el servidor local sigue escribiendo en ese espacio con su copia y al subir chocaría con las personas movidas."""
+    spaces = {space_of(event), space_of_ids(event.id, new_super_id)}
+    ids = {event.id}
+    for sp in spaces:
+        ids |= set(event_ids_in_space(db, event.tenant_id, sp))
+    rows = (db.query(Event.name).filter(Event.id.in_(sorted(ids)), Event.local_node_name.isnot(None), Event.local_node_name != "")
+            .order_by(Event.id).all())
+    return [n for (n,) in rows]
 
 
 # ------------------------------------------------------------------ escritura
@@ -156,6 +168,10 @@ def move_event(db: Session, event, old_super_id: Optional[int], new_super_id: Op
     if plan["kind"] == "noop":
         event.super_event_id = new_super_id
         return dict(plan, people=0, copied=0, merged=0, faces=0, removed=0)
+    leased = leased_in_move(db, event, new_super_id)
+    if leased:
+        raise ValueError("No se puede mover mientras haya eventos de la base de origen o de destino en un servidor local ("
+                         + ", ".join(leased[:3]) + ("…" if len(leased) > 3 else "") + "): devuélvelos a internet primero.")
     tenant, old, new = event.tenant_id, plan["old"], plan["new"]
     ids = _ids_of_event(db, event.id, old)
     accepted = consent.accepted_user_ids(db, tenant, event.id)
@@ -186,7 +202,7 @@ def move_event(db: Session, event, old_super_id: Optional[int], new_super_id: Op
                 merged += 1
             if can_face:
                 faces += 1
-                enroll.copy_photos(tenant, uid, old, new)
+                enroll.copy_photos(tenant, uid, old, new, db=db)
     db.flush()
     for t in CHILD_TABLES:
         db.execute(text(f"UPDATE {t} SET space_key = :new WHERE event_id = :e AND tenant_id = :t AND space_key = :old"),

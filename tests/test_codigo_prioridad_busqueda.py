@@ -82,7 +82,7 @@ def test_inventory_and_areas_pages_wiring():
     ar = (ROOT / "templates/kiosk_areas.html").read_text(encoding="utf-8")
     for html in (inv, ar):
         assert "js/person-card.js" in html and "window.EVENT_CODE_ONLY" in html and "window.REG_CARD_FIELDS" in html
-        assert 'staff_role not in ["admin", "super_admin"] %} hidden' in html          # el resumen general solo lo ve el administrador
+        assert 'staff_role in ["digitador", "cliente"] %} hidden' in html          # el resumen general: coordinador en adelante (12-dic); el digitador y el cliente no
     assert 'id="invHero"' in inv and "Categorías o productos con existencias" in inv
     assert 'id="areaHero"' in ar and 'id="personBanner"' in ar
     js = (ROOT / "static/js/inventario.js").read_text(encoding="utf-8")

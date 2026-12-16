@@ -47,9 +47,9 @@ def test_recuadros_de_resultado_foto_en_editar_y_acreditar_en_el_escaner():
 def test_historial_de_fotos_se_conservan_las_dos():
     """23-nov-2026: al verificar a la persona NO se reemplaza la foto de registro: la selfie se conserva como segunda foto, cubierta por toda purga (`photo_keys`), y «Editar» muestra las dos."""
     e = (R / "app/enroll.py").read_text(encoding="utf-8")
-    assert "def selfie_photo_key" in e and "selfie_photo_key(tenant_id, user_id))" in e.split("def photo_keys")[1][:500]
+    assert "def selfie_photo_key" in e and "selfie_photo_key(tenant_id, user_id, space))" in e.split("def photo_keys")[1][:500]
     prom = e.split("def promote_pending")[1].split("def status")[0]
-    assert "selfie_photo_key(" in prom and "photo_key(tenant_id, str(user_id)))" not in prom.split("st.move(")[1].split("\n")[0]
+    assert "selfie_photo_key(" in prom and "photo_key(tenant_id, str(user_id), space))" not in prom.split("st.move(")[1].split("\n")[0]
     assert "which == \"selfie\"" in (R / "app/routers/api.py").read_text(encoding="utf-8")
     d = (R / "static/js/directory.js").read_text(encoding="utf-8")
     assert "editModalSelfiePhoto" in d and "which=${which}" in d

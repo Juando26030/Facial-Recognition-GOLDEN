@@ -167,7 +167,7 @@ def door_photo(event_id: int, log_id: int, db: Session = Depends(get_db), staff:
     log = _recent_log(db, event, log_id, allow_repeat=True)
     if log.registration_method == METHOD and log.timestamp < utcnow() - PHOTO_WINDOW:
         raise HTTPException(status_code=404, detail="Entrada no encontrada")
-    key = enroll.resolve_photo(event.tenant_id, log.user_id, person_space.space_of(event)) if log.user_id else None      # foto del espacio del evento (respaldo: la vieja sin espacio)
+    key = enroll.resolve_photo(event.tenant_id, log.user_id, person_space.space_of(event), db=db) if log.user_id else None      # foto del espacio del evento (respaldo: la vieja sin espacio)
     content = crypto.read_bytes(key) if key else None
     if content is None:
         raise HTTPException(status_code=404, detail="Sin foto de registro")

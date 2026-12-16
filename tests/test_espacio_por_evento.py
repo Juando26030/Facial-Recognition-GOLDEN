@@ -1,5 +1,7 @@
 """Opción B (0188, 15-dic-2026): cada evento tiene su propia base de personas; solo los eventos de un mismo super evento la comparten.
 Rutas de eventos (mover a/desde un super evento con vista previa y confirmación, borrar), duplicar y exportar/importar. DATOS SINTÉTICOS."""
+import pytest
+
 from app import event_duplicate, person_space
 from app import event_transfer as et
 from app import models as m
@@ -8,6 +10,9 @@ from tests.conftest import accept, login
 
 
 def _super(db, tenant="acme", name="Congreso"):
+    if not db.get(m.Tenant, tenant):          # el super evento apunta al cliente por llave foránea
+        db.add(m.Tenant(id=tenant, client_code=f"C{tenant}", name=tenant.upper()))
+        db.flush()
     s = m.SuperEvent(tenant_id=tenant, name=name)
     db.add(s)
     db.commit()
@@ -107,6 +112,33 @@ def test_moving_is_blocked_while_the_event_is_in_progress(client, db, factory):
     assert r.status_code == 200                                                       # null explícito sin cambio real: no es un movimiento
     db.expire_all()
     assert db.get(m.Event, ev.id).super_event_id is None and person_space.get(db, ev, "1001") is not None
+
+
+def test_moving_is_blocked_while_any_event_of_either_base_is_on_a_local_server(client, db, factory):
+    """16-dic-2026: ni la base de origen ni la de destino pueden tener un evento en un servidor local (seguiría escribiendo con su copia)."""
+    _root(client, factory)
+    sid = _super(db)
+    other = factory.event("creado", super_event_id=sid)
+    ev = factory.event("creado")
+    factory.person(ev, "1001", "Ana")
+    other.local_node_name = "Puerta A"                                                # un evento del super evento DESTINO está en un servidor local
+    db.commit()
+    r = client.get(f"/api/events/{ev.id}/people-move-preview?super_event_id={sid}")
+    assert r.status_code == 423 and "servidor local" in r.json()["detail"]
+    r = client.patch(f"/api/events/{ev.id}", json={"super_event_id": sid, "confirm_people_move": True})
+    assert r.status_code == 423
+    with pytest.raises(ValueError, match="servidor local"):
+        person_space.move_event(db, db.get(m.Event, ev.id), None, sid)
+    db.rollback()
+    other.local_node_name = None
+    db.commit()
+    r = client.patch(f"/api/events/{ev.id}", json={"super_event_id": sid, "confirm_people_move": True})
+    assert r.status_code == 200, r.text
+    ev2 = factory.event("creado", super_event_id=sid)                                 # y al SACAR uno del super evento: el origen es todo el super evento
+    db.get(m.Event, ev.id).local_node_name = "Puerta B"
+    db.commit()
+    r = client.patch(f"/api/events/{ev2.id}", json={"super_event_id": None, "confirm_people_move": True})
+    assert r.status_code == 423
 
 
 def test_moving_is_blocked_with_the_base_archived(client, db, factory):

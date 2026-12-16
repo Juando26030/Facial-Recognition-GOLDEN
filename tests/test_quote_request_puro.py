@@ -101,7 +101,7 @@ def test_tope_de_cuerpo_de_8kb():
 
 def test_el_tipo_de_trabajo_esta_registrado_y_el_manejador_no_guarda_datos_personales():
     jobs = _read("app/jobs.py")
-    assert jobs.count('"quote_mail"') == 3 or ('"quote_mail"})' in jobs and '"quote_mail": "app.quote_mail"' in jobs)
+    assert '"quote_mail"' in jobs.split("GENERAL_KINDS = ")[1].split("\n")[0] and '"quote_mail": "app.quote_mail"' in jobs          # en la cola general y con su módulo (sin depender del orden del conjunto)
     mail = _read("app/quote_mail.py")
     assert "@jobs.handler(MAIL_KIND)" in mail and 'os.getenv("QUOTE_TO_EMAIL")' in mail and "log.info" not in mail
 

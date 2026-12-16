@@ -410,7 +410,7 @@ def get_badge_print_data(
     event_archive.require_data_open(event, staff)
     user = require_person_of_event(db, event, user_id)          # primero si es de ESTE evento (404 igual que si no existiera); después si se le puede imprimir
     _require_printable(db, event, user_id, bool(preprint), staff, bool(certificate))
-    has_photo = bool(event.badge_bio_photo_allowed) and enroll.resolve_photo(event.tenant_id, user.id, person_space.space_of(event)) is not None      # interruptor de seguridad (A1): apagado = sin foto biométrica
+    has_photo = bool(event.badge_bio_photo_allowed) and enroll.resolve_photo(event.tenant_id, user.id, person_space.space_of(event), db=db) is not None      # interruptor de seguridad (A1): apagado = sin foto biométrica
     attendee = db.query(EventAttendee).filter_by(event_id=event.id, user_id=user.id).first()
     card_url = ""                                                  # 18-nov-2026: enlace público de la tarjeta de la persona (modo «enlace» del QR); vacío si no hay URL pública configurada
     base = publicurl.base(str(request.base_url))
@@ -442,7 +442,7 @@ def get_user_photo(
     if not event.badge_bio_photo_allowed:
         raise HTTPException(status_code=404, detail="La impresión de la foto biométrica en la escarapela está desactivada en este evento")
     require_person_of_event(db, event, user_id)            # B2: solo la foto de alguien de ESTE evento
-    key = enroll.resolve_photo(event.tenant_id, user_id, person_space.space_of(event))      # 0188: foto del espacio del evento (respaldo: la vieja sin espacio)
+    key = enroll.resolve_photo(event.tenant_id, user_id, person_space.space_of(event), db=db)      # 0188: foto del espacio del evento (respaldo: la vieja sin espacio)
     if not key:
         raise HTTPException(status_code=404, detail="Esta persona no tiene foto registrada")
     content = crypto.read_bytes(key)                       # la foto puede estar cifrada en reposo

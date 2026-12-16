@@ -165,6 +165,7 @@
       <div id="timingBody" class="gw-stats-timing" role="status" aria-live="polite">{{ skeleton('text', rows=4, label='Cargando el informe de tiempos…') }}</div>
     </section>
 
+    {% if staff_role in ["admin", "super_admin"] %}{# borrar rostros es irreversible: SOLO administración (el coordinador ve el tiempo por registro desde el 12-dic, no esto) #}
     <section class="gw-danger-zone" aria-labelledby="gwStatsPurgeTitle">
       <h2 id="gwStatsPurgeTitle" class="gw-stats__section-title">Fotos y rostros del evento</h2>
       <p class="gw-stats__section-sub">Se borran solas 7 días después de finalizado el evento. Aquí puedes borrarlas ya; el sistema te pide confirmar antes.</p>
@@ -173,6 +174,7 @@
         <div id="purgeStatus" class="gw-msg" role="status" aria-live="polite"></div>
       </div>
     </section>
+    {% endif %}
     {% endif %}
   </div>
 </main>

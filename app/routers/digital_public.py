@@ -103,7 +103,7 @@ def digital_badge_data(token: str, request: Request, db: Session = Depends(get_d
     att, event, user = _resolve(db, token)
     category = template_category_for_user(event, db, user.id)
     template = _serialize_template(_get_or_create_template(event, db, category))
-    has_photo = bool(event.badge_bio_photo_allowed) and enroll.resolve_photo(event.tenant_id, user.id, user.space_key) is not None      # interruptor de seguridad (A1)
+    has_photo = bool(event.badge_bio_photo_allowed) and enroll.resolve_photo(event.tenant_id, user.id, user.space_key, db=db) is not None      # interruptor de seguridad (A1)
     needed = _variables_used(template) | qr_needed_keys(template)
     labels = event.get_optional_labels()
     keys = digital_fields.visible_keys(digital_fields.parse_stored(event.digital_badge_fields), needed, labels)          # A3: sin lista = solo lo que pinta la plantilla y sin correo ni teléfono; con lista = lo que el evento eligió
@@ -173,7 +173,7 @@ def digital_badge_asset(token: str, tenant_id: str, filename: str, db: Session =
 @router.get("/b/{token}/photo")
 def digital_badge_photo(token: str, db: Session = Depends(get_db)):
     _, event, user = _resolve(db, token)
-    key = enroll.resolve_photo(event.tenant_id, user.id, user.space_key) if event.badge_bio_photo_allowed else None      # foto del espacio (respaldo: la vieja sin espacio)
+    key = enroll.resolve_photo(event.tenant_id, user.id, user.space_key, db=db) if event.badge_bio_photo_allowed else None      # foto del espacio (respaldo: la vieja sin espacio)
     if not key:
         raise HTTPException(status_code=404, detail="Sin foto")
     content = crypto.read_bytes(key)                       # la foto puede estar cifrada en reposo

@@ -489,13 +489,13 @@ def test_a_photo_and_consent_sent_to_an_existing_person_save_no_photo_no_vector_
     db.expire_all()
     for uid in ("6200", "6201"):
         u = db.query(User).filter_by(id=uid, tenant_id=tenant).first()
-        assert u.face_encoding is None and u.face_captured_at is None and not get_storage().exists(photo_key(tenant, uid)), uid          # ni vector ni foto
+        assert u.face_encoding is None and u.face_captured_at is None and not get_storage().exists(photo_key(tenant, uid, f"e{ev_id}")), uid          # ni vector ni foto
         assert db.query(AccessLog).filter_by(event_id=ev_id, user_id=uid).count() == 1          # el ingreso sí
     assert logs() == before == 1                                                                # el registro de consentimientos: ni se pierde ni se duplica
     new = client.post("/api/register", data=_register_form(ev_id, "6202", biometric_consent="true", birth_date="1990-01-01"), files=files())
     assert new.status_code == 200 and new.json().get("message") != normal.json()["message"]
     db.expire_all()
     u = db.query(User).filter_by(id="6202", tenant_id=tenant).first()
-    assert u.face_encoding is None and get_storage().exists(photo_key(tenant, "6202"))          # contraste: persona nueva = foto cifrada, sin vector
+    assert u.face_encoding is None and get_storage().exists(photo_key(tenant, "6202", f"e{ev_id}"))          # contraste: persona nueva = foto cifrada, sin vector
     assert logs() == before                                                                     # y este endpoint tampoco escribe consentimientos
-    get_storage().delete(photo_key(tenant, "6202"))
+    get_storage().delete(photo_key(tenant, "6202", f"e{ev_id}"))

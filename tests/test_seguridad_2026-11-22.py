@@ -44,6 +44,7 @@ PUBLIC_ROUTES = {
     ("legal_public.py", "GET", "/privacidad"), ("legal_public.py", "GET", "/privacidad/v1.0"), ("legal_public.py", "GET", "/terminos"), ("legal_public.py", "GET", "/reembolsos"), ("legal_public.py", "GET", "/robots.txt"),
     ("local_cert.py", "GET", "/certificado"), ("local_cert.py", "GET", "/certificado/golden-local-ca.cer"), ("local_cert.py", "GET", "/certificado/instalar-windows.cmd"),
     ("login_approval.py", "GET", "/ingreso/espera"), ("login_approval.py", "POST", "/api/ingreso/estado"), ("login_approval.py", "POST", "/api/ingreso/cancelar"),
+    ("qr_files.py", "GET", "/archivo/{token}/{filename}"),          # 15-dic: archivo del QR de la escarapela; el token aleatorio ES la llave (qr_file_core.parse_public), sin datos de personas
     ("nodes.py", "POST", "/node/enroll"),          # usuario+contraseña+llave de producto en el cuerpo (mismos límites que /login)
     ("ops.py", "GET", "/health"), ("ops.py", "GET", "/healthz"), ("ops.py", "GET", "/ready"), ("ops.py", "GET", "/readyz"), ("ops.py", "GET", "/api/ops/version"),
     ("ops.py", "GET", "/api/ops/version-check"), ("ops.py", "GET", "/api/ops/local-address"), ("ops.py", "GET", "/api/ops/server-id"),          # (piden sesión dentro del cuerpo, sin base)

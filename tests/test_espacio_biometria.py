@@ -215,3 +215,20 @@ def test_split_photos_never_overwrites_a_newer_photo_of_the_space(factory, db):
     split(db)
     assert st.get(photo_key(a.tenant_id, "1001", person_space.space_of(a))) == b"JPEG"
     assert not st.exists(legacy_photo_key(a.tenant_id, "1001"))
+
+
+# ------------------------------------------------------------------ respaldo a la foto vieja (sin espacio): solo filas de antes de 0188
+def test_the_old_photo_backs_up_only_rows_from_before_the_migration(factory, db):
+    a = factory.event("en_proceso", facial_enabled=True)
+    b = factory.event("en_proceso", facial_enabled=True)
+    st = get_storage()
+    st.put(legacy_photo_key(a.tenant_id, "1001"), b"OLD")
+    _row(db, a, face=False, photo=False)                                          # única fila de la cédula: la persona de siempre
+    assert enroll.resolve_photo(a.tenant_id, "1001", person_space.space_of(a), db=db) == legacy_photo_key(a.tenant_id, "1001")
+    _row(db, b, face=False, photo=False)                                          # creada DESPUÉS en otro evento suelto, sin nada biométrico
+    assert enroll.resolve_photo(b.tenant_id, "1001", person_space.space_of(b), db=db) is None          # no hereda la foto de otro evento
+    assert enroll.resolve_photo(b.tenant_id, "2002", person_space.space_of(b), db=db) is None          # sin fila en el espacio: nada
+    _row(db, a, face=True, photo=False)                                           # la fila de antes con su rostro: sigue usando la vieja
+    assert enroll.resolve_photo(a.tenant_id, "1001", person_space.space_of(a), db=db) == legacy_photo_key(a.tenant_id, "1001")
+    st.put(photo_key(b.tenant_id, "1001", person_space.space_of(b)), b"NEW")
+    assert enroll.resolve_photo(b.tenant_id, "1001", person_space.space_of(b), db=db) == photo_key(b.tenant_id, "1001", person_space.space_of(b))

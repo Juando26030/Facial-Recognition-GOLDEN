@@ -166,7 +166,7 @@ def _export_biometrics(db: Session, event, people: set, zf, manifest: dict, pass
         sk = person_space.space_of(event)
         users = db.execute(select(m.User).where(m.User.tenant_id == event.tenant_id, m.User.space_key == sk, m.User.id.in_(sorted(people) or [""])).order_by(m.User.id)).scalars().all()
         for u in users:
-            key = enroll.resolve_photo(u.tenant_id, u.id, sk)          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
+            key = enroll.resolve_photo(u.tenant_id, u.id, sk, db=db)          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
             photo = crypto.read_bytes(key) if key else None
             if not (u.face_encoding or photo):
                 continue

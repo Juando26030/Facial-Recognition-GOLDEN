@@ -53,14 +53,27 @@ def legacy_photo_keys(tenant_id: str, user_id: str) -> tuple:
     return (base, _swap_suffix(base, PENDING_SUFFIX), _swap_suffix(base, SELFIE_SUFFIX))
 
 
-def resolve_photo(tenant_id: str, user_id: str, space: str):
-    """Clave de la foto de registro VIGENTE de la persona en ese espacio: la del espacio; si no existe, la vieja sin espacio (personas de antes de 0188); None si no hay ninguna."""
+def legacy_allowed(db, tenant_id: str, user_id: str, space: str) -> bool:
+    """¿La fila (cliente, espacio, cédula) puede usar la foto VIEJA sin espacio (antes de 0188) como respaldo? Regla simple y segura (16-dic-2026): solo si la fila
+    EXISTE en ese espacio y (a) tiene algo biométrico propio (vector, constancia u hora de captura: la migración solo se los dejó a la fila hogar y a las copias con
+    aceptación vigente en su espacio) o (b) es la ÚNICA fila de esa cédula en el cliente (la persona de siempre, sin otros espacios). Así una persona creada DESPUÉS
+    de 0188 en otro evento suelto, sin nada biométrico, no hereda la foto de otro evento. Son las mismas filas «destino» de scripts/split_person_photos.py, salvo
+    la fila hogar sin nada biométrico cuando ya hay otras filas: esa espera a que corra la separación de fotos (que es el paso a correr tras la migración)."""
+    rows = db.execute(text("SELECT space_key, (face_encoding IS NOT NULL OR biometric_consent_at IS NOT NULL OR face_captured_at IS NOT NULL) "
+                           "FROM users WHERE tenant_id = :t AND id = :u"), {"t": tenant_id, "u": str(user_id)}).all()
+    own = [bool(bio) for sk, bio in rows if sk == space]
+    return bool(own) and (own[0] or len(rows) == 1)
+
+
+def resolve_photo(tenant_id: str, user_id: str, space: str, *, db):
+    """Clave de la foto de registro VIGENTE de la persona en ese espacio: la del espacio; si no existe, la vieja sin espacio SOLO si la fila puede usarla
+    (`legacy_allowed`: personas de antes de 0188); None si no hay ninguna. `db` obligatorio (a propósito): sin él no se puede decidir el respaldo."""
     st = get_storage()
     key = photo_key(tenant_id, str(user_id), space)
     if st.exists(key):
         return key
     old = legacy_photo_key(tenant_id, str(user_id))
-    return old if st.exists(old) else None
+    return old if st.exists(old) and legacy_allowed(db, tenant_id, user_id, space) else None
 
 
 def has_any_photo(tenant_id: str, user_id: str, space: str) -> bool:
@@ -96,11 +109,11 @@ def move_photos(tenant_id: str, old_id: str, new_id: str, space: str) -> None:
             st.put(new, st.get(old))
 
 
-def copy_photos(tenant_id: str, user_id: str, src_space: str, dst_space: str) -> int:
+def copy_photos(tenant_id: str, user_id: str, src_space: str, dst_space: str, *, db) -> int:
     """Copia las imágenes de la persona de un espacio a otro (fusión/separación de un evento con aceptación vigente; app/person_space.py). La vigente sale de
     `resolve_photo` (respaldo a la vieja). No pisa lo que ya exista en el destino. Devuelve cuántas copió. Las bytes van tal cual (cifradas igual)."""
     st, n = get_storage(), 0
-    src_main = resolve_photo(tenant_id, user_id, src_space)
+    src_main = resolve_photo(tenant_id, user_id, src_space, db=db)
     pairs = [(src_main, photo_key(tenant_id, str(user_id), dst_space))] if src_main else []
     pairs += [(pending_photo_key(tenant_id, user_id, src_space), pending_photo_key(tenant_id, user_id, dst_space)),
               (selfie_photo_key(tenant_id, user_id, src_space), selfie_photo_key(tenant_id, user_id, dst_space))]
@@ -130,7 +143,7 @@ def status(db, tenant_id: str, user_id: str, space: str) -> str:
                      {"u": str(user_id), "t": tenant_id, "s": space}).first()
     if row and row[0]:
         return "ready"
-    return "pending" if resolve_photo(tenant_id, user_id, space) else "none"      # la pendiente NO cuenta: no es la foto de registro
+    return "pending" if resolve_photo(tenant_id, user_id, space, db=db) else "none"      # la pendiente NO cuenta: no es la foto de registro
 
 
 @jobs.handler("face_enroll")
@@ -148,11 +161,11 @@ def run_enroll(payload: dict) -> None:
         if user is None or minors.is_minor(user.birth_date) or not consent.has_acceptance(db, tenant, uid, event_id) or personform.user_flow(db, event, uid).get("facial_off"):
             delete_photos(tenant, uid, space, legacy=False)    # sin aceptación vigente (o revocó entre tanto, o es menor, o su categoría no usa reconocimiento facial): no se calcula nada y no queda foto en ESTE espacio
             return
-        key = resolve_photo(tenant, uid, space)
+        key = resolve_photo(tenant, uid, space, db=db)
         arr = crypto.read_array(key) if key else None
         encodings = faces.extract(arr, is_registration=True) if arr is not None else None
         if not encodings:
-            if key:
+            if key and key == photo_key(tenant, str(uid), space):          # la vieja sin espacio puede servirle a otro espacio: esa no se borra aquí
                 get_storage().delete(key)
             log.info("inscripción facial: no se detectó un rostro (se borró la foto)")
             return

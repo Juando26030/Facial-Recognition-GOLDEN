@@ -875,7 +875,7 @@ def recognize_photo(event_id: int = Form(...), match_token: str = Form(...), ind
     event, ranked = _recognition_from_token(db, event_id, match_token, staff)
     if not 0 <= index < len(ranked):
         raise HTTPException(status_code=404, detail="Candidato no encontrado")
-    key = enroll_mod.resolve_photo(event.tenant_id, ranked[index][0], person_space.space_of(event))          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
+    key = enroll_mod.resolve_photo(event.tenant_id, ranked[index][0], person_space.space_of(event), db=db)          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
     content = crypto.read_bytes(key) if key else None       # la foto puede estar cifrada en reposo
     if content is None:
         raise HTTPException(status_code=404, detail="Esta persona no tiene foto registrada")
@@ -895,7 +895,7 @@ def registration_photo(event_id: int, user_id: str, which: str = "registro", db:
         key = enroll_mod.selfie_photo_key(event.tenant_id, user_id, space)
         key = key if get_storage().exists(key) else None
     else:
-        key = enroll_mod.resolve_photo(event.tenant_id, user_id, space)          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
+        key = enroll_mod.resolve_photo(event.tenant_id, user_id, space, db=db)          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
     content = crypto.read_bytes(key) if key else None
     if content is None:
         raise HTTPException(status_code=404, detail="Esta persona no tiene foto registrada")
@@ -1699,13 +1699,8 @@ def update_user(
 
 def _rename_signatures_in(tenant_id: str, old_id: str, new_id: str, event_ids) -> None:
     """Cambio de cédula: las firmas de la persona en los eventos del espacio la siguen (las de otros eventos sueltos son de OTRA fila de la misma cédula y no se tocan)."""
-    from app.storage import key_of
-    st = get_storage()
-    for eid in event_ids:
-        for key in st.list(key_of(tenant_id, "signatures", eid)):
-            folder, name = key.rsplit("/", 1)
-            if name.startswith(f"{old_id}__"):
-                st.move(key, f"{folder}/{new_id}{name[len(old_id):]}")
+    from app.routers.signatures import rename_signatures
+    rename_signatures(tenant_id, old_id, new_id, event_ids=list(event_ids))          # carpeta por evento con «/» final: la del evento 1 no trae la del 12 (en GCS listar es por prefijo)
 
 
 @router.put("/users/{user_id}/cedula")
@@ -2915,7 +2910,7 @@ def _bulk_register_impl(
                             if str(identificador) in zip_encodings:
                                 face_enc_json = json.dumps(zip_encodings[str(identificador)])
                             elif precalc:
-                                img_key = enroll_mod.resolve_photo(event.tenant_id, f"{identificador}", person_space.space_of(event))
+                                img_key = enroll_mod.resolve_photo(event.tenant_id, f"{identificador}", person_space.space_of(event), db=db)
                                 if img_key:
                                     stored = crypto.read_array(img_key)          # la foto guardada puede estar cifrada
                                     enc = faces.extract(stored, jitters=BiometricEngine.BULK_JITTERS, max_side=BiometricEngine.BULK_MAX_SIDE) if stored is not None else None

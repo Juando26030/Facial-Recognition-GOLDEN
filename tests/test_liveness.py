@@ -56,7 +56,7 @@ def test_a_bad_selfie_is_rejected_with_the_reason_and_nothing_is_recorded(client
     r = _submit(client, ev, token)
     assert r.status_code == 400 and "más de una persona" in r.json()["detail"]
     db.expire_all()
-    assert db.query(AuditConsentLog).count() == 0 and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert db.query(AuditConsentLog).count() == 0 and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
 
 
 def test_a_good_selfie_is_accepted(client, factory, db, monkeypatch):

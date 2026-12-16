@@ -6,7 +6,7 @@ T = lambda p: (R / p).read_text(encoding="utf-8-sig")
 
 
 def test_a5_foto_nueva_borra_pendiente():
-    assert "pending_photo_key(event.tenant_id, uid)" in T("app/routers/consents.py")
+    assert "pending_photo_key(event.tenant_id, uid, sk)" in T("app/routers/consents.py")
     api = T("app/routers/api.py")
     assert api.count("enroll_mod.pending_photo_key(") >= 2
 

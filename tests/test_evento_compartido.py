@@ -22,7 +22,8 @@ def _hdr(token):
 
 
 def _nodes(db, factory, *names):
-    admin = factory.staff("admin", "adm_comp")
+    from app.models import StaffUser
+    admin = db.query(StaffUser).filter_by(username="adm_comp").first() or factory.staff("admin", "adm_comp")          # se puede llamar dos veces en una prueba
     out = []
     for n in names:
         token, digest = node_auth.generate_token()

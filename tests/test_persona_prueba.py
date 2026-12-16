@@ -33,15 +33,17 @@ def _admin(client, factory):
 def test_new_event_comes_with_the_test_person_and_it_is_idempotent(client, factory, db):
     _admin(client, factory)
     a, b = _create(client, factory, code="PRB1"), _create(client, factory, "Otro", "PRB2")
-    u = db.query(User).filter_by(id=testperson.TEST_ID, tenant_id="acme").one()
+    u = db.query(User).filter_by(id=testperson.TEST_ID, tenant_id="acme", space_key=f"e{a}").one()          # 0188: una PRUEBA por espacio (cada evento suelto tiene la suya)
     assert u.first_name == "Prueba" and u.last_name == "Prueba"
     assert all("prueba" in str(v).lower() for v in (u.role, u.entity, u.phone, u.email, u.opt_1)), "todos los campos dicen «prueba»"
     for ev in (a, b):
         assert db.query(EventAttendee).filter_by(event_id=ev, user_id=testperson.TEST_ID).count() == 1
-    assert db.query(User).filter_by(id=testperson.TEST_ID, tenant_id="acme").count() == 1
+    assert db.query(User).filter_by(id=testperson.TEST_ID, tenant_id="acme").count() == 2          # una por espacio (e<a> y e<b>)
+    assert db.query(User).filter_by(id=testperson.TEST_ID, tenant_id="acme", space_key=f"e{b}").count() == 1
     testperson.ensure_for_event(db, db.get(Event, a))
     db.commit()
     assert db.query(EventAttendee).filter_by(event_id=a, user_id=testperson.TEST_ID).count() == 1
+    assert db.query(User).filter_by(id=testperson.TEST_ID, tenant_id="acme").count() == 2          # idempotente: no crea otra
     rows = client.get(f"/api/users?event_id={a}").json()
     assert [r["id"] for r in rows] == ["PRUEBA"] and rows[0]["test"] is True
 

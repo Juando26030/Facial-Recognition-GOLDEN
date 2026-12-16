@@ -657,7 +657,7 @@ def update_event(
 
     moving = "super_event_id" in sent and (sent["super_event_id"] or None) != (event.super_event_id or None)
     if moving:          # opción B: cambiar el super evento mueve a las personas de base (solo creado/finalizado, con vista previa y confirmación)
-        _assert_people_movable(event, data.status if status_changed else None)
+        _assert_people_movable(event, data.status if status_changed else None, db=db, new_super_id=sent["super_event_id"])
         if not data.confirm_people_move:
             preview = _people_move_preview(db, event, sent["super_event_id"])
             return JSONResponse(status_code=409, content={"detail": "Cambiar el super evento mueve a las personas de este evento: revisa la vista previa y confirma.",
@@ -702,9 +702,15 @@ def update_event(
     return out
 
 
-def _assert_people_movable(event: Event, new_status: Optional[str] = None) -> None:
-    """Puertas para mover un evento a/desde/entre super eventos (opción B, decisiones de Juan David 15-dic-2026)."""
+def _assert_people_movable(event: Event, new_status: Optional[str] = None, db: Optional[Session] = None, new_super_id: Optional[int] = None) -> None:
+    """Puertas para mover un evento a/desde/entre super eventos (opción B, decisiones de Juan David 15-dic-2026). Con `db`: además ningún evento del espacio de
+    origen ni del de destino puede estar en un servidor local (16-dic-2026)."""
     event_lease.assert_editable(event)          # en un servidor local: 423 (la nube es de solo lectura)
+    if db is not None:
+        leased = person_space.leased_in_move(db, event, new_super_id)
+        if leased:
+            raise HTTPException(status_code=423, detail="No se puede cambiar el super evento mientras haya eventos de la base de origen o de destino en un servidor local ("
+                                + ", ".join(leased[:3]) + ("…" if len(leased) > 3 else "") + "): devuélvelos a internet primero.")
     if event.data_archived_at is not None:
         raise HTTPException(status_code=400, detail="La base de este evento está archivada: restáurala antes de cambiarle el super evento.")
     if event.status not in person_space.STATUS_MOVABLE or (new_status is not None and new_status not in person_space.STATUS_MOVABLE):
@@ -743,7 +749,7 @@ def people_move_preview(event_id: int, super_event_id: Optional[int] = None, db:
         if not sup or sup.tenant_id != event.tenant_id:
             raise HTTPException(status_code=400, detail="El superevento debe existir y ser del mismo cliente que el evento")
     if (super_event_id or None) != (event.super_event_id or None):
-        _assert_people_movable(event)
+        _assert_people_movable(event, db=db, new_super_id=super_event_id)
     return _people_move_preview(db, event, super_event_id)
 
 

@@ -133,7 +133,7 @@ def test_a_zip_on_a_locked_event_is_ignored_with_a_notice_and_never_turns_the_fa
     assert r.status_code == 200 and r.json()["count"] == 1, r.text
     assert any("no usa biometría" in e and "zip" in e for e in r.json()["errors"])
     db.refresh(ev)
-    assert ev.facial_enabled is False and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert ev.facial_enabled is False and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     assert db.query(User).filter_by(id="1001").one().face_captured_at is None
 
 
@@ -170,9 +170,9 @@ def test_a_birth_date_column_never_deletes_a_photo_that_belongs_to_another_event
     """Sin rostro la fecha se ignora y NO se toca ninguna foto guardada de la persona en otro evento."""
     from app.storage import get_storage, photo_key
     ev = _coord(client, factory)
-    get_storage().put(photo_key(ev.tenant_id, "1001"), b"foto-de-otro-evento")
+    get_storage().put(photo_key(ev.tenant_id, "1001", f"e{ev.id}"), b"foto-de-otro-evento")
     r = _bulk(client, ev, "id,nombres,apellidos\n1001,Ana,Mora\n")
-    assert r.status_code == 200 and get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert r.status_code == 200 and get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     assert not [e for e in r.json()["errors"] if "fecha de nacimiento" in e]
 
 

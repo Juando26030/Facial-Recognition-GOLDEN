@@ -117,7 +117,7 @@ def test_birth_date_is_checked_before_the_text_and_the_camera_and_a_minor_never_
     assert m["status"] == "minor" and m["minor"]["title"] == "Acceso facial restringido por edad" and m["minor"]["reason"] == "Según tu fecha de nacimiento, eres menor de 18 años."
     db.expire_all()
     u = db.query(User).filter_by(id="1001").one()
-    assert u.is_biometric_enabled is False and u.face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert u.is_biometric_enabled is False and u.face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     sub = _accept(client, ev, token, birth=minor_birth)
     assert sub.json()["status"] == "minor" and db.query(AuditConsentLog).filter_by(user_id="1001").count() == 0     # nada registrado
 
@@ -168,7 +168,7 @@ def test_source_b_needs_the_selfie_and_source_a_does_not(client, factory, db, en
     evA, _uA, tokenA = _setup(factory, db, uid="3003", trusted=True, client_photos_before=True)
     assert client.post(f"/api/aceptar/{evA.event_code}/check", data={"token": tokenA, "cedula": _owner(tokenA), "birth_date": "1990-04-02"}).json()["selfie"] is False
     assert "const needSelfie = false" in client.get(f"/aceptar/{evA.event_code}/{tokenA}").text
-    get_storage().put(photo_key(evA.tenant_id, "3003"), b"foto-del-cliente")                                # el cliente ya la entregó (carga masiva)
+    get_storage().put(photo_key(evA.tenant_id, "3003", f"e{evA.id}"), b"foto-del-cliente")                                # el cliente ya la entregó (carga masiva)
     r = _accept(client, evA, tokenA, selfie=False)
     assert r.status_code == 200 and r.json()["status"] == "accepted"
     assert db.query(AuditConsentLog).filter_by(user_id="3003", reason="consent").count() == 1             # aceptó sin selfie
@@ -179,7 +179,7 @@ def test_source_a_without_a_client_photo_accepts_and_leaves_the_capture_for_the_
     r = _accept(client, ev, token, selfie=False)
     assert r.status_code == 200
     db.expire_all()
-    assert db.query(User).filter_by(id="1001").one().face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert db.query(User).filter_by(id="1001").one().face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
 
 
 def test_the_selfie_reference_is_released_in_the_page_after_a_successful_send(client, factory, db):
@@ -369,7 +369,7 @@ def test_after_accepting_the_link_never_takes_changes_or_renews_the_selfie_it_on
     ev, _u, token = _setup(factory, db, trusted=True)
     assert _accept(client, ev, token).json()["status"] == "accepted"
     db.expire_all()
-    photo = get_storage().get(photo_key(ev.tenant_id, "1001"))
+    photo = get_storage().get(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     vector, logs, jobs_n, wa = db.query(User).filter_by(id="1001").one().face_encoding, db.query(AuditConsentLog).count(), db.query(Job).count(), db.get(WebAcceptance, (ev.tenant_id, "1001", ev.id)).created_at
     engine.face = _vec(99)                                                                                 # si algo recalculara el vector, saldría distinto
     chk = client.post(f"/api/aceptar/{ev.event_code}/check", data={"token": token, "cedula": "1001", "birth_date": "1990-04-02"})
@@ -379,7 +379,7 @@ def test_after_accepting_the_link_never_takes_changes_or_renews_the_selfie_it_on
         r = _accept(client, ev, token, decision=decision)
         assert r.status_code == 200 and r.json()["status"] == "already"
     db.expire_all()
-    assert get_storage().get(photo_key(ev.tenant_id, "1001")) == photo                                     # la foto es la misma
+    assert get_storage().get(photo_key(ev.tenant_id, "1001", f"e{ev.id}")) == photo                                     # la foto es la misma
     assert db.query(User).filter_by(id="1001").one().face_encoding == vector                               # el vector no se recalculó
     assert db.query(AuditConsentLog).count() == logs and db.query(Job).count() == jobs_n                   # sin registros ni tareas nuevas
     assert db.get(WebAcceptance, (ev.tenant_id, "1001", ev.id)).created_at == wa

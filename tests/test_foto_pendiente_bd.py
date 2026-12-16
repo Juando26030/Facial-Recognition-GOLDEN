@@ -11,7 +11,7 @@ OLD = b"foto-de-registro-del-cliente"
 
 
 def _keys(ev, uid="1001"):
-    return photo_key(ev.tenant_id, uid), enroll.pending_photo_key(ev.tenant_id, uid)
+    return photo_key(ev.tenant_id, uid, f"e{ev.id}"), enroll.pending_photo_key(ev.tenant_id, uid, f"e{ev.id}")
 
 
 def _with_old_photo(factory, db, **kw):

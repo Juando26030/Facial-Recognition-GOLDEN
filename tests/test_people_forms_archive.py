@@ -183,10 +183,11 @@ def test_delete_submission_is_admin_plus_and_logged(client, factory, db):
     ev, form = _form_setup(client, factory, with_submission=True)
     base = f"/api/events/{ev.id}/forms/{form['id']}"
     sub_id = db.query(FormSubmission).filter_by(form_id=form["id"]).one().id
+    factory.staff("digitador", "dig9")
+    login(client, "dig9")
+    assert client.delete(f"{base}/submissions/{sub_id}").status_code == 403          # 12/15-dic (docs/35 § C): borrar envíos es del coordinador en adelante; el digitador no
     factory.staff("coordinador", "coord9")
     login(client, "coord9")
-    assert client.delete(f"{base}/submissions/{sub_id}").status_code == 403
-    login(client, "adm1")
     assert client.delete(f"{base}/submissions/{sub_id}").status_code == 200
     db.expire_all()
     row = db.query(AuditAction).filter_by(entity="form_submission").one()

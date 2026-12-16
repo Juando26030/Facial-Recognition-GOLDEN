@@ -1,7 +1,7 @@
 """Fase 3 (P1): una persona es de un evento si está inscrita o tiene algún registro ahí. La cédula sola no basta aunque exista en el mismo cliente (B2, R2-1)."""
 import pytest
 
-from app.models import AccessLog, EventAttendee, PrintLog
+from app.models import AccessLog, EventAttendee, PrintLog, User
 from tests.conftest import login
 
 
@@ -72,6 +72,8 @@ def test_member_ids_helper(two_events, db):
     assert member_ids(db, a, []) == set()
     assert person_of_event(db, a, "2002") is None and person_of_event(db, b, "2002") is not None
     # un registro de acceso también cuenta como pertenencia
-    db.add(AccessLog(tenant_id=a.tenant_id, user_id="2002", record_type="Existente", event_id=a.id))
+    db.add(User(id="2002", tenant_id=a.tenant_id, space_key=f"e{a.id}", first_name="Beto", last_name="Ajeno"))          # 0188: el acceso apunta a la persona DEL ESPACIO del evento (sin inscripción en él)
+    db.flush()
+    db.add(AccessLog(tenant_id=a.tenant_id, user_id="2002", space_key=f"e{a.id}", record_type="Existente", event_id=a.id))
     db.commit()
     assert member_ids(db, a, ["2002"]) == {"2002"}

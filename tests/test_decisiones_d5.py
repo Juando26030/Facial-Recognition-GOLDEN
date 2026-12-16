@@ -32,7 +32,7 @@ def test_require_mode_refuses_the_cedula_only_path_when_the_base_has_no_birth_da
     r = _accept(client, ev, "", cedula="1001")
     assert r.status_code == 403 and r.json()["detail"] == aceptar.NEED_LINK_MSG and "enlace personal" in r.json()["detail"]
     assert db.query(AuditConsentLog).count() == 0                                         # nada se registró
-    assert not get_storage().exists(photo_key(ev.tenant_id, "1001"))                      # ni se guardó selfie
+    assert not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))                      # ni se guardó selfie
     chk = client.post(f"/api/aceptar/{ev.event_code}/check", data={"cedula": "1001", "birth_date": "1990-04-02"})
     assert chk.status_code == 403                                                           # tampoco avanza a la cámara
 

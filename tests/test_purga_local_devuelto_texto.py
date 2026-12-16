@@ -28,7 +28,7 @@ def test_purge_returned_nunca_deshace_la_devolucion_y_deja_marca():
 
 def test_purge_returned_event_reglas():
     src = _fn("app/privacy.py", "purge_returned_event")
-    assert "_erase(user)" in src                                  # foto por app/storage.py (enroll.delete_photos), vector y consentimiento
+    assert "_erase(db, user)" in src                                  # foto por app/storage.py (enroll.delete_photos), vector y consentimiento
     assert "cloud_event_id.isnot(None)" in src                    # no se borra a quien sigue en otro evento bajado de la nube
     assert "exc_info" not in src                                  # la ruta de la foto lleva la cédula
     assert "audit_consent_logs" in src and "biometrics_purged_at" in src
