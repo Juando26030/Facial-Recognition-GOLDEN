@@ -222,7 +222,11 @@ def node_records(event_id: int, body: dict, request: Request, db: Session = Depe
     for r in changes:
         uid, at = (str(r.get("cedula")) if r.get("cedula") else None), _when(r.get("at"))
         kind = str(r.get("kind") or "")[:24]
-        if not kind or at is None or (uid and not exists(uid)):
+        if not kind or at is None:
+            continue
+        if uid and not exists(uid):
+            if db.query(User.id).filter(User.id == uid, User.tenant_id == event.tenant_id).first() is not None:
+                stats["rejected"] += 1          # 0188: la cédula es de OTRO espacio del cliente (otro evento): rechazada y contada, como antes (04 #4); si no existe en ninguno, recibida sin guardar
             continue
         q = db.query(PersonChange.id).filter(PersonChange.event_id == event.id, PersonChange.kind == kind, PersonChange.at == at, PersonChange.new_value == (r.get("new_value") or None))
         q = q.filter(PersonChange.user_id == uid) if uid else q.filter(PersonChange.user_id.is_(None))
