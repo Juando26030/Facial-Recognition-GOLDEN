@@ -266,19 +266,21 @@ def factory(db):
             db.commit()
 
         def person(self, event, user_id="1001", first_name="Ana", last_name="Prueba", attend=True, registered=False):
+            from app import person_space
             from app.models import EventAttendee
 
-            u = db.query(User).filter_by(id=user_id, tenant_id=event.tenant_id).first()
+            sk = person_space.space_of(event)          # 0188 (opción B): la persona vive en el espacio del evento
+            u = db.query(User).filter_by(id=user_id, tenant_id=event.tenant_id, space_key=sk).first()
             if not u:
-                u = User(id=user_id, tenant_id=event.tenant_id, first_name=first_name, last_name=last_name)
+                u = User(id=user_id, tenant_id=event.tenant_id, space_key=sk, first_name=first_name, last_name=last_name)
                 db.add(u)
                 db.commit()
             if attend:
-                db.add(EventAttendee(event_id=event.id, user_id=u.id, tenant_id=event.tenant_id))
+                db.add(EventAttendee(event_id=event.id, user_id=u.id, tenant_id=event.tenant_id, space_key=sk))
                 db.commit()
             if registered:          # 19-nov-2026: la escarapela solo se imprime a quien ya está registrado (acreditado) en el evento
                 from app.models import AccessLog
-                db.add(AccessLog(tenant_id=event.tenant_id, user_id=u.id, event_id=event.id, record_type="Existente", registration_method="tradicional"))
+                db.add(AccessLog(tenant_id=event.tenant_id, user_id=u.id, space_key=sk, event_id=event.id, record_type="Existente", registration_method="tradicional"))
                 db.commit()
             return u
 

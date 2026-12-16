@@ -11,8 +11,8 @@ from sqlalchemy import text
 
 from app import consent, faces, jobs, minors, personform
 from app.database import SessionLocal
-from app.models import Event, User
-from app.storage import get_storage, photo_key
+from app.models import Event
+from app.storage import get_storage, legacy_photo_key, photo_key
 from app.timeutil import utcnow
 
 log = logging.getLogger("golden.enroll")
@@ -20,35 +20,63 @@ SOURCE = "aceptacion_persona"
 
 
 PENDING_SUFFIX = ".pending.jpg"
-
-
-def pending_photo_key(tenant_id: str, user_id: str) -> str:
-    """Clave de la selfie «pendiente de verificar» (revisión de seguridad 22-nov, hallazgo 5): la misma carpeta y prefijo biométrico que la foto de registro, con sufijo `.pending.jpg`. Nunca se muestra al operador ni viaja entre entornos."""
-    return photo_key(tenant_id, str(user_id))[: -len(".jpg")] + PENDING_SUFFIX
-
-
 SELFIE_SUFFIX = ".selfie.jpg"
 
+# 0188 (opción B): las fotos viven POR ESPACIO de personas (app/person_space.py): `<prefijo>/<cliente>/known_people/<espacio>/<cédula>.jpg`. Las fotos de antes
+# (sin espacio, `storage.legacy_photo_key`) solo se leen como respaldo (`resolve_photo`) y se borran en las supresiones (`delete_photos(..., legacy=True)`).
+# `space` es SIEMPRE obligatorio: una foto en el espacio equivocado sería la cara de la persona en otro evento.
 
-def selfie_photo_key(tenant_id: str, user_id: str) -> str:
+
+def _swap_suffix(key: str, suffix: str) -> str:
+    return key[: -len(".jpg")] + suffix
+
+
+def pending_photo_key(tenant_id: str, user_id: str, space: str) -> str:
+    """Clave de la selfie «pendiente de verificar» (revisión de seguridad 22-nov, hallazgo 5): la misma carpeta y prefijo biométrico que la foto de registro, con sufijo `.pending.jpg`. Nunca se muestra al operador ni viaja entre entornos."""
+    return _swap_suffix(photo_key(tenant_id, str(user_id), space), PENDING_SUFFIX)
+
+
+def selfie_photo_key(tenant_id: str, user_id: str, space: str) -> str:
     """Clave de la selfie desde el celular YA VERIFICADA por el personal cuando la persona tenía otra foto de registro (23-nov-2026, pedido de Juan David): NO reemplaza a la de registro, se conservan las dos y «Editar»
     las muestra como historial. Mismo prefijo biométrico que la vigente, así que toda purga, supresión y cambio de cédula la cubre por `photo_keys`."""
-    return photo_key(tenant_id, str(user_id))[: -len(".jpg")] + SELFIE_SUFFIX
+    return _swap_suffix(photo_key(tenant_id, str(user_id), space), SELFIE_SUFFIX)
 
 
-def photo_keys(tenant_id: str, user_id: str) -> tuple:
-    """Todas las claves biométricas de imagen de una persona: la vigente, la pendiente y la selfie verificada."""
-    return (photo_key(tenant_id, str(user_id)), pending_photo_key(tenant_id, user_id), selfie_photo_key(tenant_id, user_id))
+def photo_keys(tenant_id: str, user_id: str, space: str) -> tuple:
+    """Todas las claves biométricas de imagen de una persona EN UN ESPACIO: la vigente, la pendiente y la selfie verificada."""
+    return (photo_key(tenant_id, str(user_id), space), pending_photo_key(tenant_id, user_id, space), selfie_photo_key(tenant_id, user_id, space))
 
 
-def has_any_photo(tenant_id: str, user_id: str) -> bool:
-    return any(get_storage().exists(k) for k in photo_keys(tenant_id, user_id))
+def legacy_photo_keys(tenant_id: str, user_id: str) -> tuple:
+    """Las mismas tres claves con la ruta de ANTES de 0188 (sin espacio). Solo lectura de respaldo y borrado en supresiones."""
+    base = legacy_photo_key(tenant_id, str(user_id))
+    return (base, _swap_suffix(base, PENDING_SUFFIX), _swap_suffix(base, SELFIE_SUFFIX))
 
 
-def delete_photos(tenant_id: str, user_id: str, all_versions: bool = False) -> int:
-    """Borra la foto vigente Y la pendiente (helper único de todas las purgas y supresiones). Con `all_versions` también las versiones no vigentes del bucket; devuelve cuántas no se pudieron borrar."""
+def resolve_photo(tenant_id: str, user_id: str, space: str):
+    """Clave de la foto de registro VIGENTE de la persona en ese espacio: la del espacio; si no existe, la vieja sin espacio (personas de antes de 0188); None si no hay ninguna."""
+    st = get_storage()
+    key = photo_key(tenant_id, str(user_id), space)
+    if st.exists(key):
+        return key
+    old = legacy_photo_key(tenant_id, str(user_id))
+    return old if st.exists(old) else None
+
+
+def has_any_photo(tenant_id: str, user_id: str, space: str) -> bool:
+    """¿Hay alguna imagen biométrica de la persona para ese espacio (incluida la vieja sin espacio, que todavía le sirve de respaldo)?"""
+    st = get_storage()
+    return any(st.exists(k) for k in photo_keys(tenant_id, user_id, space) + legacy_photo_keys(tenant_id, user_id))
+
+
+def delete_photos(tenant_id: str, user_id: str, space: str, all_versions: bool = False, *, legacy: bool) -> int:
+    """Borra la foto vigente, la pendiente y la selfie de la persona EN ESE ESPACIO (helper único de todas las purgas y supresiones). Con `all_versions` también las versiones
+    no vigentes del bucket; devuelve cuántas no se pudieron borrar. `legacy` (obligatorio, a propósito): True también borra las de antes de 0188 (sin espacio), que
+    pueden estar sirviendo de respaldo a OTROS espacios de la misma cédula: solo en supresión/revocación (que aplica a todos los espacios) o cuando ya no queda
+    ninguna fila de esa cédula en el cliente."""
     st, failed = get_storage(), 0
-    for k in photo_keys(tenant_id, user_id):
+    keys = photo_keys(tenant_id, user_id, space) + (legacy_photo_keys(tenant_id, user_id) if legacy else ())
+    for k in keys:
         if all_versions:
             failed += st.delete_all_versions(k)
         else:
@@ -56,51 +84,76 @@ def delete_photos(tenant_id: str, user_id: str, all_versions: bool = False) -> i
     return failed
 
 
-def move_photos(tenant_id: str, old_id: str, new_id: str) -> None:
-    """Cambio de cédula: la foto vigente y la pendiente siguen a la persona."""
+def move_photos(tenant_id: str, old_id: str, new_id: str, space: str) -> None:
+    """Cambio de cédula DENTRO de un espacio: la foto vigente, la pendiente y la selfie siguen a la persona. Si en el espacio no había foto pero sí una vieja sin espacio,
+    se COPIA (no se mueve: puede servirle a otro espacio de la cédula anterior) a la clave nueva del espacio."""
     st = get_storage()
-    for old, new in zip(photo_keys(tenant_id, old_id), photo_keys(tenant_id, new_id)):
+    for old, new in zip(photo_keys(tenant_id, old_id, space), photo_keys(tenant_id, new_id, space)):
         if st.exists(old):
             st.move(old, new)
+    for old, new in zip(legacy_photo_keys(tenant_id, old_id), photo_keys(tenant_id, new_id, space)):
+        if not st.exists(new) and st.exists(old):
+            st.put(new, st.get(old))
 
 
-def promote_pending(db, tenant_id: str, user_id: str, event_id: int) -> bool:
+def copy_photos(tenant_id: str, user_id: str, src_space: str, dst_space: str) -> int:
+    """Copia las imágenes de la persona de un espacio a otro (fusión/separación de un evento con aceptación vigente; app/person_space.py). La vigente sale de
+    `resolve_photo` (respaldo a la vieja). No pisa lo que ya exista en el destino. Devuelve cuántas copió. Las bytes van tal cual (cifradas igual)."""
+    st, n = get_storage(), 0
+    src_main = resolve_photo(tenant_id, user_id, src_space)
+    pairs = [(src_main, photo_key(tenant_id, str(user_id), dst_space))] if src_main else []
+    pairs += [(pending_photo_key(tenant_id, user_id, src_space), pending_photo_key(tenant_id, user_id, dst_space)),
+              (selfie_photo_key(tenant_id, user_id, src_space), selfie_photo_key(tenant_id, user_id, dst_space))]
+    for src, dst in pairs:
+        if st.exists(src) and not st.exists(dst):
+            st.put(dst, st.get(src))
+            n += 1
+    return n
+
+
+def promote_pending(db, tenant_id: str, user_id: str, event_id: int, space: str) -> bool:
     """La persona quedó verificada: la selfie pendiente se CONSERVA como segunda foto (`selfie_photo_key`) junto a la de registro, que sigue vigente (no se reemplaza nada; «Editar» muestra las dos). Si aún no hay vector,
-    se encola su cálculo desde la foto vigente. No hace commit. False si no había pendiente."""
-    st, pend = get_storage(), pending_photo_key(tenant_id, user_id)
+    se encola su cálculo desde la foto vigente. No hace commit. False si no había pendiente. `space` = espacio del evento (person_space.space_of(event))."""
+    st, pend = get_storage(), pending_photo_key(tenant_id, user_id, space)
     if not st.exists(pend):
         return False
-    st.move(pend, selfie_photo_key(tenant_id, user_id))
-    db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE id = :u AND tenant_id = :t"), {"n": utcnow(), "u": str(user_id), "t": tenant_id})
+    st.move(pend, selfie_photo_key(tenant_id, user_id, space))
+    db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE id = :u AND tenant_id = :t AND space_key = :s"),
+               {"n": utcnow(), "u": str(user_id), "t": tenant_id, "s": space})
     jobs.enqueue(db, "face_enroll", {"tenant_id": tenant_id, "uref": jobs.person_ref(user_id), "event_id": int(event_id)}, max_attempts=3)      # idempotente: si ya hay vector, la tarea no hace nada
     return True
 
 
-def status(db, tenant_id: str, user_id: str) -> str:
-    """'ready' (hay vector) | 'pending' (hay foto, falta el vector) | 'none'."""
-    row = db.execute(text("SELECT face_encoding IS NOT NULL FROM users WHERE id = :u AND tenant_id = :t"), {"u": str(user_id), "t": tenant_id}).first()
+def status(db, tenant_id: str, user_id: str, space: str) -> str:
+    """'ready' (hay vector en ese espacio) | 'pending' (hay foto, falta el vector) | 'none'."""
+    row = db.execute(text("SELECT face_encoding IS NOT NULL FROM users WHERE id = :u AND tenant_id = :t AND space_key = :s"),
+                     {"u": str(user_id), "t": tenant_id, "s": space}).first()
     if row and row[0]:
         return "ready"
-    return "pending" if get_storage().exists(photo_key(tenant_id, str(user_id))) else "none"      # la pendiente NO cuenta: no es la foto de registro
+    return "pending" if resolve_photo(tenant_id, user_id, space) else "none"      # la pendiente NO cuenta: no es la foto de registro
 
 
 @jobs.handler("face_enroll")
 def run_enroll(payload: dict) -> None:
     tenant, uid, event_id = payload["tenant_id"], jobs.payload_user_id(payload), int(payload["event_id"])
-    from app import crypto
+    from app import crypto, person_space
     with SessionLocal() as db:
-        user = db.query(User).filter(User.id == uid, User.tenant_id == tenant).first()
-        key = photo_key(tenant, uid)
+        event = db.get(Event, event_id)
+        if event is None or event.tenant_id != tenant:
+            return                                             # el evento ya no existe: no hay espacio al que inscribir (sus fotos las borró quien borró el evento)
+        space = person_space.space_of(event)                   # el espacio se calcula AL EJECUTAR: si el evento cambió de super evento entre tanto, va al espacio vigente
+        user = person_space.get(db, event, uid)
         if user is not None and user.face_encoding:
             return                                             # idempotente: un reintento (o una tarea repetida) no recalcula ni duplica el vector
-        event = db.get(Event, event_id)
-        if user is None or minors.is_minor(user.birth_date) or not consent.has_acceptance(db, tenant, uid, event_id) or (event is not None and personform.user_flow(db, event, uid).get("facial_off")):
-            delete_photos(tenant, uid)                         # sin aceptación vigente (o revocó entre tanto, o es menor, o su categoría no usa reconocimiento facial): no se calcula nada y no queda foto
+        if user is None or minors.is_minor(user.birth_date) or not consent.has_acceptance(db, tenant, uid, event_id) or personform.user_flow(db, event, uid).get("facial_off"):
+            delete_photos(tenant, uid, space, legacy=False)    # sin aceptación vigente (o revocó entre tanto, o es menor, o su categoría no usa reconocimiento facial): no se calcula nada y no queda foto en ESTE espacio
             return
-        arr = crypto.read_array(key)
+        key = resolve_photo(tenant, uid, space)
+        arr = crypto.read_array(key) if key else None
         encodings = faces.extract(arr, is_registration=True) if arr is not None else None
         if not encodings:
-            get_storage().delete(key)
+            if key:
+                get_storage().delete(key)
             log.info("inscripción facial: no se detectó un rostro (se borró la foto)")
             return
         user.face_encoding = json.dumps(encodings)
@@ -111,7 +164,8 @@ def run_enroll(payload: dict) -> None:
 
 def maybe_enqueue(db, tenant_id: str, user_id: str, event_id: int) -> bool:
     """Tras una aceptación: si la persona ya tiene una FOTO guardada (carga masiva o alta) pero aún no vector, se encola el cálculo (el vector nunca se calcula antes de aceptar). No hace commit."""
-    if status(db, tenant_id, user_id) != "pending":
+    from app import person_space
+    if status(db, tenant_id, user_id, person_space.space_of_event_id(db, event_id)) != "pending":
         return False
     jobs.enqueue(db, "face_enroll", {"tenant_id": tenant_id, "uref": jobs.person_ref(user_id), "event_id": int(event_id)}, max_attempts=3)
     return True

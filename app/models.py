@@ -1,6 +1,7 @@
 import json
 from sqlalchemy import event as sa_event
 from sqlalchemy import BigInteger, CheckConstraint, Column, Integer, String, DateTime, Date, Boolean, Float, Numeric, ForeignKey, Text, ForeignKeyConstraint, UniqueConstraint, Index, text
+from sqlalchemy.schema import FetchedValue
 from sqlalchemy.orm import declarative_base, deferred, relationship
 from app.crypto import EncryptedText
 from datetime import datetime
@@ -63,6 +64,9 @@ class User(Base):
     __tablename__ = 'users'
     id = Column(String, primary_key=True)
     tenant_id = Column(String, ForeignKey('tenants.id'), primary_key=True)
+    # 0188 (opción B, 15-dic-2026): ESPACIO de personas. Cada evento tiene su propia base ('e<evento>'); los eventos de un super evento la comparten ('s<super>');
+    # 'x' = filas viejas sin ningún evento. La misma cédula puede existir en varios espacios del cliente con datos distintos. Reglas y helpers: app/person_space.py
+    space_key = Column(String(24), primary_key=True)
     first_name = Column(String)
     last_name = Column(String)
     role = Column(String)
@@ -80,7 +84,10 @@ class User(Base):
     biometric_consent_source = Column(String, nullable=True)    # 'kiosko' (la persona autorizó ante el digitador) | 'carga_masiva' (declaración del organizador) | 'copiado' (heredado de otro evento)
 
     tenant = relationship("Tenant", back_populates="users", overlaps="tenant,users,logs")
-    logs = relationship("AccessLog", back_populates="user", cascade="all, delete", overlaps="tenant,users,logs")
+    logs = relationship("AccessLog", back_populates="user", cascade="all, delete", overlaps="tenant,users,logs",
+                        primaryjoin="and_(User.id == foreign(AccessLog.user_id), User.tenant_id == foreign(AccessLog.tenant_id), User.space_key == foreign(AccessLog.space_key))")
+
+    __table_args__ = (Index('ix_users_id', 'tenant_id', 'id'),)          # 0188: buscar la cédula en TODOS los espacios del cliente (supresión, privacidad)
 
     def get_encoding(self):
         return json.loads(self.face_encoding) if self.face_encoding else None
@@ -101,6 +108,7 @@ class EventAttendee(Base):
     event_id = Column(Integer, ForeignKey('events.id'), nullable=False)
     user_id = Column(String, nullable=False)
     tenant_id = Column(String, nullable=False)
+    space_key = Column(String(24), server_default=FetchedValue(), nullable=False)  # 0188: espacio de la persona (lo llena el disparador fill_person_space desde event_id si no se da; app/person_space.py)
     categories = Column(Text, nullable=True)  # JSON: categorías de esta persona EN ESTE evento (reunión 2026-09-21, ítem 14)
     certificate = Column(Boolean, default=False, server_default='false', nullable=False)  # ítem 5: ¿le corresponde certificado en este evento?
     digital_contact = Column(String, nullable=True)  # ítem 17: correo o teléfono al que se envía la escarapela digital
@@ -118,8 +126,9 @@ class EventAttendee(Base):
     created_at = Column(DateTime, default=utcnow)
 
     __table_args__ = (
-        ForeignKeyConstraint(['user_id', 'tenant_id'], ['users.id', 'users.tenant_id']),
+        ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_event_attendees_user'),
         UniqueConstraint('event_id', 'user_id', name='uq_event_attendee'),
+        Index('ix_event_attendees_person', 'tenant_id', 'space_key', 'user_id'),
     )
 
     event = relationship("Event")
@@ -136,6 +145,7 @@ class AccessLog(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     tenant_id = Column(String, ForeignKey('tenants.id'))
     user_id = Column(String)
+    space_key = Column(String(24), server_default=FetchedValue(), nullable=True)  # 0188: espacio de la persona (disparador fill_person_space desde event_id); NULL = acceso anonimizado o sin evento
     timestamp = Column(DateTime, default=utcnow)
     record_type = Column(String)
     event_id = Column(Integer, ForeignKey('events.id'), nullable=True)
@@ -148,14 +158,13 @@ class AccessLog(Base):
     ui_flow = Column(String(12), nullable=True)  # 0079 (1A): pantalla con que se registró («v0» = la de hoy) para comparar antes/después
 
     __table_args__ = (
-        ForeignKeyConstraint(
-            ['user_id', 'tenant_id'],
-            ['users.id', 'users.tenant_id']
-        ),
+        ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_access_logs_user'),
+        Index('ix_access_logs_person', 'tenant_id', 'space_key', 'user_id'),
     )
 
     tenant = relationship("Tenant", back_populates="logs", overlaps="tenant,users,logs")
-    user = relationship("User", back_populates="logs", overlaps="tenant,users,logs")
+    user = relationship("User", back_populates="logs", overlaps="tenant,users,logs",
+                        primaryjoin="and_(User.id == foreign(AccessLog.user_id), User.tenant_id == foreign(AccessLog.tenant_id), User.space_key == foreign(AccessLog.space_key))")
     event = relationship("Event")
     registered_by = relationship("StaffUser")
 
@@ -170,6 +179,7 @@ class PrintLog(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     tenant_id = Column(String, ForeignKey('tenants.id'), nullable=False)
     user_id = Column(String, nullable=False)
+    space_key = Column(String(24), server_default=FetchedValue(), nullable=False)  # 0188: espacio de la persona (lo llena el disparador fill_person_space desde event_id si no se da; app/person_space.py)
     event_id = Column(Integer, ForeignKey('events.id'), nullable=False)
     printed_at = Column(DateTime, default=utcnow)
     printed_by_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)
@@ -177,7 +187,8 @@ class PrintLog(Base):
     kind = Column(String(10), nullable=False, default='normal', server_default='normal')          # 0150: 'normal' | 'pre' (escarapela PREIMPRESA antes de que la persona llegue; módulo Preimpresiones)
 
     __table_args__ = (
-        ForeignKeyConstraint(['user_id', 'tenant_id'], ['users.id', 'users.tenant_id']),
+        ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_print_logs_user'),
+        Index('ix_print_logs_person', 'tenant_id', 'space_key', 'user_id'),
     )
 
     event = relationship("Event")
@@ -1118,13 +1129,14 @@ class AreaMovement(Base):
     area_id = Column(Integer, ForeignKey('event_areas.id'), nullable=False)
     user_id = Column(String, nullable=False)
     tenant_id = Column(String, nullable=False)
+    space_key = Column(String(24), server_default=FetchedValue(), nullable=False)  # 0188: espacio de la persona (lo llena el disparador fill_person_space desde event_id si no se da; app/person_space.py)
     direction = Column(String, nullable=False)  # 'in' | 'out'
     method = Column(String, nullable=True)  # 'cedula' | 'qr' | 'facial' | 'manual'
     from_peer = Column(Boolean, nullable=True)          # 0160: llegó de otro servidor local (evento compartido); no se vuelve a subir
     timestamp = Column(DateTime, default=utcnow)
     registered_by_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)
 
-    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id'], ['users.id', 'users.tenant_id']),)
+    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_area_movements_user'), Index('ix_area_movements_person', 'tenant_id', 'space_key', 'user_id'))
 
 
 class InventoryItem(Base):
@@ -1156,13 +1168,14 @@ class InventoryDelivery(Base):
     batch_id = Column(String, nullable=False)
     user_id = Column(String, nullable=False)
     tenant_id = Column(String, nullable=False)
+    space_key = Column(String(24), server_default=FetchedValue(), nullable=False)  # 0188: espacio de la persona (lo llena el disparador fill_person_space desde event_id si no se da; app/person_space.py)
     qty = Column(Integer, nullable=False, default=1)
     from_peer = Column(Boolean, nullable=True)          # 0160: llegó de otro servidor local (evento compartido); no se vuelve a subir
     delivered_at = Column(DateTime, default=utcnow)
     delivered_by_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)
     assignment_key = Column(String(40), nullable=True)  # 0161: qué asignación se entregó en el modo «la base lo define»: 'h' (la del titular) o 'd<uid>' (fila de event_dependents); NULL = entrega elegida
 
-    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id'], ['users.id', 'users.tenant_id']),)
+    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_inventory_deliveries_user'), Index('ix_inventory_deliveries_person', 'tenant_id', 'space_key', 'user_id'))
 
 
 class EventDependent(Base):

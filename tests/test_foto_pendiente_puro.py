@@ -29,13 +29,13 @@ def test_every_biometric_deletion_goes_through_the_single_helper():
 def test_the_helper_covers_current_and_pending_and_every_site_uses_it():
     enroll = _read("app/enroll.py")
     assert 'PENDING_SUFFIX = ".pending.jpg"' in enroll and "def pending_photo_key" in enroll and "def delete_photos" in enroll and "def has_any_photo" in enroll
-    assert "photo_key(tenant_id, str(user_id))[: -len(\".jpg\")] + PENDING_SUFFIX" in enroll          # mismo prefijo biométrico (BIOMETRIC_KEY_PREFIX) que la vigente
+    assert "_swap_suffix(photo_key(tenant_id, str(user_id), space), PENDING_SUFFIX)" in enroll          # mismo prefijo biométrico (BIOMETRIC_KEY_PREFIX) y mismo espacio (0188) que la vigente
     for rel, needle in (("app/privacy.py", "enroll.delete_photos("), ("app/roster_delete.py", "enroll.delete_photos("), ("app/ops_runner.py", "enroll.has_any_photo("),
                         ("app/routers/api.py", "enroll_mod.delete_photos("), ("app/routers/api.py", "enroll_mod.move_photos(")):
         assert needle in _read(rel), (rel, needle)
     privacy = _read("app/privacy.py")
     assert privacy.count("enroll.delete_photos(") == 3 and "all_versions=True" in privacy          # _erase, purga por retención y supresión/revocación
-    assert "delete_photos(tenant, uid)" in enroll                                                  # run_enroll sin aceptación: tampoco queda la pendiente
+    assert "delete_photos(tenant, uid, space, legacy=False)" in enroll                                                  # run_enroll sin aceptación: tampoco queda la pendiente
 
 
 def test_the_pending_photo_is_never_exported_between_environments():

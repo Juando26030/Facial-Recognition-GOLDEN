@@ -288,10 +288,24 @@ def delete_many(keys: Iterable[str]) -> None:
 
 
 # ------------------------------------------------------------------ claves de los archivos de la aplicación (un solo lugar, para no repetir rutas por todo el código)
-def photo_key(tenant_id: str, user_id: str) -> str:
-    """Foto biométrica. BIOMETRIC_KEY_PREFIX (en la nube «biometric», en la VM vacío) las junta bajo UN prefijo común, para que la regla de
-    ciclo de vida borre en 1 día las versiones viejas que dejan la purga y las correcciones (deploy/gcs-app-lifecycle.json)."""
+def photo_key(tenant_id: str, user_id: str, space: str) -> str:
+    """Foto biométrica de la persona EN UN ESPACIO (0188, opción B: `<prefijo>/<cliente>/known_people/<espacio>/<cédula>.jpg`; espacio de app/person_space.py).
+    BIOMETRIC_KEY_PREFIX (en la nube «biometric», en la VM vacío) las junta bajo UN prefijo común, para que la regla de ciclo de vida borre en 1 día
+    las versiones viejas que dejan la purga y las correcciones (deploy/gcs-app-lifecycle.json)."""
+    from app.person_space_core import check
+    return key_of(os.getenv("BIOMETRIC_KEY_PREFIX", ""), tenant_id, "known_people", check(space), f"{user_id}.jpg")
+
+
+def legacy_photo_key(tenant_id: str, user_id: str) -> str:
+    """Clave de ANTES de 0188 (`<prefijo>/<cliente>/known_people/<cédula>.jpg`, sin espacio). Solo se LEE como respaldo (app/enroll.resolve_photo) y se borra
+    en las supresiones; nada nuevo se escribe aquí. Ojo: listar `known_people/` también devuelve las carpetas de los espacios."""
     return key_of(os.getenv("BIOMETRIC_KEY_PREFIX", ""), tenant_id, "known_people", f"{user_id}.jpg")
+
+
+def space_photo_prefix(tenant_id: str, space: str) -> str:
+    """Carpeta de las fotos de un espacio completo (con «/» final), para borrarlo de una vez (app/person_space.delete_space_if_empty)."""
+    from app.person_space_core import check
+    return key_of(os.getenv("BIOMETRIC_KEY_PREFIX", ""), tenant_id, "known_people", check(space)) + "/"
 
 
 def badge_asset_key(tenant_id: str, filename: str) -> str:
