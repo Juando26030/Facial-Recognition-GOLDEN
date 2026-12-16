@@ -113,12 +113,28 @@ def after_commit_photo_deletes(db: Session, tenant_id: str, items: Iterable[tupl
         db.info[_PENDING + "_on"] = True
         sa_event.listen(db, "after_commit", _run_pending)
         sa_event.listen(db, "after_soft_rollback", _drop_pending)
-    db.info.setdefault(_PENDING, []).append((tenant_id, items, prefixes))
+    trans = db.get_nested_transaction() or db.get_transaction()          # el nivel (SAVEPOINT o transacción) donde se agendó: si ESE se deshace, se descarta
+    db.info.setdefault(_PENDING, []).append((trans, tenant_id, items, prefixes))
+
+
+def _inside(trans, root) -> bool:
+    """¿`trans` es `root` o un SAVEPOINT dentro de él? (un SAVEPOINT liberado sigue colgando de su padre)."""
+    while trans is not None:
+        if trans is root:
+            return True
+        trans = trans.parent
+    return False
 
 
 def _drop_pending(session, previous_transaction) -> None:
-    if previous_transaction.parent is None:          # deshacer un SAVEPOINT no deshace la transacción de afuera
+    """Se deshizo `previous_transaction` (la de afuera o un SAVEPOINT): se descartan los borrados agendados en ella o en SAVEPOINT dentro de ella."""
+    pend = session.info.get(_PENDING)
+    if not pend:
+        return
+    if previous_transaction.parent is None:
         session.info.pop(_PENDING, None)
+        return
+    session.info[_PENDING] = [p for p in pend if not _inside(p[0], previous_transaction)]
 
 
 def _run_pending(session) -> None:
@@ -128,7 +144,7 @@ def _run_pending(session) -> None:
     if not pend:
         return
     st, errors = get_storage(), 0
-    for tenant_id, items, prefixes in pend:
+    for _trans, tenant_id, items, prefixes in pend:
         for prefix in prefixes:
             try:
                 st.delete_prefix(prefix)

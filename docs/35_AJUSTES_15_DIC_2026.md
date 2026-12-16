@@ -94,6 +94,8 @@ super evento). Regla y código: `app/person_space.py`, `app/person_space_core.py
   fusionar un evento en un super evento, la fila destino que quede menor o con biometría apagada pierde rostro y fotos.
 - **Mover un evento (IB/IC).** Bloqueo de la fila del evento (`FOR UPDATE`) y nueva comparación del super evento; no se mueve con una carga de base en cola o
   corriendo en un evento del espacio de origen o de destino. Las fotos que sobran se borran DESPUÉS del commit (`person_space.after_commit_photo_deletes`; si la
-  transacción se deshace, no se borra nada). Límite: si el proceso muere entre el commit y el borrado quedan archivos huérfanos en la carpeta del espacio (sin
-  fila en la base no se muestran a nadie; no hay barrido automático de esas carpetas todavía).
+  transacción, o el SAVEPOINT donde se agendaron, se deshace, no se borra nada). Igual al quitar a una persona del evento y al cambiar la cédula (las fotos se
+  COPIAN a la cédula nueva y las viejas se borran tras el commit). Si el proceso muere entre el commit y el borrado, el paso diario de reparto barre las
+  huérfanas: imágenes de `known_people/<espacio>/` sin fila (cliente, espacio, cédula), de más de `PHOTO_SWEEP_MIN_AGE_MINUTES` (120) y nunca en un espacio con
+  una carga de base en curso (una carga sube las fotos antes de confirmar las filas).
 - **Despliegue:** ver `deploy/gcp/README.md` § 8.

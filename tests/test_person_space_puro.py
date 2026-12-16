@@ -114,7 +114,7 @@ def test_firmas_obligatorias_con_espacio_en_storage_y_enroll():
     for sig in ("def pending_photo_key(tenant_id: str, user_id: str, space: str)", "def selfie_photo_key(tenant_id: str, user_id: str, space: str)",
                 "def photo_keys(tenant_id: str, user_id: str, space: str)", "def has_any_photo(tenant_id: str, user_id: str, space: str)",
                 "def delete_photos(tenant_id: str, user_id: str, space: str, all_versions: bool = False, *, legacy: bool)",
-                "def move_photos(tenant_id: str, old_id: str, new_id: str, space: str, *, legacy: bool = False) -> bool", "def promote_pending(db, tenant_id: str, user_id: str, event_id: int, space: str)",
+                "def move_photos(tenant_id: str, old_id: str, new_id: str, space: str, *, legacy: bool = False, copy_only: bool = False) -> bool", "def promote_pending(db, tenant_id: str, user_id: str, event_id: int, space: str)",
                 "def status(db, tenant_id: str, user_id: str, space: str)", "def resolve_photo(tenant_id: str, user_id: str, space: str, *, db)",
                 "def copy_photos(tenant_id: str, user_id: str, src_space: str, dst_space: str, *, db)"):          # db obligatorio: decide el respaldo a la foto vieja (legacy_allowed)
         assert sig in enroll, sig

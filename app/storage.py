@@ -108,6 +108,17 @@ class LocalStorage:
             return []
         return [normalize_key(os.path.relpath(os.path.join(base, n), self.root)) for n in names]
 
+    def list_times(self, prefix: str) -> List[tuple]:
+        """[(clave, hora UTC de la última modificación)] de todo lo que hay bajo la carpeta (recursivo)."""
+        from datetime import datetime, timezone
+        out = []
+        for key in self.list(prefix):
+            try:
+                out.append((key, datetime.fromtimestamp(os.path.getmtime(self._path(key)), tz=timezone.utc).replace(tzinfo=None)))
+            except OSError:
+                continue
+        return out
+
     def list(self, prefix: str) -> List[str]:
         base = self._path(prefix)
         out: List[str] = []
@@ -202,6 +213,18 @@ class GcsStorage:
     def list(self, prefix: str) -> List[str]:
         cut = len(self.prefix) + 1 if self.prefix else 0
         return sorted(b.name[cut:] for b in self.client.list_blobs(self.bucket, prefix=self._folder(prefix)))
+
+    def list_times(self, prefix: str) -> List[tuple]:
+        """[(clave, hora UTC de la última modificación)] de todo lo que hay bajo la carpeta (recursivo)."""
+        from datetime import timezone
+        cut = len(self.prefix) + 1 if self.prefix else 0
+        out = []
+        for b in self.client.list_blobs(self.bucket, prefix=self._folder(prefix)):
+            when = getattr(b, "updated", None)
+            if when is not None and when.tzinfo is not None:
+                when = when.astimezone(timezone.utc).replace(tzinfo=None)
+            out.append((b.name[cut:], when))
+        return sorted(out, key=lambda kv: kv[0])
 
     def list_files(self, prefix: str) -> List[str]:
         """Solo los objetos DIRECTAMENTE bajo la carpeta (delimitador «/»: no baja a las subcarpetas)."""
@@ -316,6 +339,14 @@ def list_shallow(st, prefix: str) -> List[str]:
         return st.list_files(prefix)
     lead = normalize_key(prefix).rstrip("/") + "/"
     return [k for k in st.list(prefix) if k.startswith(lead) and "/" not in k[len(lead):]]
+
+
+def list_times(st, prefix: str) -> List[tuple]:
+    """[(clave, hora UTC o None)] bajo `prefix` con cualquier almacenamiento: `list_times` si lo tiene; si no, `list` sin hora (None = edad desconocida:
+    quien barre la trata como vieja)."""
+    if hasattr(st, "list_times"):
+        return st.list_times(prefix)
+    return [(k, None) for k in st.list(prefix)]
 
 
 def legacy_photo_key(tenant_id: str, user_id: str) -> str:

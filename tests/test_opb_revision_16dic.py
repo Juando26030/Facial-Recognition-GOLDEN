@@ -269,3 +269,76 @@ def test_edit_event_confirms_the_people_move_before_saving_anything():
     assert "tendrán que volver a aceptar la autorización y tomarse la foto en este evento" in fn
     visible = re.sub(r"\{#.*?#\}", "", html, flags=re.S)
     assert "superevento" not in visible.lower().replace("super evento", "")
+
+
+# ------------------------------------------------------------------ pendientes cerrados (16-dic): borrar persona y cambio de cédula después del commit, SAVEPOINT, barrido
+def test_removing_a_person_deletes_her_photos_only_after_commit(client, db, factory, monkeypatch):
+    factory.staff("admin", "adm2")
+    login(client, "adm2")
+    ev = factory.event("en_proceso")
+    _row(db, ev)
+    st = get_storage()
+    key = photo_key(ev.tenant_id, "1001", person_space.space_of(ev))
+    st.put(key, b"A")
+    seen = []
+    real = person_space.after_commit_photo_deletes
+    monkeypatch.setattr(person_space, "after_commit_photo_deletes", lambda db_, t, items=(), prefixes=(): seen.append(st.exists(key)) or real(db_, t, items, prefixes))
+    r = client.delete(f"/api/users/1001?event_id={ev.id}")
+    assert r.status_code == 200 and r.json()["fully_deleted"], r.text
+    assert seen == [True] and not st.exists(key)                                 # se agendó con la foto aún ahí y se borró al confirmar
+
+
+def test_cedula_change_moves_photos_by_copy_and_deletes_the_old_ones_after_commit(client, db, factory):
+    factory.staff("admin", "adm3")
+    login(client, "adm3")
+    ev = factory.event("en_proceso")
+    _row(db, ev)
+    st, sk = get_storage(), person_space.space_of(ev)
+    st.put(photo_key(ev.tenant_id, "1001", sk), b"A")
+    st.put(enroll.selfie_photo_key(ev.tenant_id, "1001", sk), b"S")
+    r = client.put(f"/api/users/1001/cedula?event_id={ev.id}", json={"new_id": "1002"})
+    assert r.status_code == 200, r.text
+    assert st.get(photo_key(ev.tenant_id, "1002", sk)) == b"A" and st.get(enroll.selfie_photo_key(ev.tenant_id, "1002", sk)) == b"S"
+    assert not st.exists(photo_key(ev.tenant_id, "1001", sk)) and not st.exists(enroll.selfie_photo_key(ev.tenant_id, "1001", sk))
+
+
+def test_a_rolled_back_savepoint_discards_the_deletes_scheduled_inside_it(factory, db):
+    ev = factory.event("finalizado")
+    st, sk = get_storage(), person_space.space_of(ev)
+    keep, gone = photo_key(ev.tenant_id, "1001", sk), photo_key(ev.tenant_id, "2002", sk)
+    st.put(keep, b"K")
+    st.put(gone, b"G")
+    person_space.after_commit_photo_deletes(db, ev.tenant_id, [("2002", sk, False)])          # en la transacción de afuera: se cumple
+    try:
+        with db.begin_nested():
+            person_space.after_commit_photo_deletes(db, ev.tenant_id, [("1001", sk, False)])
+            with db.begin_nested():                                              # un SAVEPOINT liberado dentro del que se deshace: también se descarta
+                person_space.after_commit_photo_deletes(db, ev.tenant_id, [("1001", sk, False)])
+            raise RuntimeError("se deshace el SAVEPOINT")
+    except RuntimeError:
+        pass
+    db.commit()
+    assert st.exists(keep) and not st.exists(gone)
+
+
+def test_the_daily_split_sweeps_photos_of_rows_that_no_longer_exist(factory, db, monkeypatch):
+    from app.photo_split import split
+    ev = factory.event("finalizado")
+    _row(db, ev)                                                                 # 1001 existe en el espacio; 9999 no
+    st, sk = get_storage(), person_space.space_of(ev)
+    st.put(photo_key(ev.tenant_id, "1001", sk), b"A")
+    st.put(photo_key(ev.tenant_id, "9999", sk), b"Z")
+    st.put(enroll.pending_photo_key(ev.tenant_id, "9999", sk), b"P")
+    assert split(db)["swept"] == 0                                               # recién subidas (< 2 h): pueden estar en camino
+    monkeypatch.setenv("PHOTO_SWEEP_MIN_AGE_MINUTES", "0")
+    assert split(db, dry_run=True)["swept"] == 1 and st.exists(photo_key(ev.tenant_id, "9999", sk))
+    db.add(m.BulkJob(id="j2", event_id=ev.id, status="running", updated_at=utcnow(), created_at=utcnow()))
+    db.commit()
+    assert split(db)["swept"] == 0                                               # con una carga en curso en el espacio no se barre
+    db.get(m.BulkJob, "j2").status = "done"
+    db.commit()
+    r = split(db)
+    assert r["swept"] == 1 and r["errors"] == 0
+    assert st.exists(photo_key(ev.tenant_id, "1001", sk))
+    assert not st.exists(photo_key(ev.tenant_id, "9999", sk)) and not st.exists(enroll.pending_photo_key(ev.tenant_id, "9999", sk))
+    assert split(db)["swept"] == 0                                               # idempotente

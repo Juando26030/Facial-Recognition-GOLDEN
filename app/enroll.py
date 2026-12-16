@@ -122,14 +122,19 @@ def delete_photos(tenant_id: str, user_id: str, space: str, all_versions: bool =
     return failed
 
 
-def move_photos(tenant_id: str, old_id: str, new_id: str, space: str, *, legacy: bool = False) -> bool:
+def move_photos(tenant_id: str, old_id: str, new_id: str, space: str, *, legacy: bool = False, copy_only: bool = False) -> bool:
     """Cambio de cédula DENTRO de un espacio: la foto vigente, la pendiente y la selfie siguen a la persona. Si en el espacio no había foto pero sí una vieja sin
     espacio Y la fila podía usarla (`legacy`: `legacy_allowed` calculado ANTES de renombrar), se COPIA (no se mueve: puede servirle a otro espacio de la cédula
-    anterior) a la clave nueva del espacio. Devuelve True si copió la vieja (quien llama asegura `face_captured_at`)."""
+    anterior) a la clave nueva del espacio. Devuelve True si copió la vieja (quien llama asegura `face_captured_at`). `copy_only`: las del espacio también se
+    COPIAN (quien llama borra las viejas después del commit, `person_space.after_commit_photo_deletes`)."""
     st, copied = get_storage(), False
     for old, new in zip(photo_keys(tenant_id, old_id, space), photo_keys(tenant_id, new_id, space)):
         if st.exists(old):
-            st.move(old, new)
+            if copy_only:
+                if not st.exists(new):
+                    st.put(new, st.get(old))
+            else:
+                st.move(old, new)
     if not legacy:
         return False
     for old, new in zip(legacy_photo_keys(tenant_id, old_id), photo_keys(tenant_id, new_id, space)):

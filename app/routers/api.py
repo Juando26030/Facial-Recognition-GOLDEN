@@ -1750,11 +1750,12 @@ def update_user_cedula(
     person_history.record_id_change(db, event.tenant_id, new_id, old_id, event_id=event.id, staff_id=staff.id)
     db.flush()
     _rename_signatures_in(event.tenant_id, old_id, new_id, event_ids)
-    if enroll_mod.move_photos(event.tenant_id, old_id, new_id, space, legacy=legacy_ok):          # la foto vigente, la pendiente y la selfie siguen a la persona
+    if enroll_mod.move_photos(event.tenant_id, old_id, new_id, space, legacy=legacy_ok, copy_only=True):          # la foto vigente, la pendiente y la selfie se COPIAN a la cédula nueva...
         db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE tenant_id = :t AND space_key = :s AND id = :u"),
                    {"n": utcnow(), "t": event.tenant_id, "s": space, "u": new_id})          # se copió la foto vieja: corre el reloj de retención de esa copia
-    if enroll_mod.legacy_deletable(db, event.tenant_id, old_id, space):
-        enroll_mod.delete_photos(event.tenant_id, old_id, space, legacy=True)          # ninguna fila de la cédula vieja con rostro propio en otro espacio: su foto sin espacio (de antes de 0188) sobra
+    # ...y las de la cédula vieja se borran DESPUÉS del commit (si algo falla, la base sigue con la cédula vieja y sus fotos siguen ahí). La vieja sin espacio, solo si
+    # ninguna fila de la cédula vieja con rostro propio en otro espacio la necesita.
+    person_space.after_commit_photo_deletes(db, event.tenant_id, [(old_id, space, enroll_mod.legacy_deletable(db, event.tenant_id, old_id, space))])
 
     db.commit()
     return {"message": "Cédula actualizada correctamente", "new_id": new_id}
@@ -1833,7 +1834,7 @@ def delete_user_from_event(
             person_history.delete_for_person(db, event.tenant_id, user_id, eid)          # ya no está en ningún evento del espacio: no queda historial suyo aquí
         db.delete(user)
         db.flush()
-        _drop_photos(db, event, user_id)          # la foto vieja sin espacio solo si la cédula ya no existe en ningún otro evento del cliente
+        person_space.after_commit_photo_deletes(db, event.tenant_id, [(str(user_id), space, enroll_mod.legacy_deletable(db, event.tenant_id, user_id, space))])          # fotos DESPUÉS del commit; la vieja sin espacio solo si ninguna otra fila con rostro propio la necesita
         fully_deleted = True
 
     db.commit()

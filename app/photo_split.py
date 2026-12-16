@@ -9,13 +9,17 @@ Por cada cédula con foto vieja:
   * sin ningún destino (la cédula ya no existe en el cliente, o ninguna fila suya tiene rostro propio) la foto vieja sobra: se borra.
 Corre SOLA cada día en el Job de ops, como primer paso de la purga biométrica (`ops_runner.purge`), y a mano con `python -m app.ops_runner split-photos`
 o `python scripts/split_person_photos.py [--dry-run]`. Solo lista los archivos sueltos de `known_people/` (no baja a las carpetas de los espacios): sin fotos
-viejas cuesta una lista por cliente. Solo conteos en la salida y en los logs: nunca cédulas ni rutas (la ruta lleva la cédula).
+viejas cuesta una lista por cliente. Además barre las huérfanas: imágenes de `known_people/<espacio>/` cuya fila (cliente, espacio, cédula) ya no existe (`_sweep_tenant`; solo archivos de más de
+PHOTO_SWEEP_MIN_AGE_MINUTES y nunca en un espacio con una carga de base en curso). Solo conteos en la salida y en los logs: nunca cédulas ni rutas (la ruta lleva la cédula).
 """
 import logging
 import os
+from datetime import timedelta
 from typing import Dict, List, Optional
 
 from sqlalchemy import text
+
+from app.timeutil import utcnow
 
 log = logging.getLogger("golden.split_photos")
 SUFFIXES = (".pending.jpg", ".selfie.jpg", ".jpg")          # el orden importa: los sufijos largos primero
@@ -57,7 +61,7 @@ def split(db, dry_run: bool = False) -> dict:
     from app.storage import get_storage, key_of, list_shallow, photo_key
     st = get_storage()
     prefix = os.getenv("BIOMETRIC_KEY_PREFIX", "")
-    total = {"cedulas": 0, "copied": 0, "legacy_deleted": 0, "orphans_deleted": 0, "incomplete": 0, "errors": 0, "dry_run": bool(dry_run)}
+    total = {"cedulas": 0, "copied": 0, "legacy_deleted": 0, "orphans_deleted": 0, "incomplete": 0, "errors": 0, "swept": 0, "dry_run": bool(dry_run)}
     tenants = [r[0] for r in db.execute(text("SELECT id FROM tenants ORDER BY id"))]
     for tenant in tenants:
         folder = key_of(prefix, tenant, "known_people")
@@ -101,5 +105,70 @@ def split(db, dry_run: bool = False) -> dict:
             except Exception as exc:  # noqa: BLE001 — se sigue con las demás; se puede repetir
                 total["errors"] += 1
                 log.error("separación de fotos: falló una cédula (%s; se puede repetir)", type(exc).__name__)          # sin traza: la ruta lleva la cédula
+        _sweep_tenant(db, st, tenant, folder, total, dry_run)
     log.info("separación de fotos: %s", total)
     return total
+
+
+def sweep_min_age() -> timedelta:
+    """Edad mínima de un archivo para que el barrido lo considere huérfano (PHOTO_SWEEP_MIN_AGE_MINUTES, 120): una carga o un alta suben la foto ANTES de
+    confirmar la fila de la persona; un archivo reciente sin fila puede estar en camino."""
+    raw = os.getenv("PHOTO_SWEEP_MIN_AGE_MINUTES", "").strip()
+    return timedelta(minutes=int(raw) if raw.isdigit() else 120)
+
+
+def _sweep_tenant(db, st, tenant: str, folder: str, total: dict, dry_run: bool) -> None:
+    """Barrido de huérfanas (16-dic-2026): borra las imágenes de `known_people/<espacio>/` cuya fila (cliente, espacio, cédula) ya no existe (p. ej. si el proceso
+    murió entre el commit y el borrado de `person_space.after_commit_photo_deletes`). Idempotente; solo archivos con más de `sweep_min_age` y nunca en un espacio
+    con una carga de base en curso. Solo conteos."""
+    from app.person_space import event_ids_in_space, is_valid, parse
+    from app.storage import list_times
+    total.setdefault("swept", 0)
+    try:
+        listed = list_times(st, folder)
+    except Exception as exc:  # noqa: BLE001
+        total["errors"] += 1
+        log.error("barrido de fotos: no se pudo listar un cliente (%s)", type(exc).__name__)
+        return
+    cut = utcnow() - sweep_min_age()
+    lead = folder + "/"
+    by_space: Dict[str, Dict[str, List[str]]] = {}
+    for key, when in listed:
+        if not key.startswith(lead) or (when is not None and when > cut):
+            continue
+        parts = key[len(lead):].split("/")
+        if len(parts) != 2 or not is_valid(parts[0]):
+            continue
+        for suf in SUFFIXES:
+            if parts[1].endswith(suf) and len(parts[1]) > len(suf):
+                by_space.setdefault(parts[0], {}).setdefault(parts[1][: -len(suf)], []).append(key)
+                break
+    for space, people in by_space.items():
+        try:
+            if parse(space)[0] != "x" and _bulk_running(db, event_ids_in_space(db, tenant, space)):
+                continue
+            ids = list(people)
+            alive = set()
+            for i in range(0, len(ids), 1000):
+                alive |= {r[0] for r in db.execute(text("SELECT id FROM users WHERE tenant_id = :t AND space_key = :s AND id = ANY(:ids)"),
+                                                   {"t": tenant, "s": space, "ids": ids[i:i + 1000]})}
+            for uid, keys in people.items():
+                if uid in alive:
+                    continue
+                total["swept"] += 1
+                if not dry_run:
+                    for key in keys:
+                        st.delete(key)
+        except Exception as exc:  # noqa: BLE001
+            db.rollback()
+            total["errors"] += 1
+            log.error("barrido de fotos: falló un espacio (%s; se puede repetir)", type(exc).__name__)
+
+
+def _bulk_running(db, event_ids: list) -> bool:
+    if not event_ids:
+        return False
+    from app.bulk_jobs import STALE_AFTER
+    from app.models import BulkJob
+    return db.query(BulkJob.id).filter(BulkJob.event_id.in_(event_ids), BulkJob.status.in_(("queued", "running")),
+                                       BulkJob.updated_at > utcnow() - STALE_AFTER).first() is not None
