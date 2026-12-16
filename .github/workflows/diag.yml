@@ -61,7 +61,7 @@ jobs:
       - name: Pruebas que se están limpiando
         run: |
           F=$(for f in person_space_puro migracion_0188; do echo tests/test_$f.py; done)
-          PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rf --tb=short $F
+          PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rfs --tb=short $F
       - name: Dependencias de las pruebas de JS
         if: always()          # aunque las pruebas de Python hayan fallado
         run: npm ci
