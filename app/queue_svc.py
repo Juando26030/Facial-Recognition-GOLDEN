@@ -13,6 +13,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import minors, queue_turns as qt, testperson
 from app.models import AccessLog, Event, EventAttendee, FormSubmission, QueueCall, QueueTurn, User
 from app.timeutil import utcnow
@@ -68,7 +69,7 @@ def _build(db: Session, event: Event) -> dict:
     rows = db.query(QueueTurn).filter(QueueTurn.event_id == event.id).all()
     names = {}
     if cfg["show_name"] and rows:
-        for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_([r.user_id for r in rows])).all():
+        for u in person_space.users_q(db, event).filter(User.id.in_([r.user_id for r in rows])).all():
             names[u.id] = _name_for(u)
     turns = [{"token": r.token, "user_id": r.user_id, "lane": r.lane, "number": r.number, "rank": r.rank, "status": r.status, "desk": r.desk or "", "called_seq": r.called_seq,
               "name": names.get(r.user_id, "")} for r in rows]
@@ -122,7 +123,7 @@ def _people(db: Session, event: Event, mode: str, cfg: dict) -> list:
     ids = _attendee_ids(db, event) - _existing_ids(db, event)
     if not ids:
         return []
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids)).all()}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(ids)).all()}
     arrived, registered = {}, {}
     if mode == "arrival":
         for uid, ts in db.query(AccessLog.user_id, func.min(AccessLog.timestamp)).filter(AccessLog.event_id == event.id, AccessLog.user_id.in_(ids)).group_by(AccessLog.user_id).all():
@@ -312,7 +313,7 @@ def queue_listing(db: Session, event: Event, lane: Optional[str] = None, limit: 
     if lane:
         q = q.filter(QueueTurn.lane == lane)
     rows = q.order_by(QueueTurn.lane, QueueTurn.rank, QueueTurn.id).all()
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_({r.user_id for r in rows})).all()} if rows else {}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_({r.user_id for r in rows})).all()} if rows else {}
 
     def item(t: QueueTurn) -> dict:
         u = users.get(t.user_id)

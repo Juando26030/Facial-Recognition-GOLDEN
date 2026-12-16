@@ -93,16 +93,30 @@ def web_pending(db: Session, tenant_id: str, user_id: str, event_id: int) -> boo
     return False
 
 
-def biometric_blocked(db: Session, tenant_id: str, user_id: str) -> bool:
-    """¿La persona es menor de 18 años (por su fecha de nacimiento)? Entonces no hay pantalla de autorización, ni cámara, ni vector: solo cédula/QR."""
+def _space(space_or_event) -> str:
+    """Acepta el espacio ('e12', 's3'…) o un evento (objeto con `.id` y `.super_event_id`)."""
+    from app import person_space_core
+    if isinstance(space_or_event, str):
+        return person_space_core.check(space_or_event)
+    return person_space_core.space_of(space_or_event)
+
+
+def biometric_blocked(db: Session, tenant_id: str, user_id: str, space) -> bool:
+    """¿La persona es menor de 18 años (por su fecha de nacimiento EN ESE ESPACIO: `space` = espacio o evento, 0188)? Entonces no hay pantalla de autorización, ni cámara, ni vector: solo cédula/QR."""
     from app import minors
-    row = db.execute(text("SELECT birth_date FROM users WHERE id = :u AND tenant_id = :t"), {"u": str(user_id), "t": tenant_id}).first()
+    row = db.execute(text("SELECT birth_date FROM users WHERE id = :u AND tenant_id = :t AND space_key = :s"),
+                     {"u": str(user_id), "t": tenant_id, "s": _space(space)}).first()
     return bool(row and minors.is_minor(row[0]))
 
 
-def has_any_acceptance(db: Session, tenant_id: str, user_id: str) -> bool:
-    """¿Tiene la persona aceptación vigente en ALGÚN evento del cliente? (un rechazo en un evento no borra su vector si aceptó en otro)."""
-    rows = db.execute(text("""SELECT 1 FROM (SELECT DISTINCT ON (event_id) event_id, reason, accepted_biometric, confirmed_adult FROM audit_consent_logs
-                              WHERE tenant_id = :t AND user_id = :u ORDER BY event_id, consent_timestamp_utc DESC, id DESC) last
-                              WHERE reason = 'consent' AND accepted_biometric AND confirmed_adult LIMIT 1"""), {"t": tenant_id, "u": str(user_id)}).first()
+def has_any_acceptance(db: Session, tenant_id: str, user_id: str, space) -> bool:
+    """¿Tiene la persona aceptación vigente en ALGÚN evento de ese espacio (`space` = espacio o evento, 0188)? Un rechazo en un evento no borra su vector si aceptó
+    en otro evento del MISMO espacio (super evento); la aceptación en un evento de OTRO espacio no cuenta: allá su rostro es otra fila."""
+    from app.person_space_core import SPACE_SQL
+    rows = db.execute(text(f"""SELECT 1 FROM (SELECT DISTINCT ON (l.event_id) l.event_id, l.reason, l.accepted_biometric, l.confirmed_adult FROM audit_consent_logs l
+                              JOIN events e ON e.id = l.event_id AND e.tenant_id = l.tenant_id
+                              WHERE l.tenant_id = :t AND l.user_id = :u AND {SPACE_SQL('e')} = :s
+                              ORDER BY l.event_id, l.consent_timestamp_utc DESC, l.id DESC) last
+                              WHERE reason = 'consent' AND accepted_biometric AND confirmed_adult LIMIT 1"""),  # nosec B608 - SPACE_SQL es una expresión fija del código
+                      {"t": tenant_id, "u": str(user_id), "s": _space(space)}).first()
     return rows is not None

@@ -34,7 +34,7 @@ ADMIN = require_role("admin")          # (ya no protege reprint-mode; queda por 
 def _row(db: Session, r: ReprintRequest, event: Event = None) -> dict:
     requester = db.get(StaffUser, r.requested_by_staff_id) if r.requested_by_staff_id else None
     event = event or db.get(Event, r.event_id)
-    return {"id": r.id, "event_id": r.event_id, "event_name": event.name if event else "", "user_id": r.user_id, "person": reprint.person_name(db, r.tenant_id, r.user_id),
+    return {"id": r.id, "event_id": r.event_id, "event_name": event.name if event else "", "user_id": r.user_id, "person": reprint.person_name(db, event, r.user_id),
             "requested_by": reprint.staff_name(requester), "requested_at": reprint.iso(r.requested_at), "requested_hhmm": reprint.hhmm(r.requested_at), "expires_at": reprint.iso(r.expires_at), "status": r.status}
 
 

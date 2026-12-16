@@ -12,7 +12,7 @@ from tests.test_digital_fields_pure import LABELS  # noqa: E402
 def _setup(client, factory, db, **extra):
     admin = factory.staff("admin", "adm-df")
     ev = factory.event("en_proceso", digital_badge_enabled=True, optional_field_labels=json.dumps(LABELS), **extra)
-    user = User(id="1001", tenant_id=ev.tenant_id, first_name="Ana", last_name="Mora", role="Ingeniera", entity="ACME", phone="3001234567", email="ana@example.com",
+    user = User(id="1001", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="Ana", last_name="Mora", role="Ingeniera", entity="ACME", phone="3001234567", email="ana@example.com",
                 extra_fields=json.dumps({"opcional_1": "Ninguna", "opcional_2": "M", "secreto": "x"}))
     db.add(user)
     db.flush()

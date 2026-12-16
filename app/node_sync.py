@@ -369,7 +369,7 @@ def synced_events(db: Session) -> list:
 
 # ------------------------------------------------------------------------------------------------ subir un evento
 def _person_op(db: Session, event: Event, att: EventAttendee) -> Optional[dict]:
-    u = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id).first()
+    u = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id, User.space_key == att.space_key).first()          # 0188: la persona del espacio del evento (la subida no lleva el espacio: la nube lo calcula con su evento)
     if u is None:
         return None
     fields = {"id": u.id, "first_name": u.first_name, "last_name": u.last_name, "role": u.role, "entity": u.entity, "phone": u.phone, "email": u.email, "opt_1": u.opt_1,

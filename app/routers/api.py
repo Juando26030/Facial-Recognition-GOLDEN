@@ -26,19 +26,32 @@ from app.database import get_db
 from app.models import Event, EventStaffAuthorization, User, AccessLog, EventAttendee, PersonChange, PersonChangeLog, PrintLog, StaffUser, BulkJob
 from app.biometrics import BiometricEngine
 from app.reports import ReportManager
-from app import testperson, person_code, name_index, notify_hooks, event_person
+from app import testperson, person_code, name_index, notify_hooks, event_person, person_space
 from app.auth import ROLE_HIERARCHY, effective_roles, get_current_staff, get_event_for_staff, require_event_in_progress, require_role, require_role_excluding, require_role_or_client
 from app import formsvc, status_changes, regtime, roster_append, biometric_setup, bulk_jobs, bulk_steps, crypto, event_rules, faces_version, minors, privacy, roster_columns, security, digital_badge, faces, heavy, legal_texts, uploads, safe_limits
 from app import consent as consent_mod
 from app.eventpeople import member_ids, person_of_event as _person_of_event      # nombre histórico; la regla vive en app/eventpeople.py
 from app import roster_dups, roster_text, personform, lastname, formfiles, chars_filter, category_rules, enroll as enroll_mod
-from app.storage import get_storage, photo_key
+from app.storage import get_storage, legacy_photo_key, photo_key
 from app.email_check import check_email
 from app.routers import parametros, signatures
 from app.routers.super_events import sibling_attendance
 from app.routers.events import _typo_match, _words
 
 log = logging.getLogger("golden.api")
+
+
+def _cedula_in_other_space(db: Session, tenant_id: str, user_id: str, space: str) -> bool:
+    """¿La misma cédula existe en OTRO espacio de personas del cliente (otro evento suelto u otro super evento)? (0188, opción B)."""
+    return db.query(User.id).filter(User.tenant_id == tenant_id, User.id == str(user_id), User.space_key != space).first() is not None
+
+
+def _drop_photos(db: Session, event: Event, user_id: str, all_versions: bool = False) -> int:
+    """Borra las fotos de la persona en el ESPACIO del evento. La foto vieja sin espacio (de antes de 0188) solo si la cédula ya no existe en ningún otro espacio
+    del cliente: allí puede seguir sirviéndole de respaldo a otro evento (app/enroll.py: `legacy`)."""
+    space = person_space.space_of(event)
+    return enroll_mod.delete_photos(event.tenant_id, str(user_id), space, all_versions=all_versions,
+                                    legacy=not _cedula_in_other_space(db, event.tenant_id, user_id, space))
 
 
 SKIP_REQUIRED_TYPES = ("signature", "categories")       # se guardan aparte (archivo por evento / inscripción): no se pueden comprobar con los datos de la persona
@@ -538,8 +551,9 @@ def _directory_etag(db: Session, event_id: int, tenant_id: str, extra: str = "")
     att = db.execute(text("SELECT count(*), coalesce(max(id), 0), coalesce(max(xmin::text::bigint), 0) FROM event_attendees WHERE event_id = :e"), {"e": event_id}).one()
     logs = db.execute(text("SELECT count(*), coalesce(max(id), 0), coalesce(max(xmin::text::bigint), 0) FROM access_logs WHERE event_id = :e"), {"e": event_id}).one()
     usr = db.execute(text(
-        "SELECT coalesce(max(u.xmin::text::bigint), 0) FROM users u WHERE u.tenant_id = :t AND u.id IN "
-        "(SELECT user_id FROM event_attendees WHERE event_id = :e UNION SELECT user_id FROM access_logs WHERE event_id = :e)"), {"t": tenant_id, "e": event_id}).scalar()
+        "SELECT coalesce(max(u.xmin::text::bigint), 0) FROM users u WHERE u.tenant_id = :t AND (u.space_key, u.id) IN "          # 0188: la persona por su llave completa (espacio)
+        "(SELECT space_key, user_id FROM event_attendees WHERE event_id = :e UNION SELECT space_key, user_id FROM access_logs WHERE event_id = :e AND space_key IS NOT NULL)"),
+        {"t": tenant_id, "e": event_id}).scalar()
     return hashlib.md5(f"{tuple(att)}|{tuple(logs)}|{usr}|{extra}".encode(), usedforsecurity=False).hexdigest()[:20]
 
 
@@ -560,7 +574,7 @@ def _directory_rows(db: Session, event: Event, limit: Optional[int] = None, offs
     event_id = event.id
     attendee_ids = db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event_id)
     log_ids = db.query(AccessLog.user_id).filter(AccessLog.event_id == event_id)
-    query = db.query(User).filter(User.tenant_id == event.tenant_id, or_(User.id.in_(attendee_ids), User.id.in_(log_ids)))
+    query = person_space.users_q(db, event).filter(or_(User.id.in_(attendee_ids), User.id.in_(log_ids)))
     if changed_since is not None:          # incremental: solo quien tuvo un registro o entro al evento despues del cursor
         since_log, since_att = changed_since
         touched = db.query(AccessLog.user_id).filter(AccessLog.event_id == event_id, AccessLog.id > since_log).union(
@@ -671,7 +685,7 @@ def person_print_flow(event_id: int, user_id: str, db: Session = Depends(get_db)
 def _directory_total(db: Session, event: Event) -> int:
     attendee_ids = db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id)
     log_ids = db.query(AccessLog.user_id).filter(AccessLog.event_id == event.id)
-    return db.query(func.count(User.id)).filter(User.tenant_id == event.tenant_id, or_(User.id.in_(attendee_ids), User.id.in_(log_ids))).scalar() or 0
+    return db.query(func.count(User.id)).filter(User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), or_(User.id.in_(attendee_ids), User.id.in_(log_ids))).scalar() or 0
 
 
 @router.get("/users/changes")
@@ -708,14 +722,14 @@ def email_check(
     staff: StaffUser = Depends(require_role("digitador")),
 ):
     """Aviso de correo ya existente (reunión 2026-09-21, ítem 20) — SOLO lectura: dice si otra
-    persona de este cliente (las personas viven a nivel de tenant) ya tiene ese correo, para que
+    persona de este evento (de su base de personas: el evento o su super evento, 0188) ya tiene ese correo, para que
     quien digita lo vea ANTES de guardar. No bloquea nada. `exclude_id` = la propia persona al
     editar, para que su propio correo no cuente como duplicado."""
     event = get_event_for_staff(event_id, db, staff)
     wanted = email.strip().lower()
     if not wanted:
         return {"exists": False, "matches": []}
-    query = db.query(User).filter(User.tenant_id == event.tenant_id, func.lower(User.email) == wanted)
+    query = person_space.users_q(db, event).filter(func.lower(User.email) == wanted)
     if exclude_id:
         query = query.filter(User.id != exclude_id)
     matches = [{"id": u.id, "name": f"{u.first_name or ''} {u.last_name or ''}".strip()} for u in query.limit(5).all()]
@@ -735,7 +749,7 @@ def _candidate_views(db: Session, event: Event, ranked: list, start: int = 0, ma
     if not picked:
         return []
     ids = [uid for _, (uid, _d) in picked]
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids))}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(ids))}
     cats = {a.user_id: a.get_categories() for a in db.query(EventAttendee).filter(EventAttendee.event_id == event.id, EventAttendee.user_id.in_(ids))}
     registered = {r[0] for r in db.query(AccessLog.user_id).filter(AccessLog.event_id == event.id, AccessLog.user_id.in_(ids), AccessLog.record_type != "Actualizado").distinct()}
     views = []
@@ -780,7 +794,7 @@ def recognize(
         raise HTTPException(status_code=409, detail=reason)
     if match_token:
         payload = faces.read_match_payload(match_token, event.id, staff.id)
-        user = db.get(User, (payload["u"], event.tenant_id)) if payload else None
+        user = person_space.get(db, event, payload["u"]) if payload else None
         if not user:
             raise HTTPException(status_code=400, detail="La coincidencia venció. Escanea de nuevo.")
         ranked, doubtful = [(uid, dist) for uid, dist in payload["c"]], bool(payload["d"])
@@ -798,7 +812,7 @@ def recognize(
             return {"result": "NO", "reason": "no_face", "details": "Rostro no detectado"}
         if status == "NO_MATCH":
             return {"result": "NO", "reason": "no_match", "details": NOT_FOUND_FACE, "compared": faces.index_size(db, event, bool(click) and bool(event.precalculo_autorizado))}
-        user = db.get(User, (ranked[0][0], event.tenant_id))
+        user = person_space.get(db, event, ranked[0][0])
         if not user:
             return {"result": "NO", "reason": "no_match", "details": NOT_FOUND_FACE}
         doubtful = faces.is_doubtful(ranked)
@@ -861,8 +875,8 @@ def recognize_photo(event_id: int = Form(...), match_token: str = Form(...), ind
     event, ranked = _recognition_from_token(db, event_id, match_token, staff)
     if not 0 <= index < len(ranked):
         raise HTTPException(status_code=404, detail="Candidato no encontrado")
-    key = photo_key(event.tenant_id, ranked[index][0])
-    content = crypto.read_bytes(key) if get_storage().exists(key) else None       # la foto puede estar cifrada en reposo
+    key = enroll_mod.resolve_photo(event.tenant_id, ranked[index][0], person_space.space_of(event))          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
+    content = crypto.read_bytes(key) if key else None       # la foto puede estar cifrada en reposo
     if content is None:
         raise HTTPException(status_code=404, detail="Esta persona no tiene foto registrada")
     return Response(content=content, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
@@ -876,8 +890,13 @@ def registration_photo(event_id: int, user_id: str, which: str = "registro", db:
     event_archive.require_data_open(event, staff)
     if not _person_of_event(db, event, user_id):
         raise HTTPException(status_code=404, detail="Persona no encontrada")
-    key = enroll_mod.selfie_photo_key(event.tenant_id, user_id) if which == "selfie" else photo_key(event.tenant_id, user_id)          # `which=selfie`: la selfie verificada que se conserva junto a la de registro
-    content = crypto.read_bytes(key) if get_storage().exists(key) else None
+    space = person_space.space_of(event)
+    if which == "selfie":          # la selfie verificada que se conserva junto a la de registro
+        key = enroll_mod.selfie_photo_key(event.tenant_id, user_id, space)
+        key = key if get_storage().exists(key) else None
+    else:
+        key = enroll_mod.resolve_photo(event.tenant_id, user_id, space)          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
+    content = crypto.read_bytes(key) if key else None
     if content is None:
         raise HTTPException(status_code=404, detail="Esta persona no tiene foto registrada")
     return Response(content=content, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
@@ -941,7 +960,7 @@ def checkin_cedula(
 
     Si NO hay match exacto por cédula, ya NO se ofrece alta manual automática — se intenta un
     fallback por nombre (`first_name`/`last_name`, cuando el frontend los tiene: vienen del CSV
-    de la cédula vieja o del OCR de la MRZ de la nueva) contra TODOS los `User` de este tenant,
+    de la cédula vieja o del OCR de la MRZ de la nueva) contra los `User` del ESPACIO del evento (app/person_space.py),
     con `_identity_name_matches` (ver arriba — bidireccional, no `_matches_by_word_prefix`) — se
     devuelven como candidatos (`name_matches`), NINGUNO se acredita solo, es el operador quien
     decide desde el Directorio filtrado. Sin nombre (cédula suelta sin match), no hay con qué
@@ -960,8 +979,8 @@ def checkin_cedula(
     user, _via = person_code.find_user(db, event, cedula, "registro")          # 0140/0169: según el modo de búsqueda de Registro
     if not user:
         full_name = f"{first_name} {last_name}".strip()[:200]
-        # 19-nov-2026: índice por cliente (app/name_index.py) con la MISMA regla de `_identity_name_matches`; antes se cargaban todas las personas del cliente en cada escaneo fallido.
-        name_matches, total = name_index.find(db, event.tenant_id, full_name) if full_name else ([], 0)
+        # 19-nov-2026: índice por cliente y espacio (app/name_index.py) con la MISMA regla de `_identity_name_matches`; antes se cargaban todas las personas del cliente en cada escaneo fallido.
+        name_matches, total = name_index.find(db, event.tenant_id, person_space.space_of(event), full_name) if full_name else ([], 0)
         return {"result": "NO_MATCH", "details": "Cédula no encontrada", "name_matches": name_matches, "name_matches_total": total, **event_flags(event)}
 
     if not force and _already_checked_in(db, event.id, user.id):
@@ -1049,7 +1068,7 @@ def _replayed_checkin(db: Session, event: Event, client_id: str) -> Optional[dic
     prev = db.query(AccessLog).filter(AccessLog.event_id == event.id, AccessLog.client_id == client_id).first()
     if not prev:
         return None
-    user = db.get(User, (prev.user_id, event.tenant_id))
+    user = person_space.get(db, event, prev.user_id)
     return {"result": "SÍ", "data": _person_data(user) if user else {"id": prev.user_id}, "replayed": True, **person_flags(db, event, prev.user_id)}
 
 
@@ -1102,7 +1121,7 @@ def _roster_map(db: Session, event: Event, force: bool = False) -> dict:
     salt = roster_salt(event)
     attendee_ids = db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id)
     log_ids = db.query(AccessLog.user_id).filter(AccessLog.event_id == event.id)
-    ids = [uid for (uid,) in db.query(User.id).filter(User.tenant_id == event.tenant_id, or_(User.id.in_(attendee_ids), User.id.in_(log_ids)))]
+    ids = [uid for (uid,) in db.query(User.id).filter(User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), or_(User.id.in_(attendee_ids), User.id.in_(log_ids)))]
     mapping = {roster_fingerprint(salt, uid): uid for uid in ids}
     if len(_ROSTER_MAPS) >= ROSTER_MAP_MAX_EVENTS and event.id not in _ROSTER_MAPS:
         _ROSTER_MAPS.pop(min(_ROSTER_MAPS, key=lambda k: _ROSTER_MAPS[k][0]), None)
@@ -1150,7 +1169,7 @@ def sync_access_logs(
             rmap, rebuilt = _roster_map(db, event, force=True), True              # una huella desconocida: puede ser alguien agregado después de armar el mapa
         resolved.append(cedula or rmap.get(h, ""))
     members = member_ids(db, event, {c for c in resolved if c})              # R2-1: también la ruta `cedula` queda acotada a las personas de ESTE evento (la de huella ya lo estaba)
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(members))} if members else {}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(members))} if members else {}
     checked = {uid for (uid,) in db.query(AccessLog.user_id).filter(AccessLog.event_id == event.id, AccessLog.record_type != "Actualizado", AccessLog.user_id.in_(list(users)))}
     attendees = {uid for (uid,) in db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id, EventAttendee.user_id.in_(list(users)))}
     results = []
@@ -1235,7 +1254,7 @@ def _outbox_create_person(db: Session, event: Event, staff: StaffUser, op_id: st
     values.update({"certificate": str(f.get("certificate") or ""), "digital_contact": contact or "", **extras})
     if privacy.is_suppressed(db, event.tenant_id, person_id):
         return {"op_id": op_id, "result": "error", "detail": SUPPRESSED_MSG}          # L4: quien pidió la supresión no se vuelve a crear (tampoco desde la bandeja sin red)
-    existing = db.query(User).filter(User.id == person_id, User.tenant_id == event.tenant_id).first()
+    existing = person_space.users_q(db, event).filter(User.id == person_id).first()
     if existing:
         if _already_checked_in(db, event.id, existing.id):
             return {"op_id": op_id, "result": "duplicado", "existing_name": f"{existing.first_name or ''} {existing.last_name or ''}".strip()}
@@ -1262,7 +1281,7 @@ def _outbox_create_person(db: Session, event: Event, staff: StaffUser, op_id: st
             if labels and missing_labels:
                 _apply_optional_labels(event, set(extras), json.dumps(labels))
             if kind == "Nuevo":
-                user = User(id=person_id, tenant_id=event.tenant_id, first_name=first, last_name=last, role=values["role"], entity=values["entity"], phone=values["phone"], email=values["email"], opt_1=values["opt_1"])
+                user = person_space.new_user(event, id=person_id, first_name=first, last_name=last, role=values["role"], entity=values["entity"], phone=values["phone"], email=values["email"], opt_1=values["opt_1"])
                 user.set_extras(extras)
                 db.add(user)
                 db.flush()
@@ -1293,7 +1312,7 @@ def _outbox_edit_person(db: Session, event: Event, staff: StaffUser, op_id: str,
     h = str(f.get("h") or "").strip().lower()
     if not person_id and SYNC_HASH_RE.match(h):
         person_id = _roster_map(db, event).get(h) or _roster_map(db, event, force=True).get(h) or ""
-    user = db.query(User).filter(User.id == person_id, User.tenant_id == event.tenant_id).first() if person_id else None
+    user = person_space.users_q(db, event).filter(User.id == person_id).first() if person_id else None
     if user and not db.query(EventAttendee.user_id).filter_by(event_id=event.id, user_id=user.id).first():
         user = None          # solo se edita a quien es asistente DE ESTE evento (la cédula sola no basta); mismo resultado que «no existe» para no revelar nada
     if not user:
@@ -1486,8 +1505,8 @@ def local_roster(
     attendee_ids = db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id)
     log_ids = db.query(AccessLog.user_id).filter(AccessLog.event_id == event.id)
     people = db.query(User.id, User.first_name, User.last_name, EventAttendee.categories, User.birth_date).outerjoin(
-        EventAttendee, (EventAttendee.user_id == User.id) & (EventAttendee.tenant_id == User.tenant_id) & (EventAttendee.event_id == event.id),
-    ).filter(User.tenant_id == event.tenant_id, or_(User.id.in_(attendee_ids), User.id.in_(log_ids))).order_by(User.id).all()
+        EventAttendee, person_space.join_on(EventAttendee) & (EventAttendee.event_id == event.id),
+    ).filter(User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), or_(User.id.in_(attendee_ids), User.id.in_(log_ids))).order_by(User.id).all()
     counts = {uid: (real, new) for uid, real, new in db.query(
         AccessLog.user_id, func.count(AccessLog.id).filter(AccessLog.record_type != "Actualizado"), func.count(AccessLog.id).filter(AccessLog.record_type == "Nuevo"),
     ).filter(AccessLog.event_id == event.id).group_by(AccessLog.user_id)}
@@ -1625,7 +1644,7 @@ def update_user(
                                 old_value=user.birth_date.isoformat() if user.birth_date else "", new_value=new_birth.isoformat() if new_birth else ""))
             user.birth_date = new_birth
             if minors.is_minor(new_birth):            # pasó a ser menor: se retira lo biométrico (vector y foto) y solo entra por cédula/QR
-                enroll_mod.delete_photos(event.tenant_id, user.id, all_versions=True)
+                _drop_photos(db, event, user.id, all_versions=True)
                 user.face_encoding = None
                 user.biometric_consent_at = None
                 user.biometric_consent_source = None
@@ -1678,20 +1697,26 @@ def update_user(
         return result
     return {"error": "Usuario no encontrado"}
 
+def _rename_signatures_in(tenant_id: str, old_id: str, new_id: str, event_ids) -> None:
+    """Cambio de cédula: las firmas de la persona en los eventos del espacio la siguen (las de otros eventos sueltos son de OTRA fila de la misma cédula y no se tocan)."""
+    from app.storage import key_of
+    st = get_storage()
+    for eid in event_ids:
+        for key in st.list(key_of(tenant_id, "signatures", eid)):
+            folder, name = key.rsplit("/", 1)
+            if name.startswith(f"{old_id}__"):
+                st.move(key, f"{folder}/{new_id}{name[len(old_id):]}")
+
+
 @router.put("/users/{user_id}/cedula")
 def update_user_cedula(
     user_id: str, event_id: int, data: dict, db: Session = Depends(get_db),
     staff: StaffUser = Depends(require_role("digitador")),          # 28-nov-2026: ya no solo admin; al digitador se la bloquea la casilla «Bloquear a los digitadores» del campo Cédula (de fábrica libre)
 ):
-    """Corrige la cédula (User.id) de una persona ya registrada (2026-09-16, pedido explícito: a
-    veces se acredita por nombre porque la cédula quedó mal escrita, y no había forma de
-    arreglarla). User.id es parte de la llave primaria compuesta (id, tenant_id) y está referenciada
-    por FK desde EventAttendee/AccessLog — renombrarla in-place violaría esa FK a mitad de camino,
-    así que el patrón seguro es insertar una fila nueva con el id correcto, reapuntar las filas
-    hijas, y recién ahí borrar la vieja, todo en una sola transacción. admin+ solamente: User vive
-    a nivel de tenant (se comparte entre eventos, ver CLAUDE.md), así que este cambio afecta a la
-    persona en TODOS los eventos de este cliente, no solo en este — más sensible que un campo
-    normal del perfil."""
+    """Corrige la cédula (User.id) de una persona ya registrada (2026-09-16, pedido explícito: a veces se acredita por nombre porque la cédula quedó mal escrita).
+    0188 (opción B, 15-dic-2026): la llave de `users` es (tenant_id, space_key, id) y las hijas la siguen por ON UPDATE CASCADE, así que se renombra EN SITIO la fila del
+    espacio del evento (`event_person.rename_in_space`), en una sola transacción. Solo cambia la persona de este evento (o de su super evento); la misma cédula en otro
+    evento suelto es otra persona para el sistema y queda igual. «Ya existe» solo cuenta dentro del espacio."""
     event = get_event_for_staff(event_id, db, staff)
     event_lease.assert_writable_by(event, staff)          # un solo escritor: con el evento en un servidor local, la nube solo lo ve
     event_archive.require_data_open(event, staff)
@@ -1705,54 +1730,38 @@ def update_user_cedula(
     if new_id == old_id:
         raise HTTPException(status_code=400, detail="La nueva cédula es igual a la actual")
 
-    user = db.query(User).filter(User.id == old_id, User.tenant_id == event.tenant_id).first()
+    # 0188 (opción B): la persona es la de ESTE evento (su espacio: el evento suelto o su super evento) y debe pertenecer al evento. La misma cédula en otro evento
+    # suelto (otro espacio) es OTRA fila con sus propios datos: no se toca y no bloquea.
+    user = _person_of_event(db, event, old_id)
     if not user:
-        raise HTTPException(status_code=404, detail="Persona no encontrada")
-
-    # 15-dic-2026 (cada evento con su propia base): «ya existe» solo cuenta DENTRO de este evento (y su superevento, que comparte la base). Una cédula que existe en OTRO evento del cliente no
-    # bloquea: se une a esa persona en este evento, y la cédula vieja NO se renombra para los demás eventos (app/event_person.py: plan_cedula_change).
-    scope_ids = event_person.scope_event_ids(db, event)
-    if not event_person.in_scope(db, event, old_id, scope_ids):          # la persona no está en la base de ESTE evento: no se toca desde aquí
         raise HTTPException(status_code=404, detail="Persona no encontrada en este evento")
     if privacy.is_suppressed(db, event.tenant_id, new_id):
         raise HTTPException(status_code=409, detail=SUPPRESSED_MSG)
-    target = db.query(User).filter(User.id == new_id, User.tenant_id == event.tenant_id).first()
-    plan = event_person.plan_cedula_change(in_scope_new=event_person.in_scope(db, event, new_id, scope_ids), elsewhere=event_person.elsewhere(db, event, old_id, scope_ids), target_exists=target is not None)
+    space = person_space.space_of(event)
+    plan = event_person.plan_cedula_change(exists_in_space=person_space.get(db, event, new_id) is not None)
     if plan["action"] == "reject":
-        raise HTTPException(status_code=409, detail="Ya hay otra persona con esa cédula en este evento")
+        detail = ("Ya hay otra persona con esa cédula en este evento o en otro evento del mismo super evento" if event.super_event_id
+                  else "Ya hay otra persona con esa cédula en este evento")
+        raise HTTPException(status_code=409, detail=detail)
     try:
         person_code.require_free_id(db, event, new_id)          # 0140: la nueva identificación no puede ser igual a un código ya usado en el evento
     except person_code.CodeError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
-    if plan["create_target"]:
-        new_user = User(
-            id=new_id, tenant_id=user.tenant_id, first_name=user.first_name, last_name=user.last_name,
-            role=user.role, entity=user.entity, phone=user.phone, email=user.email,
-            opt_1=user.opt_1, opt_2=user.opt_2, extra_fields=user.extra_fields, birth_date=user.birth_date, is_biometric_enabled=user.is_biometric_enabled,
-        )
-        if plan["copy_biometrics"]:          # la persona solo vivía aquí: se muda completa (rostro y constancia incluidos). Si la vieja sigue en otros eventos, la nueva NACE sin rostro ni consentimiento.
-            new_user.face_encoding, new_user.biometric_consent_at, new_user.biometric_consent_source = user.face_encoding, user.biometric_consent_at, user.biometric_consent_source
-            new_user.face_captured_at = user.face_captured_at
-        db.add(new_user)
-        db.flush()  # el nuevo User debe existir antes de reapuntar las filas hijas hacia él
-
-    # Persona que solo vivía aquí: se mueve TODO su historial del cliente (como siempre). Si sigue en otros eventos: solo las filas de este evento (y su superevento).
-    # `move_person_rows` recorre las tablas del modelo con user_id + event_id (asistencias, accesos, impresiones, zonas, entregas, cambios, solicitudes…); el consentimiento (solo-INSERT) no se toca.
-    event_person.move_person_rows(db, event.tenant_id, old_id, new_id, scope_ids if plan["scope"] == "event" else None)
+    # Se renombra la fila de ESTE espacio (las 5 hijas la siguen por ON UPDATE CASCADE) y las demás tablas con user_id de los eventos del espacio
+    # (cambios, solicitudes, trabajos de impresión…; el consentimiento, solo-INSERT, no se toca). Rostro, constancia y fotos del espacio siguen a la persona.
+    event_ids = person_space.event_ids_in_space(db, event.tenant_id, space)
+    db.expunge(user)          # se renombra por SQL: el objeto viejo queda obsoleto
+    event_person.rename_in_space(db, event.tenant_id, space, old_id, new_id, event_ids)
     person_history.record_id_change(db, event.tenant_id, new_id, old_id, event_id=event.id, staff_id=staff.id)
     db.flush()
-
-    if plan["delete_old"]:
-        db.delete(user)
-        signatures.rename_signatures(event.tenant_id, old_id, new_id)
-        if plan["create_target"]:
-            enroll_mod.move_photos(event.tenant_id, old_id, new_id)          # la foto vigente y la pendiente siguen a la persona
-        else:
-            enroll_mod.delete_photos(event.tenant_id, old_id, all_versions=True)          # se unió a una cédula que ya existía: el rostro de la vieja (huérfana) no se conserva
+    _rename_signatures_in(event.tenant_id, old_id, new_id, event_ids)
+    enroll_mod.move_photos(event.tenant_id, old_id, new_id, space)          # la foto vigente, la pendiente y la selfie siguen a la persona
+    if not db.query(User.id).filter(User.tenant_id == event.tenant_id, User.id == old_id).first():
+        enroll_mod.delete_photos(event.tenant_id, old_id, space, legacy=True)          # la cédula vieja ya no existe en ningún espacio: su foto sin espacio (de antes de 0188) sobra
 
     db.commit()
-    return {"message": "Cédula actualizada correctamente", "new_id": new_id, **({"kept_old": True} if not plan["delete_old"] else {})}
+    return {"message": "Cédula actualizada correctamente", "new_id": new_id}
 
 
 @router.delete("/users/{user_id}/logs")
@@ -1782,15 +1791,13 @@ def delete_user_from_event(
     """Decisión 7-nov-2026 («Personas: se borran, no se archivan»): en el registro quitar a alguien BORRA de verdad, sin exigir archivado (coordinador+); lo que se archiva es la base del evento
     completa (L7). Queda una fila en `audit_actions` (id de inscripción y evento; nunca cédula ni nombre). Las rutas de privacidad
     (`purge-data`, revocación) NO pasan por aquí: son por derecho del titular. Borra a la persona de ESTE evento por completo (2026-09-16, pedido explícito: "Eliminar"
-    debía borrar de verdad, no solo resetear el estado). Scoped al evento — no confundir con el
-    viejo `.../logs` de arriba, que por bug afectaba TODO el tenant. Si tras sacarla de este
-    evento la persona no queda en NINGÚN otro evento del mismo tenant (mismo User se reusa entre
-    eventos, ver CLAUDE.md), se borra también el `User` y su foto física — si sigue en otro
-    evento, ese `User` se conserva intacto, no se puede reventar la base de un evento ajeno."""
+    debía borrar de verdad, no solo resetear el estado). Scoped al evento — no confundir con el viejo `.../logs` de arriba. 0188 (opción B): si tras sacarla de este
+    evento la persona no queda en ningún otro evento de su ESPACIO (evento suelto: nunca; super evento: los demás eventos del super evento), se borra también su
+    `User` de ese espacio y sus fotos. La misma cédula en otro evento suelto es otra persona y no se toca."""
     event = get_event_for_staff(event_id, db, staff)
     event_lease.assert_writable_by(event, staff)          # un solo escritor: con el evento en un servidor local, la nube solo lo ve
     event_archive.require_data_open(event, staff)
-    user = db.query(User).filter(User.id == user_id, User.tenant_id == event.tenant_id).first()
+    user = person_space.users_q(db, event).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Persona no encontrada")
     own = db.query(EventAttendee).filter_by(event_id=event_id, user_id=user_id).first()
@@ -1814,27 +1821,29 @@ def delete_user_from_event(
     signatures.delete_signatures(event.tenant_id, event_id, user_id)
     db.flush()
 
-    other_attendee = db.query(EventAttendee).filter(
-        EventAttendee.user_id == user_id, EventAttendee.tenant_id == event.tenant_id
-    ).first()
-    other_log = db.query(AccessLog).filter(
-        AccessLog.user_id == user_id, AccessLog.tenant_id == event.tenant_id
-    ).first()
+    # 0188 (opción B): «sigue en otro evento» solo cuenta DENTRO del espacio (los demás eventos del mismo super evento). La misma cédula en otro evento suelto es otra
+    # fila de `users` y no se toca.
+    space = person_space.space_of(event)
+    in_space = (lambda M: (M.tenant_id == event.tenant_id) & (M.space_key == space) & (M.user_id == user_id))          # noqa: E731
+    other_attendee = db.query(EventAttendee.id).filter(in_space(EventAttendee)).first()
+    other_log = db.query(AccessLog.id).filter(in_space(AccessLog)).first()
 
     fully_deleted = False
     if not other_attendee and not other_log:
-        for model in (PrintLog, AreaMovement, InventoryDelivery):       # lo que tenga en otros eventos YA cerrados del cliente (sin inscripción ni ingresos) también apunta a la persona
-            db.query(model).filter(model.tenant_id == event.tenant_id, model.user_id == user_id).delete(synchronize_session=False)
-        enroll_mod.delete_photos(event.tenant_id, user_id)
-        person_history.delete_for_person(db, event.tenant_id, user_id)          # ya no está en ningún evento: no queda historial suyo
+        for model in (PrintLog, AreaMovement, InventoryDelivery):       # lo que tenga en otros eventos YA cerrados del espacio (sin inscripción ni ingresos) también apunta a la persona
+            db.query(model).filter(in_space(model)).delete(synchronize_session=False)
+        for eid in person_space.event_ids_in_space(db, event.tenant_id, space):
+            person_history.delete_for_person(db, event.tenant_id, user_id, eid)          # ya no está en ningún evento del espacio: no queda historial suyo aquí
         db.delete(user)
+        db.flush()
+        _drop_photos(db, event, user_id)          # la foto vieja sin espacio solo si la cédula ya no existe en ningún otro evento del cliente
         fully_deleted = True
 
     db.commit()
     return {
         "message": "Persona eliminada de este evento" + (
-            " y de la base de datos (no pertenecía a ningún otro evento de este cliente)."
-            if fully_deleted else ". Sigue en la base porque pertenece a otro evento del mismo cliente."
+            " y de su base de personas." if fully_deleted
+            else ". Sigue en la base porque pertenece a otro evento del mismo super evento."
         ),
         "fully_deleted": fully_deleted,
     }
@@ -1934,9 +1943,9 @@ def manual_register(
 ):
     """file es OPCIONAL: el alta manual la puede disparar tanto el flujo facial (con foto, para
     poder reconocer a esta persona después) como el de cédula (sin foto, solo identidad).
-    Si la cédula ya existe como User en el tenant (de este evento o de uno anterior — User vive
-    a nivel de tenant, no de evento) no se rechaza de plano: si todavía no tiene AccessLog para
-    ESTE evento, simplemente se le agrega (reutilizar a alguien de un evento pasado es válido);
+    Si la cédula ya existe en el ESPACIO del evento (0188, opción B: este evento, o otro evento
+    del mismo super evento; app/person_space.py) no se rechaza de plano: si todavía no tiene AccessLog para
+    ESTE evento, simplemente se le agrega; la misma cédula en otro evento suelto NO cuenta (se crea nueva aquí);
     si ya lo tiene, se avisa (DUPLICADO) igual que recognize/checkin-cedula, salvo force=true.
 
     Campos opcionales (2026-09-22, mismo esquema que bulk_register): `extra_fields` es un JSON
@@ -2029,13 +2038,13 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
         raise HTTPException(status_code=400, detail="Para guardar el rostro hace falta la fecha de nacimiento: solo se capta el rostro de mayores de 18 años")
     if privacy.is_suppressed(db, event.tenant_id, id):
         raise HTTPException(status_code=409, detail=SUPPRESSED_MSG)
-    existing = db.query(User).filter(User.id == id, User.tenant_id == event.tenant_id).first()
+    existing = person_space.users_q(db, event).filter(User.id == id).first()
     if existing:
         if birth is not None:
             existing.birth_date = birth
             if minor:
                 existing.is_biometric_enabled = False
-                privacy.purge_person(db, event.tenant_id, existing.id)      # menor de 18: sin vector ni foto
+                privacy.purge_person(db, event, existing.id)      # menor de 18: sin vector ni foto
         if not force and _already_checked_in(db, event.id, existing.id):
             return _duplicate_warning(db, event.id, existing)
         log = AccessLog(
@@ -2053,7 +2062,7 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
                                              {"first_name": first_name, "last_name": last_name, "role": role, "entity": entity, "phone": phone, "email": email, "opt_1": opt_1}, ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1"))
         if linked_warning:
             reply["warning"] = linked_warning
-        if diff:          # 15-dic-2026: lo tecleado difiere de lo guardado (de otro evento): NO se pisa (la fila de la persona la comparten sus eventos); se avisa QUÉ campos para corregirlos con «Editar»
+        if diff:          # 15-dic-2026: lo tecleado difiere de lo guardado (en este evento o en otro del mismo super evento): NO se pisa (la fila la comparten los eventos del super evento); se avisa QUÉ campos para corregirlos con «Editar»
             reply["kept_existing_fields"] = diff
         if contact_clean and event.digital_badge_enabled:
             reply["digital"] = _send_digital(db, event, existing, request) if _send_now(send_digital_now) else {"sent": False, "detail": "Correo guardado. La escarapela NO se envió (dejaste sin marcar «Enviar ahora la escarapela»)"}
@@ -2101,8 +2110,8 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
                 return {"error": "No se detectó un rostro en la fotografía."}
             face_enc_json = json.dumps(encodings)
 
-    user = User(
-        id=id, tenant_id=event.tenant_id, first_name=first_name.strip(), last_name=last_name.strip(),
+    user = person_space.new_user(
+        event, id=id, first_name=first_name.strip(), last_name=last_name.strip(),
         role=role, entity=entity, phone=phone, email=email, opt_1=opt_1, face_encoding=face_enc_json,
         biometric_consent_at=utcnow() if face_enc_json else None, biometric_consent_source="kiosko" if face_enc_json else None,
         birth_date=birth, is_biometric_enabled=not minor,
@@ -2125,7 +2134,7 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
         # UN solo reintento y solo si la persona AHORA existe: se atiende como persona que ya existía (la rama de arriba, que no toca la foto ni el consentimiento). Si no existe (el error es de
         # OTRA restricción) o ya era el reintento, se propaga el error original: nunca hay bucle.
         db.rollback()
-        if retry or not db.query(User.id).filter(User.id == id, User.tenant_id == event.tenant_id).first():
+        if retry or not db.query(User.id).filter(User.id == id, User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event)).first():
             raise
         return _manual_register(**args, retry=True)
 
@@ -2141,8 +2150,8 @@ def _manual_register(event_id, id, first_name, last_name, role, entity, phone, e
     db.commit()
 
     if img_array is not None:
-        crypto.save_image(Image.fromarray(img_array), photo_key(event.tenant_id, id))      # cifrada en reposo si hay llave
-        get_storage().delete(enroll_mod.pending_photo_key(event.tenant_id, id))          # foto nueva de registro: una pendiente vieja ya no aplica (revisión 23-nov, A5)
+        crypto.save_image(Image.fromarray(img_array), photo_key(event.tenant_id, id, person_space.space_of(event)))      # cifrada en reposo si hay llave; en el espacio del evento (0188)
+        get_storage().delete(enroll_mod.pending_photo_key(event.tenant_id, id, person_space.space_of(event)))          # foto nueva de registro: una pendiente vieja ya no aplica (revisión 23-nov, A5)
 
     reply = {"message": "Usuario registrado exitosamente como Nuevo.", **person_flags(db, event, id)}
     if linked_warning:
@@ -2169,8 +2178,9 @@ def _carry_source_events(db: Session, event: Event, source_event_ids: list, staf
 def _carry_source_event(db: Session, event: Event, source_event_id: int, staff: StaffUser):
     """Ítem 18: agrega al evento `event` a TODAS las personas de otro evento del MISMO cliente (su
     directorio: EventAttendee ∪ AccessLog), como asistentes esperados — sin AccessLog, o sea "No
-    registrado". Las personas viven a nivel de cliente (User), así que no se copian datos: ya son
-    las mismas filas, y por eso prevalece el dato del evento viejo frente a un Excel con el mismo ID.
+    registrado". 0188 (opción B): si el evento de origen tiene OTRO espacio de personas (lo normal: cada evento suelto tiene su base), sus personas se COPIAN
+    al espacio de este evento SIN biometría (`person_space.copy_people`: ni rostro, ni constancia, ni fotos; las que ya existan aquí no se tocan). En el mismo
+    super evento ya son las mismas filas. Por eso prevalece el dato del evento viejo frente a un Excel con el mismo ID.
     También trae los rótulos de campos opcionales del evento viejo que este todavía no tenga, para
     que sus valores (opcional_N) sigan teniendo nombre. Devuelve ({ids}, nombre_del_evento_origen)."""
     source = get_event_for_staff(source_event_id, db, staff)
@@ -2180,7 +2190,8 @@ def _carry_source_event(db: Session, event: Event, source_event_id: int, staff: 
     if source.tenant_id != event.tenant_id:
         raise HTTPException(status_code=400, detail="Solo se pueden traer personas de eventos del mismo cliente")
     ids = {a.user_id for a in db.query(EventAttendee).filter(EventAttendee.event_id == source.id)}
-    ids |= {l.user_id for l in db.query(AccessLog).filter(AccessLog.event_id == source.id, AccessLog.record_type != "Actualizado")}
+    ids |= {l.user_id for l in db.query(AccessLog).filter(AccessLog.event_id == source.id, AccessLog.record_type != "Actualizado", AccessLog.user_id.isnot(None))}
+    person_space.copy_people(db, source, event, ids)          # no hace nada si comparten espacio (mismo super evento)
     for user_id in ids:
         _upsert_attendee(db, event.id, user_id, event.tenant_id)
     labels = event.get_optional_labels()
@@ -2479,7 +2490,7 @@ def _bulk_code_state(db: Session, event: Event, row_infos: list):
     file_codes.discard("")
     id_clash = set()
     for part in _chunks(sorted(file_codes), _LOOKUP_CHUNK):
-        for (uid,) in db.query(User.id).filter(User.tenant_id == event.tenant_id, func.lower(User.id).in_(part)):
+        for (uid,) in db.query(User.id).filter(User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), func.lower(User.id).in_(part)):
             id_clash.add(uid.lower())
     return {"owner": owner, "id_clash": id_clash, "file_ids": {(i["identificador"] or "").lower() for i in row_infos if i["identificador"]}}
 
@@ -2731,7 +2742,7 @@ def _bulk_register_impl(
                                 continue
                             zip_encodings[os.path.splitext(basename)[0]] = encodings
                         zip_photos.add(os.path.splitext(basename)[0])
-                        crypto.save_image(Image.fromarray(img_array), photo_key(event.tenant_id, os.path.splitext(basename)[0])); get_storage().delete(enroll_mod.pending_photo_key(event.tenant_id, os.path.splitext(basename)[0]))      # la clave lleva la cédula SIN extensión (antes quedaba «<cédula>.jpg.jpg»: la foto no se encontraba ni la borraba la purga)
+                        crypto.save_image(Image.fromarray(img_array), photo_key(event.tenant_id, os.path.splitext(basename)[0], person_space.space_of(event))); get_storage().delete(enroll_mod.pending_photo_key(event.tenant_id, os.path.splitext(basename)[0], person_space.space_of(event)))      # la clave lleva la cédula SIN extensión (antes quedaba «<cédula>.jpg.jpg»: la foto no se encontraba ni la borraba la purga)
 
             if photo_entries and not precalc:
                 errors.append("ℹ️ Las fotos se guardaron cifradas, pero su vector facial NO se calcula todavía: se calcula cuando cada persona acepta el reconocimiento facial (en la puerta o desde el celular).")
@@ -2816,7 +2827,7 @@ def _bulk_register_impl(
             for (h,) in db.query(SuppressedPerson.cedula_hash).filter(SuppressedPerson.tenant_id == event.tenant_id, SuppressedPerson.cedula_hash.in_(part)):
                 suppressed_ids.update(id_by_hash.get(h, []))
         for part in _chunks(file_ids, _LOOKUP_CHUNK):
-            for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(part)):
+            for u in person_space.users_q(db, event).filter(User.id.in_(part)):
                 users_by_id[u.id] = u
             for att in db.query(EventAttendee).filter(EventAttendee.event_id == event.id, EventAttendee.user_id.in_(part)):
                 attendees_by_user[att.user_id] = att
@@ -2832,13 +2843,13 @@ def _bulk_register_impl(
         cliente UNA vez (en la nube cada `exists` era una petición a Cloud Storage por persona: 8.000 personas = minutos)."""
         if known_user is None or not (event.facial_enabled or known_user.face_captured_at is None):
             return False
-        key = photo_key(event.tenant_id, f"{ident}")
+        keys = (photo_key(event.tenant_id, f"{ident}", person_space.space_of(event)), legacy_photo_key(event.tenant_id, f"{ident}"))          # 0188: la del espacio o la vieja sin espacio
         photo_state["calls"] += 1
         if photo_state["keys"] is None and photo_state["calls"] > _PHOTO_LISTING_AFTER:
-            photo_state["keys"] = set(get_storage().list(photo_key(event.tenant_id, "x").rsplit("/", 1)[0]))
+            photo_state["keys"] = set(get_storage().list(legacy_photo_key(event.tenant_id, "x").rsplit("/", 1)[0]))          # known_people/ del cliente (incluye las carpetas de los espacios)
         if photo_state["keys"] is not None:
-            return key in photo_state["keys"]
-        return get_storage().exists(key)
+            return any(k in photo_state["keys"] for k in keys)
+        return any(get_storage().exists(k) for k in keys)
 
     for chunk_start in range(0, len(row_infos), _BULK_CHUNK):
         chunk = list(enumerate(row_infos[chunk_start:chunk_start + _BULK_CHUNK], start=row_offset + chunk_start + 1))
@@ -2904,8 +2915,8 @@ def _bulk_register_impl(
                             if str(identificador) in zip_encodings:
                                 face_enc_json = json.dumps(zip_encodings[str(identificador)])
                             elif precalc:
-                                img_key = photo_key(event.tenant_id, f"{identificador}")
-                                if get_storage().exists(img_key):
+                                img_key = enroll_mod.resolve_photo(event.tenant_id, f"{identificador}", person_space.space_of(event))
+                                if img_key:
                                     stored = crypto.read_array(img_key)          # la foto guardada puede estar cifrada
                                     enc = faces.extract(stored, jitters=BiometricEngine.BULK_JITTERS, max_side=BiometricEngine.BULK_MAX_SIDE) if stored is not None else None
                                     if enc:
@@ -2935,7 +2946,7 @@ def _bulk_register_impl(
                             if birth_used and (face_enc_json or has_photo) and (row_minor or birth is None):
                                 face_enc_json = None
                                 has_photo = False
-                                enroll_mod.delete_photos(event.tenant_id, f"{identificador}")
+                                _drop_photos(db, event, f"{identificador}")
                                 errors.append(f"⚠️ Fila {row_num}: " + ("es menor de 18 años: no se guardó su rostro (solo cédula o QR)." if row_minor else "tiene foto pero no fecha de nacimiento: no se guardó su rostro (solo se capta el rostro de mayores de 18 años)."))
 
                             # SAVEPOINT por fila (no solo un try/except de Python): con autoflush=False, una sola
@@ -2950,7 +2961,7 @@ def _bulk_register_impl(
                                 user = users_by_id.get(identificador)
                                 history_before = person_history.snapshot(user) if user else None          # persona que YA existía: lo que cambie la recarga queda en su historial
                                 if not user:
-                                    user = User(id=identificador, tenant_id=event.tenant_id)
+                                    user = person_space.new_user(event, id=identificador)
                                     db.add(user)
                                     users_by_id[identificador] = user
                                     new_users.append(identificador)
@@ -3162,7 +3173,7 @@ def incomplete_registrations(event_id: int, db: Session = Depends(get_db), staff
         return {"count": 0, "people": []}
     attendees = {a.user_id: a for a in db.query(EventAttendee).filter(EventAttendee.event_id == event.id, EventAttendee.user_id.in_(ids))}
     people = []
-    for user in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids)):
+    for user in person_space.users_q(db, event).filter(User.id.in_(ids)):
         att = attendees.get(user.id)
         values = {"role": user.role, "entity": user.entity, "phone": user.phone, "email": user.email, "opt_1": user.opt_1, **user.get_extras(),
                   "birth_date": user.birth_date.isoformat() if getattr(user, "birth_date", None) else "",

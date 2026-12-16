@@ -99,7 +99,7 @@ def test_sync_batch_of_500_is_complete_idempotent_and_fast(client, factory, db):
     n = 500
     ev = _setup(factory, people=())
     ids = [f"{2000000000 + i}" for i in range(n)]
-    db.bulk_save_objects([User(id=i, tenant_id=ev.tenant_id, first_name="N", last_name="P") for i in ids])
+    db.bulk_save_objects([User(id=i, tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="N", last_name="P") for i in ids])
     db.commit()
     db.bulk_save_objects([EventAttendee(event_id=ev.id, user_id=i, tenant_id=ev.tenant_id) for i in ids])
     db.commit()

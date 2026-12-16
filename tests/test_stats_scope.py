@@ -1,6 +1,7 @@
 """Hotfix 23-nov-2026: estadísticas sobre toda la base, solo registrados o solo no registrados. Lo configurado en Parámetros › Campos
 («Contar a») es lo que abre Estadísticas; el panel lo cambia solo por el momento (pasa `scope` en la consulta). Datos ficticios. Con base de datos."""
-from app.models import EventFieldConfig, User
+from app import person_space
+from app.models import EventFieldConfig
 from app.routers import parametros
 from tests.conftest import login
 
@@ -11,7 +12,7 @@ def _ev(factory, db):
     db.commit()
     for uid, ent, reg in (("1001", "A", True), ("1002", "A", False), ("1003", "B", True), ("1004", "B", False), ("1005", "B", False)):
         factory.person(ev, uid, f"N{uid}", "Prueba", registered=reg)
-        u = db.get(User, (uid, ev.tenant_id))
+        u = person_space.get(db, ev, uid)
         u.entity = ent
     db.commit()
     return ev

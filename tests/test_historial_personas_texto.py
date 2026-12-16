@@ -14,7 +14,7 @@ def test_every_person_edit_point_feeds_the_history():
     assert 'person_history.record(db, user, history_before, event_id=event.id, staff_id=staff.id, source="edit")' in api            # PATCH /users/{id}
     assert 'source="outbox"' in api and 'source="bulk"' in api                                                                        # bandeja sin conexión (y sync del nodo) y carga masiva
     assert 'source="form"' in forms and "person_history.snapshot(user)" in forms                                                       # formularios web que actualizan la base
-    assert "record_id_change" in api and "event_person.move_person_rows" in api                                                    # corrección de cédula
+    assert "record_id_change" in api and "event_person.rename_in_space" in api                                                    # corrección de cédula
 
 
 def test_history_never_stores_biometrics_or_logs_values():

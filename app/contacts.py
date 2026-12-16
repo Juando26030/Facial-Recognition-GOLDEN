@@ -12,7 +12,7 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import consent, minors, qr_vcard
+from app import consent, minors, person_space, qr_vcard
 from app.models import AuditContactShare, ContactCard, Event, EventAttendee, EventExhibitor, ExhibitorLead, User
 from app.timeutil import utcnow
 
@@ -155,7 +155,7 @@ def find_person_by_card(db: Session, share_token: str):
     if not card:
         return None
     event = db.get(Event, card.event_id)
-    user = db.query(User).filter(User.id == card.user_id, User.tenant_id == card.tenant_id).first()
+    user = person_space.get(db, event, card.user_id) if event is not None and event.tenant_id == card.tenant_id else None          # 0188: la persona en el espacio del evento de la tarjeta
     if not event or not user:
         return None
     return card, event, user
@@ -186,7 +186,7 @@ def find_person_by_cedula(db: Session, event: Event, cedula: str) -> Optional[Us
            .filter((EventAttendee.user_id == ced) | (func.ltrim(EventAttendee.user_id, "0") == stripped)).first())
     if not att:
         return None
-    return db.query(User).filter(User.id == att.user_id, User.tenant_id == event.tenant_id).first()
+    return person_space.get(db, event, att.user_id)
 
 
 def add_lead(db: Session, ex: EventExhibitor, user: User) -> bool:
@@ -204,7 +204,8 @@ def leads_with_data(db: Session, ex: EventExhibitor) -> list:
     ids = list({l.user_id for l in leads if l.user_id in ok})
     users, cards = {}, {}
     if ids:                                                   # F5-9 B: dos consultas, no dos por contacto (la página del expositor recarga la lista tras cada escaneo; con 800 eran 1 600)
-        users = {u.id: u for u in db.query(User).filter(User.tenant_id == ex.tenant_id, User.id.in_(ids)).all()}
+        sk = person_space.space_of_event_id(db, ex.event_id)          # 0188: solo las filas del espacio del evento del expositor
+        users = {u.id: u for u in db.query(User).filter(User.tenant_id == ex.tenant_id, User.space_key == sk, User.id.in_(ids)).all()}
         cards = {c.user_id: c for c in db.query(ContactCard).filter(ContactCard.event_id == ex.event_id, ContactCard.tenant_id == ex.tenant_id, ContactCard.user_id.in_(ids)).all()}
     out = []
     for l in leads:

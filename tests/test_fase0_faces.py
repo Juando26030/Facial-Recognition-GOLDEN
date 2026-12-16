@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 from sqlalchemy import inspect
 
-from app import faces
+from app import faces, person_space
 from app.models import AccessLog, Event, EventAttendee, User
 from tests.conftest import accept, login
 
@@ -40,7 +40,7 @@ def scan(monkeypatch):
 
 
 def _person_with_face(db, ev, uid, seed, attend=True):
-    u = User(id=uid, tenant_id=ev.tenant_id, first_name=f"P{uid}", last_name="X", face_encoding=json.dumps(_vec(seed)))
+    u = User(id=uid, tenant_id=ev.tenant_id, space_key=person_space.space_of(ev), first_name=f"P{uid}", last_name="X", face_encoding=json.dumps(_vec(seed)))
     db.add(u)
     db.flush()
     if attend:
@@ -178,6 +178,18 @@ def test_people_without_face_do_not_bump_the_version_and_removal_does(factory, d
     db.commit()
     db.refresh(ev)
     assert ev.faces_version > v1 and faces.event_index(db, ev).ids == []
+
+
+def test_a_face_change_bumps_only_the_events_of_its_space(factory, db):
+    """0188: un rostro nuevo o cambiado en el espacio de un evento suelto sube la versión de ESE evento, no la de otro evento suelto del cliente."""
+    ev, other = factory.event("en_proceso"), factory.event("en_proceso")
+    db.refresh(ev)
+    db.refresh(other)
+    v_ev, v_other = ev.faces_version, other.faces_version
+    _person_with_face(db, ev, "1001", 1)
+    db.refresh(ev)
+    db.refresh(other)
+    assert ev.faces_version > v_ev and other.faces_version == v_other
 
 
 def test_face_encoding_column_is_deferred_so_listing_people_does_not_decrypt_or_load_it(factory, db):

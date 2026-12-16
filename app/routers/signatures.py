@@ -34,12 +34,19 @@ def delete_signatures(tenant_id: str, event_id: int, user_id: str) -> None:
             get_storage().delete(key)
 
 
-def rename_signatures(tenant_id: str, old_id: str, new_id: str) -> None:
-    """Cambio de cédula: las firmas de esa persona (en todos los eventos del cliente) la siguen."""
-    for key in get_storage().list(key_of(tenant_id, "signatures")):
+def rename_signatures(tenant_id: str, old_id: str, new_id: str, event_ids=None) -> None:
+    """Cambio de cédula: las firmas de esa persona la siguen. 0188 (opción B): el cambio de cédula es de UN espacio de personas, así que se pasa
+    `event_ids = person_space.event_ids_in_space(db, tenant, espacio)` y solo se tocan las carpetas de esos eventos (la misma cédula en otro evento es otra persona).
+    Sin `event_ids` (compatibilidad) recorre todos los eventos del cliente."""
+    st = get_storage()
+    if event_ids is None:
+        keys = st.list(key_of(tenant_id, "signatures"))
+    else:
+        keys = [k for eid in event_ids for k in st.list(key_of(tenant_id, "signatures", int(eid)) + "/")]          # «/» final: la carpeta 1 no debe traer la 12
+    for key in keys:
         folder, name = key.rsplit("/", 1)
         if name.startswith(f"{old_id}__"):
-            get_storage().move(key, f"{folder}/{new_id}{name[len(old_id):]}")
+            st.move(key, f"{folder}/{new_id}{name[len(old_id):]}")
 
 
 def _resolve(db: Session, event_id: int, user_id: str, field_key: str, staff: StaffUser):

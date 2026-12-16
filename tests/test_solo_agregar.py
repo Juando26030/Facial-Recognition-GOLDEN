@@ -53,7 +53,7 @@ def live(client, factory, db):
     db.commit()
     for uid in ("2001",):
         factory.person(ev, uid, first_name="Original", last_name="Original")
-    factory.person(ev, "3001", first_name="Cliente", last_name="Original", attend=False)          # existe en el cliente (otro evento), no en este
+    factory.person(ev, "3001", first_name="Cliente", last_name="Original", attend=False)          # existe en el espacio del evento (p. ej. otro evento del super evento), sin inscripción aquí
     other = db.query(User).filter_by(id="2001", tenant_id=ev.tenant_id).first()
     other.role, other.email, other.face_encoding = "Cargo original", "original@example.com", "[[0.1]]"
     db.commit()
@@ -191,7 +191,7 @@ def _kiosk_creates_between_lookup_and_insert(monkeypatch, ev, uid, with_attendee
             fired.append(1)
             other = SessionLocal()
             try:
-                other.add(User(id=uid, tenant_id=ev.tenant_id, first_name="Kiosko", last_name="Vivo"))
+                other.add(User(id=uid, tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="Kiosko", last_name="Vivo"))
                 other.flush()
                 if with_attendee:
                     other.add(EventAttendee(event_id=ev.id, user_id=uid, tenant_id=ev.tenant_id, origin="manual"))
@@ -310,7 +310,7 @@ def test_the_kiosk_register_survives_a_cedula_created_by_the_load_a_moment_earli
             fired.append(1)
             other = SessionLocal()
             try:
-                other.add(User(id="6001", tenant_id=event.tenant_id, first_name="De la carga", last_name="Hoja"))
+                other.add(User(id="6001", tenant_id=event.tenant_id, space_key=f"e{event.id}", first_name="De la carga", last_name="Hoja"))
                 other.commit()
             finally:
                 other.close()
@@ -339,7 +339,7 @@ def test_after_the_rollback_nothing_the_request_had_saved_is_lost_and_the_reply_
     ev_id = live.id
     form = {"event_id": ev_id, "first_name": "Kiosko", "last_name": "Vivo", "field_labels": json.dumps({"opcional_1": "Talla"}), "extra_fields": json.dumps({"opcional_1": "M"})}
     other = SessionLocal()
-    other.add(User(id="6002", tenant_id=live.tenant_id, first_name="Ya", last_name="Existía"))
+    other.add(User(id="6002", tenant_id=live.tenant_id, space_key=f"e{live.id}", first_name="Ya", last_name="Existía"))
     other.commit()
     other.close()
     normal = client.post("/api/register", data={**form, "id": "6002"})                 # el camino de siempre: la persona ya existía
@@ -352,7 +352,7 @@ def test_after_the_rollback_nothing_the_request_had_saved_is_lost_and_the_reply_
             fired.append(1)
             s = SessionLocal()
             try:
-                s.add(User(id="6003", tenant_id=event.tenant_id, first_name="De la carga", last_name="Hoja"))
+                s.add(User(id="6003", tenant_id=event.tenant_id, space_key=f"e{event.id}", first_name="De la carga", last_name="Hoja"))
                 s.commit()
             finally:
                 s.close()
@@ -416,7 +416,7 @@ def test_the_single_retry_never_retries_again(client, live, db, monkeypatch):
         if not fired and any(isinstance(o, User) and o.id == "6103" for o in self.new):
             fired.append(1)                                                                  # (la otra sesión también pasa por este flush: solo la primera vez)
             other = SessionLocal()
-            other.add(User(id="6103", tenant_id=live.tenant_id, first_name="Otro", last_name="Quiosco"))
+            other.add(User(id="6103", tenant_id=live.tenant_id, space_key=f"e{live.id}", first_name="Otro", last_name="Quiosco"))
             other.commit()
             other.close()
             raise IntegrityError("INSERT INTO users", {}, Exception("llave duplicada"))
@@ -451,7 +451,7 @@ def _race_creating(monkeypatch, uid, tenant):
             fired.append(1)
             other = SessionLocal()
             try:
-                other.add(User(id=uid, tenant_id=tenant, first_name="De la carga", last_name="Hoja"))
+                other.add(User(id=uid, tenant_id=tenant, space_key=f"e{event.id}", first_name="De la carga", last_name="Hoja"))
                 other.commit()
             finally:
                 other.close()

@@ -68,7 +68,7 @@ def test_coordinador_deletes_a_person_for_real_and_leaves_an_audit_row_without_p
     db.expire_all()
     assert _ids(client, ev) == {"1002"}
     assert db.query(EventAttendee).filter_by(event_id=ev.id, user_id="1001").first() is None
-    assert db.get(User, ("1001", ev.tenant_id)) is None and db.get(User, ("1002", ev.tenant_id)) is not None
+    assert db.get(User, ("1001", ev.tenant_id, f"e{ev.id}")) is None and db.get(User, ("1002", ev.tenant_id, f"e{ev.id}")) is not None
     assert db.query(AuditConsentLog).count() == before                                    # lo legal es inmutable: borrar a la persona no lo toca
     rows = db.query(AuditAction).all()
     assert len(rows) == 1 and rows[0].action == "delete" and rows[0].entity == "event_attendee" and rows[0].actor_role == "coordinador"

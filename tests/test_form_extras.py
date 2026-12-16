@@ -278,7 +278,7 @@ def test_value_suggestions_offer_what_the_base_already_has(client, factory, keys
     from app.models import EventAttendee, User
     ev, form, _ = _disc_form(client, factory, [])
     for i, (ent, cat) in enumerate([("ACME", "Speaker"), ("ACME", "Speaker"), ("Globex", "Visitante")]):
-        db.add(User(id=f"90{i}", tenant_id=ev.tenant_id, first_name="N", last_name="A", entity=ent))
+        db.add(User(id=f"90{i}", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="N", last_name="A", entity=ent))
         db.flush()
         att = EventAttendee(event_id=ev.id, user_id=f"90{i}", tenant_id=ev.tenant_id)
         att.set_categories([cat])

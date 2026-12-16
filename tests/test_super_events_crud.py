@@ -113,9 +113,10 @@ def test_archive_keeps_events_and_sibling_attendance(client, factory, db):
 def test_archived_super_event_not_assignable_to_events_but_kept_if_already_set(client, factory, db):
     factory.staff("coordinador", "coord")
     login(client, "coord")
-    ev = factory.event(tenant_id="acme")
+    ev = factory.event("creado", tenant_id="acme")          # 0188: solo se cambia el super evento con el evento «creado» o «finalizado»
     s_old, s_new = _mk(client, "Viejo"), _mk(client, "Nuevo")
-    client.patch(f"/api/events/{ev.id}", json={"super_event_id": s_old})
+    assert client.patch(f"/api/events/{ev.id}", json={"super_event_id": s_old}).status_code == 409          # 0188: mover a un super evento pide confirmar la vista previa
+    assert client.patch(f"/api/events/{ev.id}", json={"super_event_id": s_old, "confirm_people_move": True}).status_code == 200
     client.post(f"/api/super-events/{s_old}/archive")
     client.post(f"/api/super-events/{s_new}/archive")
     assert client.patch(f"/api/events/{ev.id}", json={"super_event_id": s_new}).status_code == 400

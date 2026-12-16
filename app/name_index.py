@@ -4,7 +4,7 @@ Antes (hasta el 19-nov-2026) cada escaneo sin cédula conocida cargaba TODAS las
 (`_identity_name_matches`, con distancia de edición en Python): con 40.000 personas eran ~1 s de CPU y decenas de MB por escaneo fallido, y con varias estaciones a la vez el
 servidor se ponía lento para todos. Ahora:
 
-* Un índice por cliente y por proceso: las palabras normalizadas de cada nombre (sin tildes, minúsculas) y, por cada palabra distinta, quiénes la tienen.
+* Un índice por (cliente, espacio de personas) y por proceso (0188, opción B: cada evento suelto tiene su propia base; un super evento, una común; `app/person_space.py`): las palabras normalizadas de cada nombre (sin tildes, minúsculas) y, por cada palabra distinta, quiénes la tienen.
 * La comparación (prefijo en ambos sentidos + tolerancia a errores de tipeo, EXACTAMENTE la misma regla de siempre) se hace UNA vez por palabra distinta del vocabulario,
   no una vez por persona; y el resultado de cada par (palabra de la base, palabra escaneada) se recuerda entre escaneos (los nombres se repiten muchísimo).
 * Frescura sin esperar: antes de usar el índice se pide a la base una huella de los nombres del cliente (conteo + suma de `hashtext`, un solo número; ~10 ms con 40.000).
@@ -26,7 +26,7 @@ from typing import Iterable, List, Optional, Tuple
 import numpy as np
 
 MAX_RESULTS = 50
-MAX_TENANTS = int(os.getenv("NAME_INDEX_MAX_TENANTS", "8"))         # índices guardados por proceso (uno por cliente); el más viejo sale primero
+MAX_TENANTS = int(os.getenv("NAME_INDEX_MAX_TENANTS", "32"))        # índices guardados por proceso (uno por cliente y espacio = evento suelto o super evento); el más viejo sale primero
 
 
 def _words(text: Optional[str]) -> list:
@@ -175,45 +175,48 @@ class NameIndex:
         return [{"id": self.people[i][0], "first_name": self.people[i][1], "last_name": self.people[i][2]} for i in found[:limit]], len(found)
 
 
-_INDEXES: dict = {}                    # tenant_id -> NameIndex
+_INDEXES: dict = {}                    # (tenant_id, espacio) -> NameIndex
 _LOCK = threading.Lock()
-_BUILD_LOCKS: dict = {}                # tenant_id -> Lock: varios escaneos fallidos a la vez esperan UNA sola reconstrucción
+_BUILD_LOCKS: dict = {}                # (tenant_id, espacio) -> Lock: varios escaneos fallidos a la vez esperan UNA sola reconstrucción
 
 
-def _signature(db, tenant_id: str):
+def _signature(db, tenant_id: str, space: str):
     from sqlalchemy import text
     row = db.execute(text("SELECT count(*), coalesce(sum(hashtext(id || '|' || coalesce(first_name, '') || '|' || coalesce(last_name, ''))::bigint), 0) "
-                          "FROM users WHERE tenant_id = :t"), {"t": tenant_id}).one()
+                          "FROM users WHERE tenant_id = :t AND space_key = :s"), {"t": tenant_id, "s": space}).one()
     return (int(row[0]), int(row[1]))
 
 
-def index_for(db, tenant_id: str) -> NameIndex:
-    sig = _signature(db, tenant_id)
-    idx = _INDEXES.get(tenant_id)
+def index_for(db, tenant_id: str, space: str) -> NameIndex:
+    from app.person_space_core import check
+    key = (tenant_id, check(space))
+    sig = _signature(db, tenant_id, space)
+    idx = _INDEXES.get(key)
     if idx is not None and idx.signature == sig:
         return idx
     with _LOCK:
-        build_lock = _BUILD_LOCKS.setdefault(tenant_id, threading.Lock())
+        build_lock = _BUILD_LOCKS.setdefault(key, threading.Lock())
     with build_lock:
-        idx = _INDEXES.get(tenant_id)
+        idx = _INDEXES.get(key)
         if idx is not None and idx.signature == sig:                # otro hilo ya lo reconstruyó mientras esperábamos
             return idx
         from app.models import User
-        rows = db.query(User.id, User.first_name, User.last_name).filter(User.tenant_id == tenant_id).yield_per(5000)
+        rows = db.query(User.id, User.first_name, User.last_name).filter(User.tenant_id == tenant_id, User.space_key == space).yield_per(5000)
         idx = NameIndex(rows, signature=sig)
         with _LOCK:
-            _INDEXES[tenant_id] = idx
+            _INDEXES[key] = idx
             while len(_INDEXES) > MAX_TENANTS:
                 oldest = min(_INDEXES, key=lambda t: _INDEXES[t].built_at)
                 _INDEXES.pop(oldest, None)
+                _BUILD_LOCKS.pop(oldest, None)
         return idx
 
 
-def find(db, tenant_id: str, scanned_name: str, limit: int = MAX_RESULTS) -> Tuple[list, int]:
-    """Candidatos por nombre dentro del cliente (ninguno se acredita solo: el operador decide). ([…hasta `limit`], total)."""
+def find(db, tenant_id: str, space: str, scanned_name: str, limit: int = MAX_RESULTS) -> Tuple[list, int]:
+    """Candidatos por nombre dentro del ESPACIO del evento (`person_space.space_of(event)`; ninguno se acredita solo: el operador decide). ([…hasta `limit`], total)."""
     if not _words(scanned_name):
         return [], 0
-    return index_for(db, tenant_id).match(scanned_name, limit)
+    return index_for(db, tenant_id, space).match(scanned_name, limit)
 
 
 def clear() -> None:

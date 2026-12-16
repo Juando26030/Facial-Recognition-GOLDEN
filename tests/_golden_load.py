@@ -6,8 +6,9 @@ from datetime import date
 
 from openpyxl import Workbook
 
-from app.models import AccessLog, EventAttendee, PersonChange, SuppressedPerson, User
+from app.models import AccessLog, EventAttendee, PersonChange, SuppressedPerson
 from app import consent as consent_mod
+from app import person_space
 
 HEAD = ["id", "nombres", "apellidos", "cargo", "entidad", "telefono", "correo", "tipo de asistente", "categoria", "certificado", "opcional_1", "Fecha nac. cliente"]
 ROWS = [
@@ -46,8 +47,8 @@ def xlsx_bytes(rows=ROWS, head=HEAD):
 
 def prepare(db, ev):
     """Estado previo: 1002 y 1008 ya existen (1008 con inscripción y categorías), 1004 pidió la supresión."""
-    db.add(User(id="1002", tenant_id=ev.tenant_id, first_name="Viejo", last_name="Nombre", role="Cargo viejo", birth_date=date(1985, 5, 5)))
-    db.add(User(id="1008", tenant_id=ev.tenant_id, first_name="Fito", last_name="Previo", entity="Vieja"))
+    db.add(person_space.new_user(ev, id="1002", first_name="Viejo", last_name="Nombre", role="Cargo viejo", birth_date=date(1985, 5, 5)))
+    db.add(person_space.new_user(ev, id="1008", first_name="Fito", last_name="Previo", entity="Vieja"))
     db.flush()
     att = EventAttendee(event_id=ev.id, user_id="1008", tenant_id=ev.tenant_id)
     att.set_categories(["General"])
@@ -60,7 +61,7 @@ def prepare(db, ev):
 def dump(db, ev, response):
     db.expire_all()
     users = []
-    for u in db.query(User).filter(User.tenant_id == ev.tenant_id):
+    for u in person_space.users_q(db, ev):          # opción B: la base de personas de ESTE evento
         users.append({"id": u.id, "first_name": u.first_name, "last_name": u.last_name, "role": u.role, "entity": u.entity, "phone": u.phone, "email": u.email, "opt_1": u.opt_1,
                       "extras": u.get_extras(), "birth_date": u.birth_date.isoformat() if u.birth_date else None, "bio": u.is_biometric_enabled})
     atts = [{"user_id": a.user_id, "categories": a.get_categories(), "certificate": bool(a.certificate)} for a in db.query(EventAttendee).filter_by(event_id=ev.id)]

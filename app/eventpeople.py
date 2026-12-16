@@ -1,13 +1,14 @@
 """Una sola regla de «esta persona es de ESTE evento» (inscrita o con algún registro aquí).
 
-La cédula sola no basta: los datos de `User` se comparten entre los eventos del mismo cliente, así que un digitador autorizado al evento A no puede leer, imprimir ni acreditar a alguien que solo
-es del evento B (Fase 3, B2 y R2-1). Módulo sin dependencias de routers para poder importarlo desde cualquiera sin ciclos.
+Desde 0188 (opción B) cada evento suelto tiene su propia base de personas (`app/person_space.py`); en un super evento la base es común a todos sus eventos, así que
+la cédula sola sigue sin bastar: un digitador autorizado al evento A no puede leer, imprimir ni acreditar a alguien que solo es del evento B del mismo super evento (Fase 3, B2 y R2-1). Módulo sin dependencias de routers para poder importarlo desde cualquiera sin ciclos.
 """
 from typing import Iterable, Optional, Set
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app.models import AccessLog, Event, EventAttendee, User
 
 NOT_FOUND_MSG = "Persona no encontrada"
@@ -15,7 +16,7 @@ NOT_FOUND_MSG = "Persona no encontrada"
 
 def person_of_event(db: Session, event: Event, user_id: str) -> Optional[User]:
     """La persona `user_id` SOLO si es de ESTE evento (inscrita o con algún registro aquí); si no, None."""
-    user = db.query(User).filter(User.id == user_id, User.tenant_id == event.tenant_id).first()
+    user = person_space.get(db, event, user_id)
     if user is None:
         return None
     if db.query(EventAttendee.id).filter_by(event_id=event.id, user_id=user.id).first() or db.query(AccessLog.id).filter_by(event_id=event.id, user_id=user.id).first():

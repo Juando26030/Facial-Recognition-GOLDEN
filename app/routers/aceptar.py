@@ -18,7 +18,7 @@ from PIL import Image
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
-from app import brandcolor, company, consent, consent_receipt, crypto, enroll, faces, jobs, legal_texts, liveness, minors, personform, privacy, security
+from app import brandcolor, company, consent, consent_receipt, crypto, enroll, faces, jobs, legal_texts, liveness, minors, person_space, personform, privacy, security
 from app.database import get_db
 from app.models import Event, EventAttendee, RateLimitEvent, User, WebAcceptance
 from app.storage import get_storage, photo_key
@@ -159,7 +159,7 @@ def _limit(request: Request, kind: str, max_hits: int) -> None:
 
 def _by_token(db: Session, event: Event, token: str):
     att = db.query(EventAttendee).filter(EventAttendee.accept_token == token, EventAttendee.event_id == event.id).first() if token else None
-    user = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id).first() if att else None
+    user = person_space.get(db, event, att.user_id) if att else None          # 0188: la persona EN EL ESPACIO del evento
     if user is not None and personform.user_flow(db, event, user.id).get("facial_off"):
         return None, None          # su categoría no usa reconocimiento facial: no se le ofrece la aceptación (la página dice lo mismo que para quien no está inscrito)
     return (user, att) if user is not None else (None, None)
@@ -170,7 +170,7 @@ def _by_cedula(db: Session, event: Event, cedula: str):
     if not uid:
         return None, None
     att = db.query(EventAttendee).filter(EventAttendee.event_id == event.id, EventAttendee.user_id == uid, EventAttendee.tenant_id == event.tenant_id).first()
-    user = db.query(User).filter(User.id == uid, User.tenant_id == event.tenant_id).first() if att else None
+    user = person_space.get(db, event, uid) if att else None
     if user is not None and personform.user_flow(db, event, user.id).get("facial_off"):
         return None, None          # su categoría no usa reconocimiento facial: no se le ofrece la aceptación
     return (user, att) if user is not None else (None, None)
@@ -284,7 +284,7 @@ def check(code: str, request: Request, cedula: str = Form(""), token: str = Form
         if from_base or by_link:        # 0C (C1/C-N3): quien solo sabe una cédula (sin enlace ni fecha ya registrada) NO puede borrar el rostro ni fijar la fecha de otra persona
             user.birth_date = birth
             user.is_biometric_enabled = False
-            privacy.purge_person(db, event.tenant_id, user.id)
+            privacy.purge_person(db, event, user.id)
         return _minor(from_base)
     return _already(db, event, user.id) or {"status": "ok", "selfie": _need_selfie(event)}
 
@@ -314,7 +314,7 @@ def submit(code: str, request: Request, cedula: str = Form(""), token: str = For
     if minors.is_minor(birth):
         if date_ok:
             user.is_biometric_enabled = False
-            privacy.purge_person(db, event.tenant_id, uid)
+            privacy.purge_person(db, event, uid)
         return _minor(from_base)
     done = _already(db, event, uid)
     if done:
@@ -323,8 +323,8 @@ def submit(code: str, request: Request, cedula: str = Form(""), token: str = For
     device = DEVICE[ch]
     if decision == "reject" or (t["adult_checkbox"] and not adult):
         consent.record(db, tenant_id=event.tenant_id, user_id=uid, event_id=event.id, version=t["version"], legal_text_hash=t["hash"], accepted=False, adult=bool(adult), reason="rejection", device=device)
-        if date_ok and not consent.has_any_acceptance(db, event.tenant_id, uid):      # X5: como en la rama de menores, quien solo sabe una cédula no borra la foto de otra persona
-            privacy.purge_person(db, event.tenant_id, uid)
+        if date_ok and not consent.has_any_acceptance(db, event.tenant_id, uid, event):      # X5: como en la rama de menores, quien solo sabe una cédula no borra la foto de otra persona
+            privacy.purge_person(db, event, uid)                     # solo en el espacio de este evento
         db.commit()
         return {"status": "rejected", "message": "Listo: ingresarás con tu cédula o QR, sin restricción alguna."}
     arr = None
@@ -356,15 +356,16 @@ def submit(code: str, request: Request, cedula: str = Form(""), token: str = For
         db.add(wa)
     if wa.verified_at is None:                              # 23-nov-2026: ya no hay «por verificar»; se registra como verificada (por enlace personal o automática)
         wa.verified_at, wa.verified_via = now, ("link" if trusted else "auto")
-    db.execute(text("UPDATE users SET is_biometric_enabled = true WHERE id = :u AND tenant_id = :t"), {"u": uid, "t": event.tenant_id})
+    sk = user.space_key                                    # 0188: todo lo de abajo, solo en el espacio de este evento
+    db.execute(text("UPDATE users SET is_biometric_enabled = true WHERE id = :u AND tenant_id = :t AND space_key = :s"), {"u": uid, "t": event.tenant_id, "s": sk})
     if arr is not None:
         hold = False          # 23-nov-2026 (decisión de Juan David): sin verificación, la selfie de quien acepta reemplaza la foto directamente
-        crypto.save_image(Image.fromarray(arr), enroll.pending_photo_key(event.tenant_id, uid) if hold else photo_key(event.tenant_id, uid))
-        db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE id = :u AND tenant_id = :t"), {"n": now, "u": uid, "t": event.tenant_id})      # 0C (E5): arranca el reloj de retención aunque el vector aún no exista (también cubre la pendiente: la purga la encuentra)
+        crypto.save_image(Image.fromarray(arr), enroll.pending_photo_key(event.tenant_id, uid, sk) if hold else photo_key(event.tenant_id, uid, sk))
+        db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE id = :u AND tenant_id = :t AND space_key = :s"), {"n": now, "u": uid, "t": event.tenant_id, "s": sk})      # 0C (E5): arranca el reloj de retención aunque el vector aún no exista (también cubre la pendiente: la purga la encuentra)
         if hold:
             enroll.maybe_enqueue(db, event.tenant_id, uid, event.id)      # la foto vigente (si aún no tiene vector) sí se calcula; la pendiente espera la verificación (consents.verify_web_acceptance)
         else:
-            get_storage().delete(enroll.pending_photo_key(event.tenant_id, uid))      # una selfie verificada o sin nada que proteger deja sin efecto cualquier pendiente vieja
+            get_storage().delete(enroll.pending_photo_key(event.tenant_id, uid, sk))      # una selfie verificada o sin nada que proteger deja sin efecto cualquier pendiente vieja
             jobs.enqueue(db, "face_enroll", {"tenant_id": event.tenant_id, "uref": jobs.person_ref(uid), "event_id": event.id}, max_attempts=3)
     else:
         enroll.maybe_enqueue(db, event.tenant_id, uid, event.id)      # fuente A: si el cliente ya entregó su foto, ahora sí se calcula el vector

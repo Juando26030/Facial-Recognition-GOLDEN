@@ -243,7 +243,7 @@ def test_the_flexible_columns_work_with_and_without_the_photos_zip(client, facto
     csv = _csv("cédula,ciudad,correo,fecha de nacimiento", "1001,Cali,ana@example.com,1990-04-02", "1002,Bogotá,beto@example.com,1985-08-15")      # con rostro, una foto sin fecha de nacimiento no se guarda (menores, L3)
     r = _upload(client, ev, csv, data={"photos_authorized": "true"}, files={"zip_file": ("f.zip", buf.getvalue(), "application/zip")})
     assert r.status_code == 200 and r.json()["count"] == 2, r.text
-    assert get_storage().exists(photo_key(ev.tenant_id, "1001")) and not get_storage().exists(photo_key(ev.tenant_id, "1002"))
+    assert get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}")) and not get_storage().exists(photo_key(ev.tenant_id, "1002", f"e{ev.id}"))
     assert _users(db, ev)["1002"].get_extras() == {"opcional_1": "Bogotá"}
 
 

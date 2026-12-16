@@ -163,7 +163,7 @@ def test_uploading_the_same_base_again_updates_by_cedula_without_duplicating_and
     assert a.first_name == "Ana María" and a.get_extras() == {"opcional_1": "XL"}                             # actualizada por cédula
     assert json.loads(db.get(type(ev), ev.id).optional_field_labels) == {"opcional_1": "Talla de camisa"}      # el campo de título propio se reutilizó: no nació un «opcional_2»
     assert all(u.face_encoding is None for u in db.query(User).filter(User.id.in_(["1001", "1002"])))          # fotos sí, vectores no
-    assert get_storage().exists(photo_key(ev.tenant_id, "1001")) and get_storage().exists(photo_key(ev.tenant_id, "1002"))
+    assert get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}")) and get_storage().exists(photo_key(ev.tenant_id, "1002", f"e{ev.id}"))
     assert r2.json()["columns"]["created"] == [] and r2.json()["columns"]["recognized"]                        # la segunda vez no crea nada nuevo
 
 
@@ -217,7 +217,7 @@ def test_the_edit_form_shows_and_saves_birth_date_and_a_minor_loses_the_face(cli
     u = factory.person(ev, "1001")
     u.face_encoding, u.is_biometric_enabled = json.dumps([[0.1] * 128]), True
     db.commit()
-    get_storage().put(photo_key(ev.tenant_id, "1001"), b"foto")
+    get_storage().put(photo_key(ev.tenant_id, "1001", f"e{ev.id}"), b"foto")
     login(client, "coord1")
     row = next(r for r in client.get(f"/api/users?event_id={ev.id}").json() if r["id"] == "1001")
     assert row["birth_date"] == ""
@@ -229,7 +229,7 @@ def test_the_edit_form_shows_and_saves_birth_date_and_a_minor_loses_the_face(cli
     assert client.patch(f"/api/users/1001?event_id={ev.id}", json={"birth_date": minor_birth}).status_code == 200
     db.expire_all()
     u = db.query(User).filter_by(id="1001").one()
-    assert u.birth_date.isoformat() == minor_birth and u.face_encoding is None and u.is_biometric_enabled is False and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert u.birth_date.isoformat() == minor_birth and u.face_encoding is None and u.is_biometric_enabled is False and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     changes = db.query(PersonChange).filter_by(user_id="1001", kind="birth_date").order_by(PersonChange.id).all()
     assert [(c.old_value, c.new_value, c.staff_user_id) for c in changes] == [("", "1990-04-02", staff.id), ("1990-04-02", minor_birth, staff.id)]
     assert client.patch(f"/api/users/1001?event_id={ev.id}", json={"birth_date": "1990-04-02"}).status_code == 200      # corrigieron un error: vuelve a poder aceptar el reconocimiento

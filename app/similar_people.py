@@ -7,6 +7,7 @@ from typing import List
 
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app.models import EventAttendee, User
 
 MIN_ID_LEN = 6          # la cédula más corta que se compara por prefijo (evita falsos avisos con números cortos)
@@ -52,6 +53,6 @@ def match_people(people, new_id, first, last) -> List[dict]:
 
 def find_similar(db: Session, event, new_id, first, last) -> List[dict]:
     people = (db.query(User.id, User.first_name, User.last_name)
-              .join(EventAttendee, EventAttendee.user_id == User.id)
+              .join(EventAttendee, person_space.join_on(EventAttendee))
               .filter(EventAttendee.event_id == event.id).all())
     return match_people(people, new_id, first, last)

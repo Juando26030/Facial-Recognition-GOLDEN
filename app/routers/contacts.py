@@ -16,10 +16,10 @@ from openpyxl import Workbook
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import contacts, xlsafe
+from app import contacts, person_space, xlsafe
 from app.auth import get_event_for_staff, require_role
 from app.database import get_db
-from app.models import ContactCard, Event, EventExhibitor, ExhibitorLead, StaffUser, User
+from app.models import ContactCard, Event, EventExhibitor, ExhibitorLead, StaffUser
 from app.timeutil import to_local, utcnow
 from app.ttlcache import SlidingLimiter
 
@@ -48,7 +48,7 @@ def _json(data: dict, status: int = 200) -> Response:
 def _own(db: Session, token: str):
     card = db.query(ContactCard).filter(ContactCard.token == token).first()
     event = db.get(Event, card.event_id) if card else None
-    user = db.query(User).filter(User.id == card.user_id, User.tenant_id == card.tenant_id).first() if card else None
+    user = person_space.get(db, event, card.user_id) if card and event is not None and event.tenant_id == card.tenant_id else None          # 0188: la persona en el espacio del evento
     if not card or not user or not contacts.event_open(event):
         raise HTTPException(status_code=404, detail="Enlace no disponible")
     return card, event, user

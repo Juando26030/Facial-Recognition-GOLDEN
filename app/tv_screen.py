@@ -4,6 +4,7 @@ sondeos el costo en la base es UNA consulta por evento cada pocos segundos (nada
 from sqlalchemy import distinct, func
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import testperson
 from app.models import AccessLog, Event, EventAttendee, User
 from app.timeutil import to_local, utcnow
@@ -30,7 +31,7 @@ def compute(db: Session, event: Event) -> dict:
     registered = base.with_entities(func.count(distinct(AccessLog.user_id))).scalar() or 0
     attendees = db.query(func.count(EventAttendee.id)).filter(EventAttendee.event_id == event.id, func.upper(EventAttendee.user_id) != testperson.TEST_ID).scalar() or 0
     expected = max(int(attendees), int(registered))
-    rows = (base.join(User, (User.id == AccessLog.user_id) & (User.tenant_id == AccessLog.tenant_id))
+    rows = (base.join(User, person_space.join_on(AccessLog))
             .with_entities(AccessLog.user_id, AccessLog.timestamp, User.first_name, User.last_name, User.entity)
             .order_by(AccessLog.timestamp.desc(), AccessLog.id.desc()).limit(RECENT_N * 4).all())
     recent, seen = [], set()

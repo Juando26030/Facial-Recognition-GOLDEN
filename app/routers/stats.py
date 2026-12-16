@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.auth import effective_roles, get_event_for_staff, require_role_or_client
+from app import person_space
 from app import event_archive
 from app.database import get_db
 from app import subcat, testperson
@@ -46,7 +47,8 @@ def _event_directory_users(db: Session, event_id: int, tenant_id: str):
     all_ids = testperson.drop_test(attendee_ids | log_ids)          # la persona de prueba nunca cuenta en las estadísticas
     if not all_ids:
         return []
-    return db.query(User).filter(User.tenant_id == tenant_id, User.id.in_(all_ids)).all()
+    space = person_space.space_of_event_id(db, event_id)          # opción B: la base de personas de ESTE evento (o de su super evento)
+    return db.query(User).filter(User.tenant_id == tenant_id, User.space_key == space, User.id.in_(all_ids)).all()
 
 
 def registered_ids(db: Session, event_id: int) -> set:

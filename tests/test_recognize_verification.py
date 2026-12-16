@@ -46,10 +46,10 @@ def _setup(client, factory, db, distances, **event_kw):
     factory.authorize(ev, op)
     for i, d in enumerate(distances):
         uid = str(100100 + i)
-        db.add(User(id=uid, tenant_id=ev.tenant_id, first_name=f"Persona{i + 1}", last_name="Prueba", face_encoding=_at(d, i)))
+        db.add(User(id=uid, tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name=f"Persona{i + 1}", last_name="Prueba", face_encoding=_at(d, i)))
         db.flush()
         db.add(EventAttendee(event_id=ev.id, user_id=uid, tenant_id=ev.tenant_id))
-        get_storage().put(photo_key(ev.tenant_id, uid), b"JPEGDATA-" + uid.encode())
+        get_storage().put(photo_key(ev.tenant_id, uid, f"e{ev.id}"), b"JPEGDATA-" + uid.encode())
     db.commit()
     for i in range(len(distances)):
         accept(db, ev, str(100100 + i))
@@ -122,7 +122,7 @@ def test_candidate_photos_are_private_limited_to_the_token_and_never_in_the_url(
     assert _tok(client, ev, token, "/api/recognize/photo", index=0).content == b"JPEGDATA-100100"
     assert _tok(client, ev, token, "/api/recognize/photo", index=3).status_code == 404       # fuera del token: no se puede pedir la foto de cualquiera
     assert _tok(client, ev, token, "/api/recognize/photo", index=-1).status_code == 404
-    get_storage().delete(photo_key(ev.tenant_id, "100102"))
+    get_storage().delete(photo_key(ev.tenant_id, "100102", f"e{ev.id}"))
     assert _tok(client, ev, token, "/api/recognize/photo", index=2).status_code == 404       # sin foto de registro
     assert client.get("/api/recognize/photo", params={"event_id": ev.id}).status_code == 405  # solo POST: la cédula/token nunca van en una URL (ni en los logs)
 

@@ -3,7 +3,8 @@
 La carga normal (`_bulk_register_impl`) PISA los datos de quien ya existe y, con una cédula repetida en la hoja, deja la última fila. Este modo hace lo contrario y es una rama aparte
 (la carga normal no se toca):
   * cédula YA inscrita en el evento -> no se toca nada (ni datos, ni foto, ni consentimiento, ni accesos): se cuenta como «ya existía»;
-  * cédula que existe en el cliente pero no en este evento -> solo se la INSCRIBE en el evento (la persona queda tal cual estaba);
+  * cédula que existe en el espacio del evento (otro evento del mismo super evento, 0188) pero no en este evento -> solo se la INSCRIBE (la persona queda tal cual estaba);
+    la misma cédula en otro evento suelto NO cuenta: es otro espacio, aquí se crea nueva;
   * cédula nueva -> se crea la persona y su inscripción con lo que trae la hoja (lo que la hoja no trae queda vacío);
   * repetida dentro de la hoja -> se procesa la primera y las demás se cuentan;
   * columnas que no son un campo del evento -> se ignoran y se informan (nunca se crean campos ni categorías);
@@ -20,7 +21,7 @@ import re
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import consent as consent_mod
-from app import formsvc, minors, roster_columns
+from app import formsvc, minors, person_space, roster_columns
 from app.models import AuditConsentLog, EventAttendee, SuppressedPerson, User
 
 log = logging.getLogger("golden.bulk_append")
@@ -55,7 +56,7 @@ def _note(state: dict, text: str) -> None:
 
 
 def _lookups(db, event, ids: list, chunk: int) -> tuple:
-    """(suprimidas, {cédula: ¿tiene rostro guardado?} de las que ya existen en el cliente, {cédula} ya inscritas en ESTE evento). Solo lectura, una consulta por cada `chunk` cédulas."""
+    """(suprimidas, {cédula: ¿tiene rostro guardado?} de las que ya existen en el ESPACIO del evento, {cédula} ya inscritas en ESTE evento). Solo lectura, una consulta por cada `chunk` cédulas."""
     from app.routers.api import _chunks
     suppressed, known, enrolled = set(), {}, set()
     hash_by_id = {i: consent_mod.cedula_hash(i) for i in ids}
@@ -66,7 +67,7 @@ def _lookups(db, event, ids: list, chunk: int) -> tuple:
         for (h,) in db.query(SuppressedPerson.cedula_hash).filter(SuppressedPerson.tenant_id == event.tenant_id, SuppressedPerson.cedula_hash.in_(part)):
             suppressed.update(id_by_hash.get(h, []))
     for part in _chunks(ids, chunk):
-        for uid, has_face in db.query(User.id, User.face_encoding.isnot(None)).filter(User.tenant_id == event.tenant_id, User.id.in_(part)):
+        for uid, has_face in db.query(User.id, User.face_encoding.isnot(None)).filter(User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), User.id.in_(part)):
             known[uid] = bool(has_face)
         for (uid,) in db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id, EventAttendee.user_id.in_(part)):
             enrolled.add(uid)
@@ -107,7 +108,7 @@ def _apply(db, event, info: dict, header_columns: dict, birth_used: bool, dup_ro
                     state["unknown_categories"].append(name)
     certificate = _truthy(row.get("certificado")) if row.get("certificado") else None
 
-    if ident in known:                                            # existe en el cliente (otro evento): solo se inscribe aquí, sin tocar a la persona
+    if ident in known:                                            # existe en el espacio (otro evento del mismo super evento): solo se inscribe aquí, sin tocar a la persona
         c["enrolled_existing"] += 1
         if known[ident] and not db.query(AuditConsentLog.id).filter(AuditConsentLog.tenant_id == event.tenant_id, AuditConsentLog.event_id == event.id, AuditConsentLog.user_id == ident).first():
             db.info.setdefault("faces_no_bump", set()).add((event.tenant_id, ident))          # sin aceptación en este evento no entra a la matriz: no hace falta reconstruirla
@@ -126,7 +127,7 @@ def _apply(db, event, info: dict, header_columns: dict, birth_used: bool, dup_ro
         if birth_raw and birth is None:
             c["warnings"] += 1
             _note(state, f"⚠️ Fila {row_num}: la fecha de nacimiento no es válida (usa AAAA-MM-DD, DD/MM/AAAA o una fecha de Excel).")
-        user = User(id=ident, tenant_id=event.tenant_id, first_name=nombres, last_name=apellidos, role=row.get("cargo", ""), entity=row.get("entidad", "") or row.get("empresa", ""),
+        user = person_space.new_user(event, id=ident, first_name=nombres, last_name=apellidos, role=row.get("cargo", ""), entity=row.get("entidad", "") or row.get("empresa", ""),
                     phone=telefono, email=correo, opt_1=row.get("tipo de asistente", "") or row.get("tipo_asistente", ""))
         if birth is not None:
             user.birth_date = birth

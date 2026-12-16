@@ -10,7 +10,8 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.models import Event, EventAttendee, User
+from app import person_space
+from app.models import Event, EventAttendee
 
 TEST_ID = "PRUEBA"
 TEST_ORIGIN = "prueba"
@@ -32,9 +33,9 @@ def drop_test(ids):
 
 def ensure_for_event(db: Session, event: Event) -> Optional[str]:
     """Deja la persona de prueba en este evento (idempotente). Hace flush, no commit: el que llama confirma."""
-    user = db.query(User).filter(User.id == TEST_ID, User.tenant_id == event.tenant_id).first()
+    user = person_space.get(db, event, TEST_ID)
     if user is None:
-        db.add(User(id=TEST_ID, tenant_id=event.tenant_id, is_biometric_enabled=False, **TEST_FIELDS))      # sin rostro: la prueba es de cédula y de impresión
+        db.add(person_space.new_user(event, id=TEST_ID, is_biometric_enabled=False, **TEST_FIELDS))      # sin rostro: la prueba es de cédula y de impresión
         db.flush()
     if db.query(EventAttendee.id).filter(EventAttendee.event_id == event.id, EventAttendee.user_id == TEST_ID).first() is None:
         db.add(EventAttendee(event_id=event.id, user_id=TEST_ID, tenant_id=event.tenant_id, origin=TEST_ORIGIN))

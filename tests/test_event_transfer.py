@@ -131,7 +131,9 @@ def test_biometrics_and_staff_accounts_never_come_in_and_consents_do(db, factory
     et.import_package(db, data, new_event_code="N-1", new_name="Nuevo 1", dry_run=False)
     db.expire_all()
     new = db.query(m.Event).filter_by(event_code="N-1").one()
-    assert db.query(m.User).filter(m.User.face_encoding.isnot(None)).count() == 3            # los 3 ORIGINALES conservan lo suyo; ninguna fila nueva (las personas ya existían)
+    assert db.query(m.User).filter(m.User.face_encoding.isnot(None)).count() == 3            # los 3 ORIGINALES conservan lo suyo
+    assert db.query(m.User).filter_by(space_key=f"e{new.id}").count() == 3                   # 0188 (opción B): el evento nuevo tiene SU base (copia sin rostro); la del original no se toca
+    assert db.query(m.User).filter(m.User.space_key == f"e{new.id}", m.User.face_encoding.isnot(None)).count() == 0
     assert db.query(m.StaffUser).count() == 2                                                  # no se creó ninguna cuenta
     assert db.query(m.AuditConsentLog).count() == 1                                            # el consentimiento ya estaba (mismo id en esta base): no se duplica ni se toca
     # quién registró: la cuenta existe en el destino → enlazada
@@ -471,7 +473,7 @@ def _bio_event(db, factory):
     ev = _build(db, factory)
     st = get_storage()
     for cid in ("1001", "1002", "1003"):
-        st.put(photo_key(ev.tenant_id, cid), crypto.encrypt_bytes(f"JPEG-{cid}".encode()))
+        st.put(photo_key(ev.tenant_id, cid, f"e{ev.id}"), crypto.encrypt_bytes(f"JPEG-{cid}".encode()))          # 0188: foto en el espacio del evento
     u3 = db.query(m.User).filter_by(id="1003", tenant_id=ev.tenant_id).one()
     u3.birth_date = datetime(2015, 3, 1).date()                                              # menor de edad
     db.commit()
@@ -534,8 +536,8 @@ def test_import_with_biometrics_only_for_adults_with_accepted_consent_and_reencr
     assert u1.face_encoding == "VECTOR-SECRETO" and u1.is_biometric_enabled is True and u1.face_captured_at == datetime(2026, 10, 19, 8, 0, 0)        # fechas ORIGINALES (retención)
     for cid in ("1002", "1003"):
         u = db.query(m.User).filter_by(id=cid, tenant_id=new.tenant_id).one()
-        assert u.face_encoding is None and u.is_biometric_enabled is False and not st.exists(photo_key(new.tenant_id, cid))
-    raw = st.get(photo_key(new.tenant_id, "1001"))
+        assert u.face_encoding is None and u.is_biometric_enabled is False and not st.exists(photo_key(new.tenant_id, cid, f"e{new.id}"))
+    raw = st.get(photo_key(new.tenant_id, "1001", f"e{new.id}"))          # 0188: la foto entra en el espacio del evento NUEVO
     assert raw != b"JPEG-1001" and raw.startswith(crypto.FILE_MAGIC) and crypto.decrypt_bytes(raw) == b"JPEG-1001"       # cifrada con la llave del destino
     monkeypatch.setenv("FACE_ENCRYPTION_KEY", key_a)
     assert crypto.decrypt_bytes(raw) is None                                                                       # y NO con la del origen

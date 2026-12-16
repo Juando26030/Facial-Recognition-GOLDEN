@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 from app.models import (AccessLog, AreaMovement, AuditConsentLog, Event, EventArea, EventAttendee, EventExhibitor, ExhibitorLead, InventoryDelivery, InventoryItem, PersonChangeLog, QueueCall,
                         QueueTurn, RouletteDraw, User, WebAcceptance)
 from app.models import BingoGame
+from app import person_space
 
 USER_FIELDS = ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1")
 EXTRA_RE = re.compile(r"^opcional_\d+$")
@@ -65,11 +66,18 @@ class _Users:
     Con `event` (seguridad 22-nov-2026, 04 #4): además la persona debe ser ASISTENTE de ese evento (`event_attendees`). Así lo que sube un servidor local no puede editar ni «autorizar»
     a alguien de otro evento del mismo cliente. Lo que no pasa se cuenta en `stats["rejected"]` y el lote sigue."""
     def __init__(self, db: Session, tenant: str, event: Optional[Event] = None, stats: Optional[dict] = None):
-        self.db, self.tenant, self.seen, self.event, self.stats = db, tenant, {}, event, stats
+        self.db, self.tenant, self.seen, self.event, self.stats, self.space = db, tenant, {}, event, stats, None
+
+    def within(self, event: Event) -> "_Users":
+        """0188 (opción B): la persona se busca en el ESPACIO del evento que recibe (lo que sube un servidor no trae el espacio: cada lado lo calcula con su evento)."""
+        self.space = person_space.space_of(event)
+        return self
 
     def get(self, uid: str) -> Optional[User]:
+        if self.space is None:
+            raise RuntimeError("_Users sin espacio: llamar .within(event)")
         if uid not in self.seen:
-            user = self.db.query(User).filter(User.id == uid, User.tenant_id == self.tenant).first()
+            user = self.db.query(User).filter(User.id == uid, User.tenant_id == self.tenant, User.space_key == self.space).first()
             if user is not None and self.event is not None and not is_attendee(self.db, self.event, uid):
                 user = None
             self.seen[uid] = user
@@ -189,7 +197,7 @@ def item_names(db: Session, event_id: int) -> dict:
 # ------------------------------------------------------------------------------------------------ aplicar (lo que se recibe)
 def apply_edits(db: Session, event: Event, items: list, from_peer=None, stats: Optional[dict] = None) -> int:
     """Ediciones de datos: gana la más reciente de cada campo. Siempre queda el historial. En la nube, solo de asistentes del evento (lo demás: `stats["rejected"]`)."""
-    users, n = _Users(db, event.tenant_id, _strict(event, from_peer), stats), 0
+    users, n = _Users(db, event.tenant_id, _strict(event, from_peer), stats).within(event), 0
     for r in items or []:
         uid, field, at = str((r or {}).get("cedula") or ""), str((r or {}).get("field") or "")[:64], _when((r or {}).get("at"))
         if not uid or at is None or not (field in USER_FIELDS or EXTRA_RE.match(field)):
@@ -224,7 +232,7 @@ def apply_areas(db: Session, event: Event, items: list, from_peer=None) -> int:
     by_name = {}
     for a in db.query(EventArea).filter(EventArea.event_id == event.id).order_by(EventArea.archived_at.isnot(None), EventArea.id):
         by_name.setdefault(a.name.strip().lower(), a.id)     # si hay dos con el mismo nombre, gana la activa
-    users, n = _Users(db, event.tenant_id), 0
+    users, n = _Users(db, event.tenant_id).within(event), 0
     for r in items or []:
         uid, at = str((r or {}).get("cedula") or ""), _when((r or {}).get("at"))
         area_id = by_name.get(str(r.get("area") or "").strip().lower())
@@ -245,7 +253,7 @@ def apply_deliveries(db: Session, event: Event, items: list, from_peer=None) -> 
     by_key = {}
     for iid, (name, parent) in names.items():
         by_key.setdefault(((name or "").strip().lower(), (parent or "").strip().lower()), iid)
-    users, n = _Users(db, event.tenant_id), 0
+    users, n = _Users(db, event.tenant_id).within(event), 0
     for r in items or []:
         uid, at = str((r or {}).get("cedula") or ""), _when((r or {}).get("at"))
         iid = by_key.get((str(r.get("item") or "").strip().lower(), str(r.get("parent") or "").strip().lower()))
@@ -271,7 +279,7 @@ def _status_rank(s: str) -> int:
 
 def apply_turns(db: Session, event: Event, items: list, from_peer=None) -> dict:
     """Turnos nuevos (uno por persona y evento). Devuelve {"saved", "conflicts"}: conflicto = esa fila+número ya es de OTRA persona."""
-    users, saved, conflicts = _Users(db, event.tenant_id), 0, 0
+    users, saved, conflicts = _Users(db, event.tenant_id).within(event), 0, 0
     for r in items or []:
         uid, lane = str((r or {}).get("cedula") or ""), str((r or {}).get("lane") or "")[:1]
         try:
@@ -356,7 +364,7 @@ def apply_person_change_effect(db: Session, event: Event, kind: str, uid: Option
         return db.query(AccessLog).filter(AccessLog.event_id == event.id, AccessLog.user_id == uid, AccessLog.timestamp <= at).delete(synchronize_session=False)
     if kind == "birth_date":
         from app import minors
-        user = db.query(User).filter(User.id == uid, User.tenant_id == event.tenant_id).first()
+        user = person_space.get(db, event, uid)
         if user is None:
             return 0
         if attendee_only and not is_attendee(db, event, uid):          # 04 #4: la fecha de nacimiento (y con ella la biometría) solo de quien está en ESTE evento
@@ -393,7 +401,7 @@ def apply_roulette(db: Session, event: Event, items: list, from_peer=None) -> in
 
 def apply_leads(db: Session, event: Event, items: list, from_peer=None) -> int:
     by_name = {e.name.strip().lower(): e for e in db.query(EventExhibitor).filter(EventExhibitor.event_id == event.id)}
-    users, n = _Users(db, event.tenant_id), 0
+    users, n = _Users(db, event.tenant_id).within(event), 0
     for r in items or []:
         uid, at, ex_data = str((r or {}).get("cedula") or ""), _when((r or {}).get("at")), (r or {}).get("exhibitor") or {}
         name = str(ex_data.get("name") or "").strip()
@@ -416,7 +424,7 @@ def apply_leads(db: Session, event: Event, items: list, from_peer=None) -> int:
 
 
 def apply_acceptances(db: Session, event: Event, items: list, from_peer=None, stats: Optional[dict] = None) -> int:
-    users, n = _Users(db, event.tenant_id, _strict(event, from_peer), stats), 0
+    users, n = _Users(db, event.tenant_id, _strict(event, from_peer), stats).within(event), 0
     for r in items or []:
         uid, created = str((r or {}).get("cedula") or ""), _when((r or {}).get("created_at"))
         if not uid or created is None or users.get(uid) is None:
@@ -442,7 +450,7 @@ def apply_consents(db: Session, event: Event, items: list, from_peer=None, stats
     (`acceptances` se aplica antes en `apply_all`)."""
     from sqlalchemy.dialects.postgresql import insert as pg_insert
     from app import consent, faces_version
-    users, n = _Users(db, event.tenant_id, _strict(event, from_peer), stats), 0
+    users, n = _Users(db, event.tenant_id, _strict(event, from_peer), stats).within(event), 0
     for r in items or []:
         cid, uid, at = _s((r or {}).get("id"), 36), str((r or {}).get("cedula") or ""), _when((r or {}).get("at"))
         reason = (r or {}).get("reason")

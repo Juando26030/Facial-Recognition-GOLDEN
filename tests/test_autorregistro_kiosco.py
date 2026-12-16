@@ -145,7 +145,7 @@ def test_test_person_cannot_selfregister(client, station):
 
 
 def test_existing_person_with_other_name_is_refused_and_untouched(client, db, factory, station):
-    db.add(User(id="9100", tenant_id=station.tenant_id, first_name="Carolina", last_name="Ruiz", is_biometric_enabled=True))
+    db.add(User(id="9100", tenant_id=station.tenant_id, space_key=f"e{station.id}", first_name="Carolina", last_name="Ruiz", is_biometric_enabled=True))
     db.commit()
     r = _send(client, station, id="9100", first_name="Intruso", values={"birth_date": "2015-01-01", "digital_contact": "atacante@example.com"})
     assert r.status_code == 409 and "Carolina" not in r.text
@@ -156,7 +156,7 @@ def test_existing_person_with_other_name_is_refused_and_untouched(client, db, fa
 
 
 def test_existing_person_with_matching_name_checks_in_without_changing_data(client, db, station):
-    db.add(User(id="9101", tenant_id=station.tenant_id, first_name="Carolina", last_name="Ruiz", is_biometric_enabled=True))
+    db.add(User(id="9101", tenant_id=station.tenant_id, space_key=f"e{station.id}", first_name="Carolina", last_name="Ruiz", is_biometric_enabled=True))
     db.commit()
     r = _send(client, station, id="9101", first_name="carolina", values={"birth_date": "2015-01-01", "digital_contact": "atacante@example.com"})
     assert r.status_code == 200 and r.json()["status"] == "ok"

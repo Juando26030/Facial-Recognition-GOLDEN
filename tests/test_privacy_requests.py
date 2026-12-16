@@ -71,7 +71,7 @@ def test_export_person_data_is_a_map_of_what_exists_with_no_values_and_no_cedula
     from app import ops_runner
     from app.models import AccessLog, EventAttendee, User
     ev = factory.event("en_proceso", facial_enabled=True)
-    db.add(User(id="1001", tenant_id=ev.tenant_id, first_name="Ana", last_name="Mora", email="ana@x.test", phone="3001112233", face_encoding="[[0.1]]"))
+    db.add(User(id="1001", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="Ana", last_name="Mora", email="ana@x.test", phone="3001112233", face_encoding="[[0.1]]"))
     db.flush()
     db.add(EventAttendee(event_id=ev.id, user_id="1001", tenant_id=ev.tenant_id))
     db.add(AccessLog(tenant_id=ev.tenant_id, user_id="1001", event_id=ev.id, record_type="Existente", client_id="c1"))
@@ -89,6 +89,7 @@ def test_export_person_data_is_a_map_of_what_exists_with_no_values_and_no_cedula
     line = next(l for l in out.splitlines() if l.startswith('{"ops"'))                               # el resto pueden ser líneas de log de otras pruebas
     data = json.loads(json.loads(line)["results"]["export-person-data"]["detail"])
     assert data["personas"][0]["campos_con_dato"] == ["first_name", "last_name", "phone", "email"] and data["personas"][0]["tiene_vector_facial"] is True
+    assert data["personas"][0]["espacio"] == f"e{ev.id}"                                              # 0188: una entrada por espacio
     assert data["eventos_inscrito"] == 1 and data["ingresos"] == 1 and len(data["consentimientos"]) == 1 and data["consentimientos"][0]["acepto"] is True
     assert data["solicitudes_de_privacidad"] and data["suprimida"] is False
 

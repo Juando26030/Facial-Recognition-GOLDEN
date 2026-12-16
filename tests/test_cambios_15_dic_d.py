@@ -1,4 +1,4 @@
-"""15-dic-2026 (parte D): (1) Zonas e Inventario no operan con personas «No registradas»; (2) cada evento con su propia base (cédula repetida en otro evento no bloquea ni se mezcla).
+"""15-dic-2026 (parte D): (1) Zonas e Inventario no operan con personas «No registradas»; (2) cada evento con su propia base (cédula repetida en otro evento no bloquea ni se mezcla; 0188, opción B).
 Pruebas puras (sin base): reglas de decisión y que el código mantenga lo acordado."""
 import re
 
@@ -46,30 +46,13 @@ def test_pantallas_no_ofrecen_continuar():
 
 
 # --- 2. cada evento con su propia base --------------------------------------------------------------------------------------------------------------------------------
-def test_cedula_nueva_existe_en_este_evento_se_rechaza():
-    plan = ep.plan_cedula_change(in_scope_new=True, elsewhere=False, target_exists=True)
-    assert plan["action"] == "reject"
-    assert ep.plan_cedula_change(in_scope_new=True, elsewhere=True, target_exists=False)["action"] == "reject"
+def test_cedula_nueva_existe_en_el_espacio_se_rechaza():
+    assert ep.plan_cedula_change(exists_in_space=True)["action"] == "reject"
 
 
 def test_cedula_nueva_solo_existe_en_otro_evento_no_bloquea():
-    plan = ep.plan_cedula_change(in_scope_new=False, elsewhere=False, target_exists=True)
-    assert plan["action"] == "rename_all" and plan["create_target"] is False and plan["delete_old"] is True
-    assert plan["copy_biometrics"] is False          # se une a una persona que ya existía: no se le copia el rostro de otra
-
-
-def test_persona_vieja_en_otros_eventos_no_se_renombra_para_todos():
-    plan = ep.plan_cedula_change(in_scope_new=False, elsewhere=True, target_exists=False)
-    assert plan["action"] == "move_event_only" and plan["scope"] == "event"
-    assert plan["delete_old"] is False                  # la cédula vieja sigue viva en los demás eventos
-    assert plan["create_target"] is True
-    assert plan["copy_biometrics"] is False             # la nueva nace sin rostro ni consentimiento heredado
-    assert ep.plan_cedula_change(in_scope_new=False, elsewhere=True, target_exists=True)["create_target"] is False
-
-
-def test_persona_solo_aqui_se_muda_completa_como_siempre():
-    plan = ep.plan_cedula_change(in_scope_new=False, elsewhere=False, target_exists=False)
-    assert plan == {"action": "rename_all", "create_target": True, "copy_biometrics": True, "delete_old": True, "scope": "tenant"}
+    # 0188 (opción B): otro evento suelto es otro espacio; la decisión solo mira el espacio del evento (evento suelto o super evento)
+    assert ep.plan_cedula_change(exists_in_space=False) == {"action": "rename"}
 
 
 def test_campos_distintos_solo_nombres_no_valores():
@@ -85,9 +68,9 @@ def test_endpoint_cedula_usa_la_regla_por_evento():
     src = _read("app/routers/api.py")
     body = src[src.index("def update_user_cedula"):src.index("def delete_user_logs")]
     assert "Ya existe otra persona con esa cédula en este cliente" not in body
-    assert "plan_cedula_change" in body and "move_person_rows" in body and "Ya hay otra persona con esa cédula en este evento" in body
+    assert "plan_cedula_change" in body and "rename_in_space" in body and "Ya hay otra persona con esa cédula en este evento" in body
     assert "is_suppressed" in body                      # supresión (Ley 1581) también al corregir la cédula
-    assert "face_encoding=user.face_encoding" not in body          # el rostro solo se copia cuando la persona vivía únicamente aquí (copy_biometrics)
+    assert "face_encoding=user.face_encoding" not in body          # se renombra en sitio (ON UPDATE CASCADE): no se copia el rostro a otra fila
 
 
 def test_el_modelo_tiene_las_tablas_de_persona_que_se_mueven():

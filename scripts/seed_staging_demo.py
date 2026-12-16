@@ -23,6 +23,7 @@ host = (urlsplit(os.environ.get("DATABASE_URL", "")).hostname or "")
 if not host.endswith(".neon.tech") or os.environ.get("DEPLOY_ENV") != "staging":
     sys.exit(f"Solo para la base de staging en Neon con DEPLOY_ENV=staging (host={host!r}, DEPLOY_ENV={os.environ.get('DEPLOY_ENV')!r}).")
 
+from app import person_space  # noqa: E402
 from app.auth import hash_password  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.models import AccessLog, Event, EventAttendee, StaffUser, Tenant, User  # noqa: E402
@@ -57,14 +58,15 @@ def seed(db, people: int, password_file: str) -> None:
     rnd = random.Random(2026)
     now = utcnow()
     users, attendees, logs = [], [], []
+    sk = person_space.space_of(ev)          # 0188 (opción B): cada evento tiene su propia base de personas
     for i in range(people):
         cid = str(1_000_000_000 + i)
         first, last = rnd.choice(NAMES), f"{rnd.choice(SURNAMES)} {rnd.choice(SURNAMES)}"
-        users.append(dict(id=cid, tenant_id=TENANT, first_name=first, last_name=last, entity=rnd.choice(ENTITIES), role="Cargo de prueba",
+        users.append(dict(id=cid, tenant_id=TENANT, space_key=sk, first_name=first, last_name=last, entity=rnd.choice(ENTITIES), role="Cargo de prueba",
                           phone=f"300{i:07d}", email=f"persona{i}@ejemplo.test", opt_1=rnd.choice(TYPES)))
-        attendees.append(dict(event_id=ev.id, user_id=cid, tenant_id=TENANT, created_at=now))
+        attendees.append(dict(event_id=ev.id, user_id=cid, tenant_id=TENANT, space_key=sk, created_at=now))
         if rnd.random() < 0.35:
-            logs.append(dict(tenant_id=TENANT, user_id=cid, event_id=ev.id, record_type="Existente", registration_method="tradicional",
+            logs.append(dict(tenant_id=TENANT, user_id=cid, space_key=sk, event_id=ev.id, record_type="Existente", registration_method="tradicional",
                              timestamp=now - timedelta(minutes=rnd.randint(1, 240)), registered_by_staff_id=staff.id))
     db.bulk_insert_mappings(User, users)
     db.bulk_insert_mappings(EventAttendee, attendees)

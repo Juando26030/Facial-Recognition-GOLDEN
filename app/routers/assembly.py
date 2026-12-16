@@ -41,6 +41,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import assembly_core as core
 from app import audit_actions, display_rest, event_archive, jobs, pay_core, publicurl, testperson
 from app.auth import get_event_for_staff, require_role
@@ -446,7 +447,7 @@ def send_links(event_id: int, db: Session = Depends(get_db), staff: StaffUser = 
     if not publicurl.configured() and publicurl._production():
         raise HTTPException(status_code=400, detail="Falta la dirección pública del sistema: no se pueden armar los enlaces")
     voters = _voters(db, event.id)
-    mails = {u.id: (u.email or "").strip() for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_([v.user_id for v in voters]))} if voters else {}
+    mails = {u.id: (u.email or "").strip() for u in person_space.users_q(db, event).filter(User.id.in_([v.user_id for v in voters]))} if voters else {}
     day, sent = utcnow().date().isoformat(), 0
     for v in voters:
         if "@" in mails.get(v.user_id, ""):

@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import event_history, reprint
 from app.auth import get_event_for_staff, require_role_excluding
 from app.routers import print_settings
@@ -157,8 +158,10 @@ def _registered(db: Session, event_id: int, user_id: str) -> bool:
     return db.query(AccessLog.id).filter(AccessLog.event_id == event_id, AccessLog.user_id == user_id, AccessLog.record_type != "Actualizado").first() is not None
 
 
-def _not_registered_msg(db: Session, tenant_id: str, user_id: str) -> str:
-    u = db.query(User.first_name, User.last_name).filter(User.id == user_id, User.tenant_id == tenant_id).first()
+def _not_registered_msg(db: Session, event, user_id: str) -> str:
+    """Mensaje «aún no está registrado» con el nombre de la persona en la base de ESTE evento (opción B: por espacio).
+    Compatibilidad: si llega un tenant_id (str, firma vieja) no se busca la cédula en todo el cliente: sale sin nombre."""
+    u = None if isinstance(event, str) else person_space.users_q(db, event).with_entities(User.first_name, User.last_name).filter(User.id == str(user_id)).first()
     name = f"{u.first_name or ''} {u.last_name or ''}".strip() if u else ""
     return f"No se puede imprimir: {name or 'esta persona'} aún no está registrado. Acredítalo o guarda su registro primero."
 
@@ -227,7 +230,7 @@ def create_job(event_id: int, data: JobIn, db: Session = Depends(get_db), staff:
     if attendee is None:
         raise HTTPException(status_code=404, detail="La persona no está inscrita en este evento.")
     if not _registered(db, event.id, attendee.user_id):              # orden del 22-oct-2026: solo se imprime a quien ya está Registrado (también la reimpresión de la Cola)
-        raise HTTPException(status_code=409, detail=_not_registered_msg(db, event.tenant_id, attendee.user_id))
+        raise HTTPException(status_code=409, detail=_not_registered_msg(db, event, attendee.user_id))
     # UNA impresión por persona (clave: evento + persona; la plantilla la decide la persona/categoría): con la fila de la inscripción BLOQUEADA, dos pedidos simultáneos (doble clic, dos pestañas,
     # dos equipos, un refresco) se serializan y el segundo recibe el trabajo que ya existe. Solo una REIMPRESIÓN explícita (`reprint`, desde la Cola o tras confirmar) crea otro, y queda en la bitácora.
     db.query(EventAttendee.id).filter(EventAttendee.id == attendee.id).with_for_update().first()
@@ -269,7 +272,7 @@ def print_check(event_id: int, user_id: str, db: Session = Depends(get_db), staf
         raise HTTPException(status_code=404, detail="La persona no está inscrita en este evento.")
     if _registered(db, event.id, uid):
         return {"registered": True}
-    return {"registered": False, "detail": _not_registered_msg(db, event.tenant_id, uid)}
+    return {"registered": False, "detail": _not_registered_msg(db, event, uid)}
 
 
 @router.get("/events/{event_id}/print-jobs/{job_id}")

@@ -4,6 +4,7 @@ import json
 import pytest
 
 from app import optionvalues as ov
+from app import person_space
 from app.models import EventAttendee, User
 from tests.conftest import login
 
@@ -61,7 +62,8 @@ def test_allowed_fields():
 # ------------------------------------------------------------------ endpoint
 def _people(db, ev, rows, event_id=None):
     for i, (uid, city) in enumerate(rows):
-        u = db.query(User).filter_by(id=uid, tenant_id=ev.tenant_id).first() or User(id=uid, tenant_id=ev.tenant_id, first_name=f"Nombre{i}", last_name="X", entity="Org", extra_fields=json.dumps({"opcional_1": city, "opcional_2": "3001112222"}))
+        sk = person_space.space_of_event_id(db, event_id or ev.id)          # 0188: la persona vive en el espacio del evento donde se inscribe
+        u = db.query(User).filter_by(id=uid, tenant_id=ev.tenant_id, space_key=sk).first() or User(id=uid, tenant_id=ev.tenant_id, space_key=sk, first_name=f"Nombre{i}", last_name="X", entity="Org", extra_fields=json.dumps({"opcional_1": city, "opcional_2": "3001112222"}))
         db.merge(u)
         db.flush()
         db.add(EventAttendee(event_id=event_id or ev.id, user_id=uid, tenant_id=ev.tenant_id))

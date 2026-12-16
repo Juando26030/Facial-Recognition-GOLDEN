@@ -158,14 +158,14 @@ def test_persona_sin_evento_pierde_el_rostro_a_los_7_dias_de_capturado(factory, 
     from app.timeutil import utcnow
     factory.tenant("acme")
     for uid, days in (("7001", 8), ("7002", 5)):
-        db.add(User(id=uid, tenant_id="acme", first_name="H", last_name="H", face_encoding="[[0.1]]", face_captured_at=utcnow() - timedelta(days=days)))
-        get_storage().put(photo_key("acme", uid), b"x")
+        db.add(User(id=uid, tenant_id="acme", space_key="x", first_name="H", last_name="H", face_encoding="[[0.1]]", face_captured_at=utcnow() - timedelta(days=days)))
+        get_storage().put(photo_key("acme", uid, "x"), b"x")
     db.commit()
     r = privacy.purge_expired(db)
     assert r["people"] == 1 and r["by_cap"] == 0
     db.expire_all()
-    assert db.query(User).filter_by(id="7001").one().face_encoding is None and not get_storage().exists(photo_key("acme", "7001"))
-    assert db.query(User).filter_by(id="7002").one().face_encoding is not None and get_storage().exists(photo_key("acme", "7002"))
+    assert db.query(User).filter_by(id="7001").one().face_encoding is None and not get_storage().exists(photo_key("acme", "7001", "x"))
+    assert db.query(User).filter_by(id="7002").one().face_encoding is not None and get_storage().exists(photo_key("acme", "7002", "x"))
 
 
 def test_borrar_el_evento_deja_el_rostro_en_cola_de_borrado(client, factory, db):

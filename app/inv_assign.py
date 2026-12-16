@@ -15,6 +15,7 @@ from collections import defaultdict
 from fastapi import HTTPException
 from sqlalchemy import func
 
+from app import person_space
 from app import dependents as deps_mod
 from app import inv_assign_core as core
 from app import testperson
@@ -181,7 +182,7 @@ def assigned_totals(db, event) -> dict:
     if cfg["holder_product"]:
         ids = testperson.drop_test([r[0] for r in db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id)])
         for part in deps_mod._chunks(ids):
-            for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(part)):
+            for u in person_space.users_q(db, event).filter(User.id.in_(part)):
                 for ln in core.lines_for(_holder_value(u, cfg["holder_product"]), _holder_value(u, cfg["holder_qty"]), [], {**cfg, "dep_product": None}):
                     add(ln["product"], ln["qty"])
     if cfg["dep_product"]:
@@ -258,7 +259,7 @@ def over_deliveries(db, event) -> list:
         by_user[uid].add(key)
     if not by_user:
         return []
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(list(by_user)))}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(list(by_user)))}
     out = []
     for uid in by_user:
         u = users.get(uid)

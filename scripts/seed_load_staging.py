@@ -49,7 +49,7 @@ def refuse_if_live_events(db, allow_live: bool) -> None:
 
 from sqlalchemy import func, insert, text  # noqa: E402
 
-from app import formlib  # noqa: E402
+from app import formlib, person_space  # noqa: E402
 from app.auth import hash_password  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 from app.models import AccessLog, Event, EventAttendee, EventStaffAuthorization, FormSubmission, StaffUser, Tenant, User, WebForm  # noqa: E402
@@ -65,9 +65,12 @@ def custom_tenant() -> bool:
     return ACTIVE["tenant"] != TENANT
 
 
-def synthetic_users(db):
-    """Personas SINTÉTICAS del cliente activo: nombre «Persona», entidad «Sintética» y cédula de 10 dígitos que empieza por 9 (las que crea `seed`). En el cliente sintético son todas las del cliente."""
+def synthetic_users(db, ev=None):
+    """Personas SINTÉTICAS del cliente activo: nombre «Persona», entidad «Sintética» y cédula de 10 dígitos que empieza por 9 (las que crea `seed`). En el cliente sintético son todas las del cliente.
+    Con `ev`, solo las del espacio de personas de ese evento (0188, opción B: cada evento tiene su propia base)."""
     q = db.query(User).filter(User.tenant_id == ACTIVE["tenant"])
+    if ev is not None:
+        q = q.filter(User.space_key == person_space.space_of(ev))
     if custom_tenant():
         q = q.filter(User.first_name == "Persona", User.entity == "Sintética", User.id.op("~")("^9[0-9]{9}$"))
     return q
@@ -124,14 +127,14 @@ def seed(db, people: int, capacity: int) -> dict:
     db.execute(text("DELETE FROM rate_limit_events WHERE key = :u AND kind IN ('login_fail', 'login_ok')"), {"u": USERNAME})
     if not db.query(EventStaffAuthorization).filter_by(event_id=ev.id, staff_user_id=staff.id).first():
         db.add(EventStaffAuthorization(event_id=ev.id, staff_user_id=staff.id))
-    have = synthetic_users(db).count()
+    have = synthetic_users(db, ev).count()
     rng = np.random.default_rng(42)
     now = utcnow()
     rows_u, rows_a = [], []
     for i in range(have, max(have, people)):
         uid = f"9{i:09d}"
-        rows_u.append({"id": uid, "tenant_id": ACTIVE["tenant"], "first_name": "Persona", "last_name": uid[-5:], "entity": "Sintética", "face_encoding": json.dumps(rng.normal(0, 0.1, 128).round(6).tolist())})
-        rows_a.append({"event_id": ev.id, "user_id": uid, "tenant_id": ACTIVE["tenant"], "created_at": now})
+        rows_u.append({"id": uid, "tenant_id": ACTIVE["tenant"], "space_key": person_space.space_of(ev), "first_name": "Persona", "last_name": uid[-5:], "entity": "Sintética", "face_encoding": json.dumps(rng.normal(0, 0.1, 128).round(6).tolist())})
+        rows_a.append({"event_id": ev.id, "user_id": uid, "tenant_id": ACTIVE["tenant"], "space_key": person_space.space_of(ev), "created_at": now})
     for i in range(0, len(rows_u), 1000):
         db.execute(insert(User), rows_u[i:i + 1000])
         db.execute(insert(EventAttendee), rows_a[i:i + 1000])
@@ -151,7 +154,7 @@ def seed(db, people: int, capacity: int) -> dict:
         form.capacity = capacity
     ensure_payment_form(db, ev)
     db.commit()
-    return {"event_id": ev.id, "form_slug": form.slug, "pay_form_slug": PAY_FORM_SLUG, "people": synthetic_users(db).count(), "capacity": capacity}
+    return {"event_id": ev.id, "form_slug": form.slug, "pay_form_slug": PAY_FORM_SLUG, "people": synthetic_users(db, ev).count(), "capacity": capacity}
 
 
 def info(db) -> dict:

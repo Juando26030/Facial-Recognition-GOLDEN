@@ -21,7 +21,7 @@ from typing import Optional
 from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 
-from app import acceptlink, company, consent, jobs, minors
+from app import acceptlink, company, consent, jobs, minors, person_space
 from app.database import SessionLocal
 from app.mailer import send_mail
 from app.ops import record_system_event
@@ -58,7 +58,7 @@ def plan(db: Session, event: Event, run_id: Optional[str] = None, for_export: bo
     from_form = {r[0] for r in db.query(FormSubmission.person_id).filter(FormSubmission.event_id == event.id, FormSubmission.is_test == False, FormSubmission.status != "preregistered", FormSubmission.person_id.isnot(None)).distinct()}  # noqa: E712
     failed = {r[0] for r in db.query(AcceptMailLog.user_id).filter(AcceptMailLog.run_id == run_id, AcceptMailLog.kind == "bulk", AcceptMailLog.result == "failed")} if run_id else set()
     eligible, omitted, minor_ids = [], Counter(), []
-    rows = (db.query(EventAttendee, User).join(User, (User.id == EventAttendee.user_id) & (User.tenant_id == EventAttendee.tenant_id))
+    rows = (db.query(EventAttendee, User).join(User, person_space.join_on(EventAttendee))          # 0188: la fila de la persona en el espacio del evento
             .filter(EventAttendee.event_id == event.id).order_by(EventAttendee.id).all())
     for att, user in rows:
         to = (user.email or "").strip()
@@ -190,7 +190,7 @@ def purge_log(db: Session, now=None) -> int:
 def pending_list(db: Session, event: Event) -> list:
     out = []
     for r in pending_rows(db, event):
-        u = db.query(User).filter(User.id == r.user_id, User.tenant_id == event.tenant_id).first()
+        u = person_space.get(db, event, r.user_id)
         out.append({"user_id": r.user_id, "name": f"{u.first_name or ''} {u.last_name or ''}".strip() if u else "", "at": r.at.strftime("%Y-%m-%d %H:%M:%S")})
     return out
 
@@ -204,7 +204,7 @@ def resend(db: Session, event: Event, user_id: str, staff_id: int) -> dict:
     if str(user_id) not in {r.user_id for r in pending_rows(db, event)}:
         return {"ok": False, "detail": "Esa persona no está en la lista de «sin confirmar»."}
     att = db.query(EventAttendee).filter_by(event_id=event.id, user_id=str(user_id), tenant_id=event.tenant_id).first()
-    user = db.query(User).filter(User.id == str(user_id), User.tenant_id == event.tenant_id).first()
+    user = person_space.get(db, event, user_id)
     to = (user.email or "").strip() if user else ""
     if user is not None and minors.is_minor(user.birth_date):
         return {"ok": False, "detail": "La persona es menor de edad: no se le envía el enlace."}

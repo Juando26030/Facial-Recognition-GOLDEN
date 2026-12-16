@@ -1,7 +1,7 @@
 """Reconocimiento facial del escaneo en vivo, pensado para picos de carga (Fase 0 de docs/13_ARQUITECTURA_ESCALABILIDAD.md, puntos 1-5).
 
 Qué cambió respecto al bucle de antes (traer a TODAS las personas del cliente, descifrar y comparar una por una en Python):
-  * Candidatos = las personas del EVENTO con rostro (no las de todo el cliente).
+  * Candidatos = las personas del EVENTO con rostro (no las de todo el cliente), con el rostro guardado EN EL ESPACIO del evento (0188, app/person_space.py).
   * Sus encodings se descifran UNA vez y quedan en memoria como una matriz numpy; cada escaneo es una sola operación vectorizada (~1 ms con 8.000).
   * La matriz se recarga sola cuando cambia `events.faces_version` (ver app/faces_version.py: sube en cada alta/baja/edición de un rostro).
   * El cálculo pesado (dlib) corre en PROCESOS aparte (`FACE_PROCESSES`, app/face_worker.py) y no en hilos: dlib retiene el GIL mientras calcula, así que en un hilo
@@ -23,11 +23,10 @@ from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
 from app.secretkey import secret_key
-from app import consent, face_worker, personform
+from app import consent, face_worker, person_space, personform
 from app.models import Event, EventAttendee, User
 
 log = logging.getLogger("golden.faces")
@@ -178,8 +177,8 @@ def _lock_for(event_id: int) -> threading.Lock:
 
 def _build(db: Session, event: Event, version: int, ungated: bool = False) -> _Index:
     rows = (db.query(User.id, User.face_encoding)
-            .join(EventAttendee, and_(EventAttendee.user_id == User.id, EventAttendee.tenant_id == User.tenant_id))
-            .filter(EventAttendee.event_id == event.id, User.tenant_id == event.tenant_id, User.face_encoding != None, User.is_biometric_enabled.is_(True))  # noqa: E711   (menores: nunca)
+            .join(EventAttendee, person_space.join_on(EventAttendee))          # 0188: la fila de la persona EN EL ESPACIO del evento (cédula + cliente + espacio)
+            .filter(EventAttendee.event_id == event.id, User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), User.face_encoding != None, User.is_biometric_enabled.is_(True))  # noqa: E711   (menores: nunca)
             .all())
     # NADIE se reconoce por su rostro sin una aceptación registrada para este evento (aunque ya tenga vector). Única excepción, `ungated` (camino 2: evento con pre-cálculo autorizado
     # y UN clic válido del quiosco): también entran quienes aún no han decidido, pero NUNCA quien ya rechazó o revocó en este evento.

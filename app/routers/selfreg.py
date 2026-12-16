@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app import event_rules, selfreg, testperson
+from app import event_rules, person_space, selfreg, testperson
 from app.auth import get_event_for_staff, require_role, require_role_excluding
 from app.database import get_db
 from app.models import StaffUser, User
@@ -52,7 +52,7 @@ def selfreg_submit(event_id: int, data: dict, request: Request, db: Session = De
         raise HTTPException(status_code=409, detail=NEUTRAL_HELP)
     direct, extras = selfreg.split_values((data or {}).get("values") or {})
     cats = direct.get("categories")
-    existing = db.query(User).filter(User.id == cedula, User.tenant_id == event.tenant_id).first()
+    existing = person_space.users_q(db, event).filter(User.id == cedula).first()
     if existing is not None:
         # F5-9 B: la cédula ya existe. Solo se marca el ingreso si el nombre coincide, y sin tocar NADA de lo guardado: una fecha de menor borraría su biometría,
         # un correo de escarapela se la entregaría a otra persona. El mensaje es el mismo neutro de siempre (no dice de quién es la cédula).

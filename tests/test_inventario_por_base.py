@@ -97,11 +97,12 @@ def test_deliver_one_then_all_never_twice_and_only_registered(client, ev, db):
 
 
 def test_holder_field_defines_the_holders_own_product_and_stock_can_be_lower_than_assigned(client, ev, db):
-    from app.models import InventoryItem, User
+    from app import person_space
+    from app.models import InventoryItem
     ev.optional_field_labels = json.dumps({"opcional_1": "Producto"})
     db.commit()
     for uid, kit in (("1001", "Kit A"), ("1002", "kit a")):
-        u = db.query(User).filter_by(id=uid, tenant_id=ev.tenant_id).first()
+        u = person_space.get(db, ev, uid)
         u.set_extras({"opcional_1": kit})
     db.commit()
     r = _assign(client, ev, holder_product="opcional_1")

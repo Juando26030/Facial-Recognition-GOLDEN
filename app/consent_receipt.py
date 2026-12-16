@@ -9,7 +9,7 @@ import logging
 import re
 from datetime import timezone
 
-from app import company, digital_badge, jobs, legal_texts
+from app import company, digital_badge, jobs, legal_texts, person_space
 from app.database import SessionLocal
 from app.mailer import send_mail
 from app.models import AuditConsentLog, Event, EventAttendee, User
@@ -116,7 +116,7 @@ def run_receipt(payload: dict) -> None:
     tenant, uid, event_id, entry_id, channel = payload["tenant_id"], jobs.payload_user_id(payload), int(payload["event_id"]), payload["entry_id"], payload.get("channel", "door")
     with SessionLocal() as db:
         event = db.get(Event, event_id)
-        user = db.query(User).filter(User.id == uid, User.tenant_id == tenant).first()
+        user = person_space.get(db, event, uid) if event is not None and event.tenant_id == tenant else None          # 0188: la persona EN EL ESPACIO del evento
         entry = db.get(AuditConsentLog, entry_id)
         if event is None or user is None or entry is None or entry.reason != "consent" or not entry.accepted_biometric:
             return                                           # la persona ya no existe (supresión) o ese registro no es una aceptación

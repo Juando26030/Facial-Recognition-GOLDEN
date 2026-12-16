@@ -26,7 +26,7 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import node_extra
+from app import node_extra, person_space
 from app.models import (AccessLog, AreaMovement, Event, EventAttendee, ExhibitorLead, InventoryDelivery, PersonChange, PersonChangeLog, PrintLog, QueueCall, QueueTurn, RouletteDraw,
                         User)
 from app.timeutil import utcnow
@@ -82,7 +82,7 @@ def changes_since(db: Session, event: Event, cursor: dict) -> dict:
     users = {}
     ids = list({a.user_id for a in atts})
     if ids:
-        users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids))}
+        users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(ids))}          # 0188: el espacio no viaja; cada lado lo calcula con su evento
     persons = []
     for a in atts:
         u = users.get(a.user_id)
@@ -135,20 +135,20 @@ def node_tag() -> str:
 def apply_changes(db: Session, event: Event, data: dict, tag: Optional[str] = None) -> dict:
     """Aplica en ESTE servidor lo que bajó de la nube. Idempotente: aplicar dos veces el mismo lote no cambia nada. Devuelve conteos de lo agregado. No hace commit."""
     tag = tag or node_tag()
-    tenant = event.tenant_id
+    tenant, space = event.tenant_id, person_space.space_of(event)
     added = {"persons": 0, "access_logs": 0, "print_logs": 0, "person_changes": 0}
     persons = [p for p in (data.get("persons") or []) if isinstance(p, dict) and str(p.get("cedula") or "").strip()]
     if persons:
         ids = [str(p["cedula"]).strip() for p in persons]
         have_att = {uid for (uid,) in db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id, EventAttendee.user_id.in_(ids))}
-        have_user = {uid for (uid,) in db.query(User.id).filter(User.tenant_id == tenant, User.id.in_(ids))}
+        have_user = {uid for (uid,) in db.query(User.id).filter(User.tenant_id == tenant, User.space_key == space, User.id.in_(ids))}
         codes = {c.lower() for (c,) in db.query(EventAttendee.code).filter(EventAttendee.event_id == event.id, EventAttendee.code.isnot(None))}
         for p in persons:
             uid = str(p["cedula"]).strip()
             if uid in have_att:
                 continue                                         # ya estaba en este evento: no se pisan sus datos (gana la primera alta)
             if uid not in have_user:
-                u = User(id=uid, tenant_id=tenant, **{f: (p.get(f) or None) for f in PERSON_FIELDS})
+                u = person_space.new_user(event, id=uid, **{f: (p.get(f) or None) for f in PERSON_FIELDS})
                 u.set_extras({str(k): str(v) for k, v in (p.get("extra_fields") or {}).items()} if isinstance(p.get("extra_fields"), dict) else {})
                 bd = p.get("birth_date")
                 if bd:
@@ -177,7 +177,7 @@ def apply_changes(db: Session, event: Event, data: dict, tag: Optional[str] = No
         cids = [str(r["client_id"])[:64] for r in logs]
         known = {c for (c,) in db.query(AccessLog.client_id).filter(AccessLog.event_id == event.id, AccessLog.client_id.in_(cids))}
         uids = list({str(r["cedula"]) for r in logs})
-        present = {uid for (uid,) in db.query(User.id).filter(User.tenant_id == tenant, User.id.in_(uids))}
+        present = {uid for (uid,) in db.query(User.id).filter(User.tenant_id == tenant, User.space_key == space, User.id.in_(uids))}
         nuevo = {uid for (uid,) in db.query(AccessLog.user_id).filter(AccessLog.event_id == event.id, AccessLog.record_type == "Nuevo", AccessLog.user_id.in_(uids))}
         for r in logs:
             cid, uid = str(r["client_id"])[:64], str(r["cedula"])
@@ -197,7 +197,7 @@ def apply_changes(db: Session, event: Event, data: dict, tag: Optional[str] = No
     for r in (data.get("print_logs") or []):
         uid, at = str((r or {}).get("cedula") or ""), _when((r or {}).get("printed_at"))
         kind = "pre" if (r or {}).get("kind") == "pre" else "normal"
-        if not uid or at is None or not db.query(User.id).filter(User.id == uid, User.tenant_id == tenant).first():
+        if not uid or at is None or not db.query(User.id).filter(User.id == uid, User.tenant_id == tenant, User.space_key == space).first():
             continue
         if db.query(PrintLog.id).filter(PrintLog.event_id == event.id, PrintLog.user_id == uid, PrintLog.printed_at == at, PrintLog.kind == kind).first():
             continue

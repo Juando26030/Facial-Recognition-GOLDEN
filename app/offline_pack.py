@@ -7,6 +7,7 @@ from app import dependents as deps_mod
 from app import inv_assign
 from app import inv_assign_core as core
 from app import offline_pack_core as pack_core
+from app import person_space
 from app.models import EventAttendee, EventDependent, InventoryDelivery, User
 from app.timeutil import utcnow
 
@@ -28,7 +29,7 @@ def build(db, event) -> dict:
                 dep_done[key] += int(qty or 0)
         attendee_ids = db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id)
         users = [{"id": u.id, "product": inv_assign._holder_value(u, cfg["holder_product"]), "qty": inv_assign._holder_value(u, cfg["holder_qty"])}
-                 for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(attendee_ids))]
+                 for u in person_space.users_q(db, event).filter(User.id.in_(attendee_ids))]
         out["assigned"] = pack_core.assigned_lines(cfg, users, people, own, items, stock, holder_done, dep_done)
     body = json.dumps(out, sort_keys=True, ensure_ascii=False, default=str)
     out["v"] = hashlib.sha1(body.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]

@@ -11,6 +11,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import category_rules, person_history, report_book, testperson
 from app.models import User, AccessLog, EventAttendee, Event, EventFieldConfig, StaffUser
 
@@ -66,7 +67,8 @@ def _event_directory_users(db: Session, event_id: int, tenant_id: str):
     all_ids = testperson.drop_test(attendee_ids | log_ids)          # la persona de prueba nunca sale en el reporte
     if not all_ids:
         return []
-    return db.query(User).filter(User.tenant_id == tenant_id, User.id.in_(all_ids)).all()
+    space = person_space.space_of_event_id(db, event_id)          # opción B: la base de personas de ESTE evento (o de su super evento)
+    return db.query(User).filter(User.tenant_id == tenant_id, User.space_key == space, User.id.in_(all_ids)).all()
 
 
 # Columnas que nunca se quitan aunque estén vacías: identifican a la persona y su estado.

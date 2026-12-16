@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from app import contacts, crypto, digital_fields, dynamic_qr, publicurl, qr_vcard, wallet
-from app.storage import badge_asset_key, get_storage, photo_key
+from app import contacts, crypto, digital_fields, dynamic_qr, enroll, publicurl, qr_vcard, wallet
+from app.storage import badge_asset_key, get_storage
 from app.database import get_db
 from app.models import Event, EventAttendee, User
 from app.routers.certificates_public import _variables_used
@@ -23,7 +23,7 @@ def _resolve(db: Session, token: str):
     event = db.query(Event).filter(Event.id == att.event_id).first() if att else None
     if not att or not event or not event.digital_badge_enabled or event.archived_at is not None or event.data_archived_at is not None:          # R2-2: archivar el evento o su base (L7) cierra también el enlace
         raise HTTPException(status_code=404, detail="Escarapela no encontrada")
-    user = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id).first()
+    user = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id, User.space_key == att.space_key).first()      # 0188: la fila de la persona en el espacio de su inscripción
     if not user:
         raise HTTPException(status_code=404, detail="Escarapela no encontrada")
     return att, event, user
@@ -103,7 +103,7 @@ def digital_badge_data(token: str, request: Request, db: Session = Depends(get_d
     att, event, user = _resolve(db, token)
     category = template_category_for_user(event, db, user.id)
     template = _serialize_template(_get_or_create_template(event, db, category))
-    has_photo = bool(event.badge_bio_photo_allowed) and get_storage().exists(photo_key(event.tenant_id, user.id))      # interruptor de seguridad (A1)
+    has_photo = bool(event.badge_bio_photo_allowed) and enroll.resolve_photo(event.tenant_id, user.id, user.space_key) is not None      # interruptor de seguridad (A1)
     needed = _variables_used(template) | qr_needed_keys(template)
     labels = event.get_optional_labels()
     keys = digital_fields.visible_keys(digital_fields.parse_stored(event.digital_badge_fields), needed, labels)          # A3: sin lista = solo lo que pinta la plantilla y sin correo ni teléfono; con lista = lo que el evento eligió
@@ -173,8 +173,8 @@ def digital_badge_asset(token: str, tenant_id: str, filename: str, db: Session =
 @router.get("/b/{token}/photo")
 def digital_badge_photo(token: str, db: Session = Depends(get_db)):
     _, event, user = _resolve(db, token)
-    key = photo_key(event.tenant_id, user.id)
-    if not event.badge_bio_photo_allowed or not get_storage().exists(key):
+    key = enroll.resolve_photo(event.tenant_id, user.id, user.space_key) if event.badge_bio_photo_allowed else None      # foto del espacio (respaldo: la vieja sin espacio)
+    if not key:
         raise HTTPException(status_code=404, detail="Sin foto")
     content = crypto.read_bytes(key)                       # la foto puede estar cifrada en reposo
     if content is None:

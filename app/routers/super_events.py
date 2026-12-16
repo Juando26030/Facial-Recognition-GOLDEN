@@ -1,13 +1,13 @@
 """Superevento (reunión 2026-09-21, ítem 19): agrupa eventos independientes de un mismo cliente bajo
-un "padre". Cada hijo se maneja totalmente separado (parámetros, registro, reportes) — lo único que
-cruza es el aviso de que una persona ya asistió a un evento hermano."""
+un "padre". Cada hijo se maneja separado (parámetros, registro, reportes), pero desde 0188 (opción B, 15-dic-2026) los eventos de un super evento
+COMPARTEN su base de personas (espacio 's<id>', app/person_space.py): un evento suelto tiene la suya propia. Además se avisa si una persona ya asistió a un evento hermano."""
 from datetime import datetime, timedelta
 from app.timeutil import utcnow
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app import audit_actions, security
+from app import audit_actions, person_space, security
 from app.auth import get_event_for_staff, require_role
 from app.tenant_scope import assert_same_tenant
 from app import event_archive
@@ -153,7 +153,7 @@ def sibling_check(
     attended = sibling_attendance(db, event, user_id)
     if not attended:
         return {"siblings": []}
-    user = db.query(User).filter(User.id == user_id, User.tenant_id == event.tenant_id).first()
+    user = person_space.users_q(db, event).filter(User.id == user_id).first()
     return {
         "siblings": attended,
         "super_event_name": event.super_event.name if event.super_event else "",

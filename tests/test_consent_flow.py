@@ -117,7 +117,7 @@ def _vec(seed):
 def test_a_vector_without_a_registered_acceptance_is_not_used_for_recognition(factory, db):
     ev = factory.event("en_proceso", facial_enabled=True)
     for uid, seed in (("1001", 1), ("2002", 2)):
-        db.add(User(id=uid, tenant_id=ev.tenant_id, first_name=uid, last_name="X", face_encoding=json.dumps(_vec(seed))))
+        db.add(User(id=uid, tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name=uid, last_name="X", face_encoding=json.dumps(_vec(seed))))
         db.flush()
         db.add(EventAttendee(event_id=ev.id, user_id=uid, tenant_id=ev.tenant_id))
     db.commit()
@@ -168,7 +168,7 @@ def _scan(client, ev, **extra):
 def _precalc_event(client, factory, db, company_env):
     ev = _op(client, factory, controller_mode="tercero", organizer_name="Org", organizer_nit="1", organizer_privacy_email="o@o.test", precalculo_autorizado=True)
     for uid, seed in (("1001", 1), ("2002", 2)):
-        db.add(User(id=uid, tenant_id=ev.tenant_id, first_name=uid, last_name="X", face_encoding=json.dumps(_vec(seed))))
+        db.add(User(id=uid, tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name=uid, last_name="X", face_encoding=json.dumps(_vec(seed))))
         db.flush()
         db.add(EventAttendee(event_id=ev.id, user_id=uid, tenant_id=ev.tenant_id))
     db.commit()
@@ -214,7 +214,7 @@ def test_someone_who_rejected_is_never_matched_even_with_a_click(client, factory
     tok = client.post(f"/api/events/{ev.id}/consent-click").json()["click_token"]
     scan.face = _vec(1)
     assert _scan(client, ev, click_token=tok)["result"] == "NO"
-    db.add(User(id="3003", tenant_id=ev.tenant_id, first_name="n", last_name="X", face_encoding=json.dumps(_vec(1))))   # aunque el vector reapareciera
+    db.add(User(id="3003", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="n", last_name="X", face_encoding=json.dumps(_vec(1))))   # aunque el vector reapareciera
     db.flush()
     db.add(EventAttendee(event_id=ev.id, user_id="3003", tenant_id=ev.tenant_id))
     consent.record(db, tenant_id=ev.tenant_id, user_id="3003", event_id=ev.id, version="v", legal_text_hash="d" * 64, accepted=False, adult=True, reason="rejection")
@@ -222,15 +222,36 @@ def test_someone_who_rejected_is_never_matched_even_with_a_click(client, factory
     assert "3003" not in faces.event_index(db, ev, ungated=True).ids
 
 
-def test_rejecting_keeps_the_vector_if_the_person_accepted_in_another_event(client, factory, db, company_env):
+def test_rejecting_keeps_the_vector_if_the_person_accepted_in_another_event_of_the_same_super_event(client, factory, db, company_env):
+    from app.models import SuperEvent
     ev = _op(client, factory)
-    other = factory.event("en_proceso", facial_enabled=True)
-    db.add(User(id="1001", tenant_id=ev.tenant_id, first_name="A", last_name="B", face_encoding=json.dumps(_vec(1))))
+    sup = SuperEvent(tenant_id=ev.tenant_id, name="S")
+    db.add(sup)
+    db.flush()
+    ev.super_event_id = sup.id                                                             # 0188: misma base de personas (espacio 's<super>')
+    other = factory.event("en_proceso", facial_enabled=True, super_event_id=sup.id)
+    db.add(User(id="1001", tenant_id=ev.tenant_id, space_key=f"s{sup.id}", first_name="A", last_name="B", face_encoding=json.dumps(_vec(1))))
     db.commit()
     accept(db, other, "1001")
     t = legal_texts.render(ev)
     client.post(f"/api/events/{ev.id}/consents", json={"entries": [{"id": str(uuid.uuid4()), "user_id": "1001", "decision": "reject", "adult": True, "text_hash": t["hash"], "version": t["version"]}]})
-    assert db.query(User).filter_by(id="1001").first().face_encoding                     # sigue sirviendo en el otro evento
+    db.expire_all()
+    assert db.query(User).filter_by(id="1001").first().face_encoding                     # sigue sirviendo en el otro evento del super evento
+
+
+def test_rejecting_in_a_loose_event_erases_only_that_events_row(client, factory, db, company_env):
+    """0188: aceptar en OTRO evento suelto no salva el vector de este evento (allá es otra fila); y el rechazo aquí no toca la fila del otro."""
+    ev = _op(client, factory)
+    other = factory.event("en_proceso", facial_enabled=True)
+    for e in (ev, other):
+        db.add(User(id="1001", tenant_id=ev.tenant_id, space_key=f"e{e.id}", first_name="A", last_name="B", face_encoding=json.dumps(_vec(1))))
+    db.commit()
+    accept(db, other, "1001")
+    t = legal_texts.render(ev)
+    client.post(f"/api/events/{ev.id}/consents", json={"entries": [{"id": str(uuid.uuid4()), "user_id": "1001", "decision": "reject", "adult": True, "text_hash": t["hash"], "version": t["version"]}]})
+    db.expire_all()
+    assert db.query(User).filter_by(id="1001", space_key=f"e{ev.id}").one().face_encoding is None
+    assert db.query(User).filter_by(id="1001", space_key=f"e{other.id}").one().face_encoding
 
 
 def test_only_a_super_admin_can_authorize_precalculation_and_only_with_the_annex(client, factory):
@@ -285,7 +306,7 @@ def test_enroll_needs_a_registered_acceptance_and_computes_the_vector_in_a_job(c
     ev = _op(client, factory)
     factory.person(ev, "1001", "Ana", "Mora")
     assert _enroll(client, ev).status_code == 403                                           # sin aceptación de la persona no se capta ni se guarda nada
-    assert not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     accept(db, ev, "1001")
     scan.face = _vec(5)
     assert client.get(f"/api/events/{ev.id}/consent-status/1001").json()["face"] == "none"
@@ -294,7 +315,7 @@ def test_enroll_needs_a_registered_acceptance_and_computes_the_vector_in_a_job(c
     db.expire_all()
     u = db.query(User).filter_by(id="1001").one()
     assert u.face_encoding and u.biometric_consent_source == "aceptacion_persona"          # en los tests la cola corre al instante; en producción corre aparte (la puerta no espera)
-    assert enroll.status(db, ev.tenant_id, "1001") == "ready"
+    assert enroll.status(db, ev.tenant_id, "1001", f"e{ev.id}") == "ready"
     assert client.get(f"/api/events/{ev.id}/consent-status/1001").json()["face"] == "ready"
     db.refresh(ev)
     faces.clear_cache()
@@ -310,7 +331,7 @@ def test_enroll_without_a_detectable_face_leaves_nothing_and_a_minor_is_refused(
     scan.face = None
     assert _enroll(client, ev).status_code == 200
     db.expire_all()
-    assert db.query(User).filter_by(id="1001").one().face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001"))      # sin rostro: no queda la foto
+    assert db.query(User).filter_by(id="1001").one().face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))      # sin rostro: no queda la foto
     from datetime import date
     factory.person(ev, "2002", "Beto", "Menor")
     db.query(User).filter_by(id="2002").update({"birth_date": date(date.today().year - 12, 1, 1)})
@@ -329,12 +350,12 @@ def test_revoking_before_the_job_runs_leaves_no_vector_and_no_photo(client, fact
     scan.face = _vec(5)
     monkeypatch.setattr(jobs, "kick", lambda *a, **k: None)                                        # la tarea queda en cola
     assert _enroll(client, ev).status_code == 200
-    assert get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     consent.record(db, tenant_id=ev.tenant_id, user_id="1001", event_id=ev.id, version="r", legal_text_hash="e" * 64, accepted=False, adult=True, reason="revocation")
     db.commit()
     jobs.drain()
     db.expire_all()
-    assert db.query(User).filter_by(id="1001").one().face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert db.query(User).filter_by(id="1001").one().face_encoding is None and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
 
 
 def test_no_match_message_and_nothing_is_stored(client, factory, db, monkeypatch, company_env):

@@ -20,6 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth import get_event_for_staff, require_event_in_progress, require_role, require_role_excluding
+from app import person_space
 from app import area_dwell_svc, audit_actions, cat_restrict, event_history, faces, heavy, person_code, subcat
 from app import event_archive
 from app.database import get_db
@@ -376,7 +377,7 @@ def area_movement_face(
         raise HTTPException(status_code=503, detail="Hay muchos escaneos en cola. Intenta de nuevo en unos segundos.", headers={"Retry-After": "3"})
     if status == "NO_FACE":
         return {"result": "NO", "details": "Rostro no detectado"}
-    user = db.get(User, (uid, event.tenant_id)) if uid else None
+    user = person_space.get(db, event, uid) if uid else None
     if user:
         return _apply_movement(db, event, area, user, direction, confirm, "facial", staff)
     return {"result": "NO", "details": "Ninguna persona de este evento coincide"}
@@ -392,7 +393,7 @@ def area_presence(event_id: int, area_id: int, db: Session = Depends(get_db), st
     last = {}
     for m in db.query(AreaMovement).filter(AreaMovement.area_id.in_(ids)).order_by(AreaMovement.timestamp, AreaMovement.id):
         last[m.user_id] = m
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(list(last.keys()) or [""])).all()}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(list(last.keys()) or [""])).all()}
     rows = [{
         "id": uid, "name": f"{users[uid].first_name or ''} {users[uid].last_name or ''}".strip(),
         "direction": m.direction, "time": m.timestamp.isoformat(),
@@ -446,7 +447,7 @@ def areas_report(event_id: int, db: Session = Depends(get_db), staff: StaffUser 
     event_archive.require_data_open(event, staff)
     area_rows = {a.id: a for a in db.query(EventArea).filter(EventArea.event_id == event.id)}
     areas = {i: subcat.label_of(area_rows, a) for i, a in area_rows.items()}          # «Salón A › Entrada A»
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id)}
+    users = {u.id: u for u in person_space.users_q(db, event)}
     staff_names = {s.id: (s.full_name or s.username) for s in db.query(StaffUser)}
     rows = []
     for m in db.query(AreaMovement).filter(AreaMovement.event_id == event.id).order_by(AreaMovement.timestamp, AreaMovement.id):
@@ -764,7 +765,7 @@ def recent_deliveries(event_id: int, db: Session = Depends(get_db), staff: Staff
     event_archive.require_data_open(event, staff)
     item_rows = {i.id: i for i in db.query(InventoryItem).filter(InventoryItem.event_id == event.id)}
     items = {k: subcat.label_of(item_rows, v) for k, v in item_rows.items()}
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id)}
+    users = {u.id: u for u in person_space.users_q(db, event)}
     rows = db.query(InventoryDelivery).filter(InventoryDelivery.event_id == event.id).order_by(InventoryDelivery.delivered_at.desc(), InventoryDelivery.id.desc()).limit(60).all()
     return [{
         "time": r.delivered_at.isoformat(), "user_id": r.user_id, "batch_id": r.batch_id,
@@ -819,7 +820,7 @@ def inventory_report(event_id: int, db: Session = Depends(get_db), staff: StaffU
     event = get_event_for_staff(event_id, db, staff)
     event_archive.require_data_open(event, staff)
     items = {i.id: i for i in db.query(InventoryItem).filter(InventoryItem.event_id == event.id).order_by(InventoryItem.id)}
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id)}
+    users = {u.id: u for u in person_space.users_q(db, event)}
     staff_names = {s.id: (s.full_name or s.username) for s in db.query(StaffUser)}
     labels = {k: subcat.label_of(items, v) for k, v in items.items()}          # «Comida › Perro»
     deliveries = []

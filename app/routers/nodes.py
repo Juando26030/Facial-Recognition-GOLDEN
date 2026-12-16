@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app import event_lease, node_auth, node_extra, server_keys, versioning
+from app import event_lease, node_auth, node_extra, person_space, server_keys, versioning
 from app.auth import require_role
 from app.tenant_scope import staff_tenant_enforced
 from app.database import get_db
@@ -205,7 +205,7 @@ def node_records(event_id: int, body: dict, request: Request, db: Session = Depe
 
     def exists(uid):
         if uid not in known:
-            known[uid] = db.query(User.id).filter(User.id == uid, User.tenant_id == event.tenant_id).first() is not None
+            known[uid] = db.query(User.id).filter(User.id == uid, User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event)).first() is not None          # 0188: en el espacio del evento de la nube
         return known[uid]
 
     saved_p = saved_c = 0

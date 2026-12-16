@@ -39,7 +39,7 @@ def test_removing_a_person_with_print_history_and_jobs_leaves_nothing_behind(cli
     db.expire_all()
     for model in (EventAttendee, AccessLog, PrintLog, PersonChange):
         assert db.query(model).filter(model.user_id == "1001").count() == 0, model.__name__
-    assert db.query(PrintJob).filter_by(event_id=ev.id).count() == 0 and db.get(User, ("1001", ev.tenant_id)) is None
+    assert db.query(PrintJob).filter_by(event_id=ev.id).count() == 0 and db.query(User).filter_by(id="1001", tenant_id=ev.tenant_id).first() is None
     assert db.query(AreaMovement).count() == 0
 
 
@@ -50,7 +50,8 @@ def test_a_person_in_another_event_keeps_the_user_and_the_other_event_untouched(
     _checkin(client, ev, "1001")
     db.add(PrintLog(tenant_id=ev.tenant_id, user_id="1001", event_id=other.id, printed_at=utcnow())); db.commit()
     r = client.delete(f"/api/users/1001?event_id={ev.id}")
-    assert r.status_code == 200 and r.json()["fully_deleted"] is False
+    assert r.status_code == 200 and r.json()["fully_deleted"] is True          # 0188 (opción B): cada evento suelto tiene su propia fila de la persona; la de este evento se borra
+    assert db.query(User).filter_by(id="1001", tenant_id=ev.tenant_id, space_key=f"e{other.id}").count() == 1          # la del otro evento sigue intacta
     assert db.query(PrintLog).filter_by(event_id=other.id, user_id="1001").count() == 1 and db.query(EventAttendee).filter_by(event_id=other.id).count() == 1
 
 

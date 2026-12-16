@@ -3,6 +3,7 @@ o no tiene correo, no hace nada. El trabajo solo lleva el id del votante (nunca 
 import html
 import logging
 
+from app import person_space
 from app import jobs, publicurl
 from app.database import SessionLocal
 from app.mailer import clean_subject, send_mail
@@ -33,7 +34,7 @@ def run(payload: dict) -> None:
         event = db.get(Event, voter.event_id) if voter is not None else None
         if voter is None or event is None or event.archived_at is not None:
             return
-        user = db.query(User).filter(User.tenant_id == event.tenant_id, User.id == voter.user_id).first()
+        user = person_space.users_q(db, event).filter(User.id == voter.user_id).first()
         to = (user.email or "").strip() if user is not None else ""
         if "@" not in to:
             return

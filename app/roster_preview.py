@@ -5,6 +5,7 @@ Sirve para la carga normal (`normal`: pisa los datos de quien ya existe) y para 
 tiene la suya (app/dependents.py analyze). No escribe nada: solo consultas de lectura. Lo que se muestra es lo que la propia persona que carga trae en su archivo."""
 from app import inv_assign_core as core
 from app import consent as consent_mod
+from app import person_space
 from app.models import EventAttendee, SuppressedPerson, User
 
 FIXED = (("first_name", ("nombres", "nombre")), ("last_name", ("apellidos", "apellido")), ("role", ("cargo",)), ("entity", ("entidad", "empresa")),
@@ -87,7 +88,7 @@ def build(db, event, prepared: dict, mode: str) -> dict:
         for (h,) in db.query(SuppressedPerson.cedula_hash).filter(SuppressedPerson.tenant_id == event.tenant_id, SuppressedPerson.cedula_hash.in_(part)):
             suppressed.update(hashes.get(h, []))
     for part in _chunks(ids, _LOOKUP_CHUNK):
-        for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(part)):
+        for u in person_space.users_q(db, event).filter(User.id.in_(part)):
             users[u.id] = u
         for a in db.query(EventAttendee).filter(EventAttendee.event_id == event.id, EventAttendee.user_id.in_(part)):
             attendees[a.user_id] = a

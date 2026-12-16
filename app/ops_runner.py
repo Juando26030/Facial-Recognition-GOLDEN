@@ -444,9 +444,9 @@ def list_minors() -> str:
     from app.storage import get_storage
     found = []
     with SessionLocal() as db:
-        for u in db.query(User.id, User.tenant_id, User.birth_date, User.face_encoding).filter(User.birth_date.isnot(None)).yield_per(500):
-            if minors.is_minor(u.birth_date) and (u.face_encoding or enroll.has_any_photo(u.tenant_id, u.id)):
-                found.append({"tenant": u.tenant_id, "id": u.id})
+        for u in db.query(User.id, User.tenant_id, User.space_key, User.birth_date, User.face_encoding).filter(User.birth_date.isnot(None)).yield_per(500):
+            if minors.is_minor(u.birth_date) and (u.face_encoding or enroll.has_any_photo(u.tenant_id, u.id, u.space_key)):
+                found.append({"tenant": u.tenant_id, "space": u.space_key, "id": u.id})          # 0188: por fila (cliente, espacio, cédula)
     if not found:
         return "0 menores con datos biométricos"
     key = f"minors-review/{utcnow():%Y%m%dT%H%M%S}.json"
@@ -469,9 +469,9 @@ def export_person_data() -> str:
     out = {"personas": [], "suprimida": False}
     with SessionLocal() as db:
         p = {"u": cedula}
-        for u in db.query(User).filter(User.id == cedula).all():
+        for u in db.query(User).filter(User.id == cedula).order_by(User.tenant_id, User.space_key).all():          # 0188: una fila por espacio (evento suelto o super evento)
             fields = [c for c in ("first_name", "last_name", "role", "entity", "phone", "email", "opt_1", "opt_2", "extra_fields", "birth_date") if getattr(u, c)]
-            out["personas"].append({"campos_con_dato": fields, "tiene_vector_facial": bool(u.face_encoding), "tiene_foto": enroll.has_any_photo(u.tenant_id, u.id),
+            out["personas"].append({"espacio": u.space_key, "campos_con_dato": fields, "tiene_vector_facial": bool(u.face_encoding), "tiene_foto": enroll.has_any_photo(u.tenant_id, u.id, u.space_key),
                                     "es_menor": minors.is_minor(u.birth_date), "biometria_habilitada": u.is_biometric_enabled})
         count = lambda sql: db.execute(text(sql), p).scalar() or 0       # noqa: E731
         out["eventos_inscrito"] = count("SELECT count(*) FROM event_attendees WHERE user_id = :u")
@@ -491,6 +491,18 @@ def export_person_data() -> str:
     return json.dumps(out, ensure_ascii=False)
 
 
+def split_photos() -> str:
+    """0188 (opción B): copia las fotos biométricas viejas (sin espacio) a la carpeta de cada espacio que las usa y borra las viejas cuando la cédula queda completa
+    (scripts/split_person_photos.py). Idempotente; solo conteos. Se corre a mano (`python -m app.ops_runner split-photos`) después de la migración 0188."""
+    from scripts.split_person_photos import split
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        r = split(db, dry_run=os.getenv("SPLIT_DRY_RUN", "") == "1")
+    if r["errors"]:
+        raise RuntimeError(f"separación de fotos con {r['errors']} error(es) (se puede repetir): {json.dumps(r)}")
+    return json.dumps(r)
+
+
 def retry_face_jobs() -> str:
     """Reintenta los cálculos faciales que se agotaron (estado `failed`) o quedaron en curso con el arriendo vencido: vuelven a la cola con los intentos en cero y se despierta a la cola facial."""
     from app import jobs
@@ -506,7 +518,7 @@ def retry_face_jobs() -> str:
 
 
 TASKS = {"backup": lambda: backup_db("hourly"), "backup-daily": lambda: backup_db("daily"), "purge": purge,
-         "archive-events": archive_events, "check-backups": check_backups, "offsite-copy": offsite_copy, "sweep": sweep, "warmup": warmup, "export-consent": export_consent, "bench-vector": bench_vector, "list-minors": list_minors, "export-person-data": export_person_data, "retry-face-jobs": retry_face_jobs, "infra-costs-import": import_infra_costs, "db-health": db_health}
+         "archive-events": archive_events, "check-backups": check_backups, "offsite-copy": offsite_copy, "sweep": sweep, "warmup": warmup, "export-consent": export_consent, "bench-vector": bench_vector, "list-minors": list_minors, "export-person-data": export_person_data, "retry-face-jobs": retry_face_jobs, "split-photos": split_photos, "infra-costs-import": import_infra_costs, "db-health": db_health}
 
 
 def main(task: str) -> int:

@@ -20,7 +20,7 @@ from typing import Iterable, Optional
 
 from sqlalchemy.orm import Session
 
-from app import testperson
+from app import person_space, testperson
 from app.models import PersonChangeLog, User
 from app.timeutil import to_local, utcnow
 
@@ -111,9 +111,11 @@ def staff_names(db: Session, ids: Iterable) -> dict:
 
 
 def history(db: Session, event, user_id: str, limit: int = 100) -> list:
-    """Los cambios de una persona (los más recientes primero). Solo los de ESTE cliente; si el evento se da, los de ese evento y los hechos fuera de un evento."""
+    """Los cambios de una persona (los más recientes primero). Solo los de los eventos del ESPACIO del evento (0188, opción B: el evento suelto o todos los de su
+    super evento): la misma cédula en otro evento suelto es otra persona, con su propio historial."""
     limit = max(1, min(int(limit or 100), HISTORY_PAGE_MAX))
-    rows = (db.query(PersonChangeLog).filter(PersonChangeLog.tenant_id == event.tenant_id, PersonChangeLog.user_id == str(user_id))
+    event_ids = person_space.event_ids_in_space(db, event.tenant_id, person_space.space_of(event)) or [event.id]
+    rows = (db.query(PersonChangeLog).filter(PersonChangeLog.tenant_id == event.tenant_id, PersonChangeLog.user_id == str(user_id), PersonChangeLog.event_id.in_(event_ids))
             .order_by(PersonChangeLog.changed_at.desc(), PersonChangeLog.id.desc()).limit(limit).all())
     names = staff_names(db, (r.changed_by_id for r in rows))
     labels = labels_for(db, event)
@@ -126,7 +128,7 @@ def event_rows(db: Session, event) -> list:
             .order_by(PersonChangeLog.changed_at.asc(), PersonChangeLog.id.asc()).all())
     names = staff_names(db, (r.changed_by_id for r in rows))
     labels = labels_for(db, event)
-    people = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_({r.user_id for r in rows}))} if rows else {}
+    people = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_({r.user_id for r in rows}))} if rows else {}
     out = []
     for r in rows:
         d = _row(r, labels, names)

@@ -103,7 +103,7 @@ def test_roster_download_is_rate_limited_per_user_and_event(client, factory, mon
 
 
 def _seed_people(db, ev, n, first_id):
-    users = [User(id=f"{first_id + i}", tenant_id=ev.tenant_id, first_name=f"Nombre{i}", last_name=f"Apellido{i}", phone="3001234567", email=f"p{i}@example.com", entity="Entidad de prueba S.A.S.")
+    users = [User(id=f"{first_id + i}", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name=f"Nombre{i}", last_name=f"Apellido{i}", phone="3001234567", email=f"p{i}@example.com", entity="Entidad de prueba S.A.S.")
              for i in range(n)]
     db.bulk_save_objects(users)
     db.commit()

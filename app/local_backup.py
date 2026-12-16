@@ -72,7 +72,9 @@ def dump_event(db: Session, event: Event) -> dict:
                 db.rollback()
     people = sorted({str(r["user_id"]) for r in tables.get("event_attendees", []) if r.get("user_id")})
     if people:
-        tables["users"] = _rows(db, Base.metadata.tables["users"], "tenant_id = :t AND id = ANY(:p)", {"t": event.tenant_id, "p": people})
+        from app import person_space          # opción B (0188): solo las personas del espacio del evento
+        tables["users"] = _rows(db, Base.metadata.tables["users"], "tenant_id = :t AND space_key = :s AND id = ANY(:p)",
+                                {"t": event.tenant_id, "s": person_space.space_of(event), "p": people})
     return {"format": "golden-local-backup", "version": 1, "event_id": event.id, "event_code": event.event_code, "cloud_event_id": event.cloud_event_id,
             "tenant_id": event.tenant_id, "tables": tables}
 

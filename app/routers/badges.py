@@ -8,10 +8,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from typing import Optional
 
-from app import audit_actions, category_rules, contacts, crypto, form_client, person_code, publicurl, qr_file_core, reprint
+from app import audit_actions, category_rules, contacts, crypto, enroll, form_client, person_code, person_space, publicurl, qr_file_core, reprint
 from app.timeutil import utcnow
 from app.eventpeople import require_person_of_event
-from app.storage import badge_asset_key, get_storage, photo_key, qr_file_key
+from app.storage import badge_asset_key, get_storage, qr_file_key
 from app import event_archive, event_lease
 from app.database import get_db
 from app import testperson
@@ -396,7 +396,7 @@ def _require_printable(db: Session, event, user_id: str, preprint: bool = False,
         return
     from app.routers.shared_print import _registered, _not_registered_msg
     if not _registered(db, event.id, user_id):
-        raise HTTPException(status_code=403, detail=_not_registered_msg(db, event.tenant_id, user_id))
+        raise HTTPException(status_code=403, detail=_not_registered_msg(db, event, user_id))
 
 
 @router.get("/users/{user_id}/badge-print-data")
@@ -410,7 +410,7 @@ def get_badge_print_data(
     event_archive.require_data_open(event, staff)
     user = require_person_of_event(db, event, user_id)          # primero si es de ESTE evento (404 igual que si no existiera); después si se le puede imprimir
     _require_printable(db, event, user_id, bool(preprint), staff, bool(certificate))
-    has_photo = bool(event.badge_bio_photo_allowed) and get_storage().exists(photo_key(event.tenant_id, user.id))      # interruptor de seguridad (A1): apagado = sin foto biométrica
+    has_photo = bool(event.badge_bio_photo_allowed) and enroll.resolve_photo(event.tenant_id, user.id, person_space.space_of(event)) is not None      # interruptor de seguridad (A1): apagado = sin foto biométrica
     attendee = db.query(EventAttendee).filter_by(event_id=event.id, user_id=user.id).first()
     card_url = ""                                                  # 18-nov-2026: enlace público de la tarjeta de la persona (modo «enlace» del QR); vacío si no hay URL pública configurada
     base = publicurl.base(str(request.base_url))
@@ -442,8 +442,8 @@ def get_user_photo(
     if not event.badge_bio_photo_allowed:
         raise HTTPException(status_code=404, detail="La impresión de la foto biométrica en la escarapela está desactivada en este evento")
     require_person_of_event(db, event, user_id)            # B2: solo la foto de alguien de ESTE evento
-    key = photo_key(event.tenant_id, user_id)
-    if not get_storage().exists(key):
+    key = enroll.resolve_photo(event.tenant_id, user_id, person_space.space_of(event))      # 0188: foto del espacio del evento (respaldo: la vieja sin espacio)
+    if not key:
         raise HTTPException(status_code=404, detail="Esta persona no tiene foto registrada")
     content = crypto.read_bytes(key)                       # la foto puede estar cifrada en reposo
     if content is None:

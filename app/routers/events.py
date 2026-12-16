@@ -4,6 +4,7 @@ from datetime import date
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, field_validator
 
 from app.inputcheck import check_text, check_username, text_validator
@@ -23,7 +24,7 @@ from app.crm import platform_link as crm_link
 from app import coordination, event_history, event_lease, event_roles, notify_hooks, public_slug, person_history
 from app import event_template as event_tpl
 from app import event_template_svc
-from app import pledge, personform, testperson, workday
+from app import pledge, person_space, personform, testperson, workday
 from app.models import EventChangeLog, EventStatusChange, SystemEvent, AccessLog, BadgeTemplate, BulkJob, WebForm, RouletteConfig, RouletteDraw, EVENT_STATUSES, Event, EventAttendee, EventFieldConfig, EventState, EventStaffAuthorization, PrintDevice, PrintLog, PrintRoute, SavedColor, StaffUser, SuperEvent, Tenant
 from app.routers import event_types as event_types_router
 from app.routers.event_docs import delete_event_files
@@ -148,7 +149,8 @@ class EventUpdate(BaseModel):
     review_detail: Optional[bool] = None          # 0143: «Revisar el detalle»
     auto_print_badge: Optional[bool] = None
     auto_register: Optional[bool] = None
-    super_event_id: Optional[int] = None  # ítem 19; null explícito = sacarlo de su superevento
+    super_event_id: Optional[int] = None  # ítem 19; null explícito = sacarlo de su superevento (opción B: mueve a sus personas de base; ver confirm_people_move)
+    confirm_people_move: Optional[bool] = None  # opción B (15-dic-2026): cambiar el super evento mueve a las personas de base; sin true responde 409 con la vista previa
     event_type_id: Optional[int] = None  # Fase 10 (C): null explícito = dejarlo «Sin categoría»
     extra: Optional[Dict[str, Any]] = None      # Fase 2: valores de campos personalizados de la plantilla que se cambian (un valor null borra ese valor); los demás no se tocan
 
@@ -653,6 +655,14 @@ def update_event(
         if sup.archived_at is not None and sup.id != event.super_event_id:          # conservar el que ya tiene (archivado) no estorba; asignar uno archivado nuevo, sí
             raise HTTPException(status_code=400, detail="El superevento está archivado: restáuralo para asignarle eventos")
 
+    moving = "super_event_id" in sent and (sent["super_event_id"] or None) != (event.super_event_id or None)
+    if moving:          # opción B: cambiar el super evento mueve a las personas de base (solo creado/finalizado, con vista previa y confirmación)
+        _assert_people_movable(event, data.status if status_changed else None)
+        if not data.confirm_people_move:
+            preview = _people_move_preview(db, event, sent["super_event_id"])
+            return JSONResponse(status_code=409, content={"detail": "Cambiar el super evento mueve a las personas de este evento: revisa la vista previa y confirma.",
+                                                          "needs_people_move_confirm": True, "people_move": preview})
+
     effective_start = data.start_date if data.start_date is not None else event.start_date
     effective_end = data.end_date if data.end_date is not None else event.end_date
     effective_setup = data.setup_date if data.setup_date is not None else event.setup_date
@@ -660,7 +670,15 @@ def update_event(
 
     extra_patch = event_template_svc.merge_extra(db, event.get_extra(), data.extra) if data.extra is not None else None      # valida ANTES de tocar nada
     history_before = event_history.snapshot(db, event)          # Fase 5: historial por campo (se compara con lo que quede abajo, en el mismo commit)
-    for field, value in data.dict(exclude_unset=True, exclude={"extra"}).items():
+    if moving:          # en la MISMA transacción que el resto del cambio: si algo falla, no queda nada a medias
+        try:
+            moved = person_space.move_event(db, event, event.super_event_id, sent["super_event_id"])
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=400, detail=str(exc))
+        audit_actions.record(db, staff, "people_move", "event", event.id, event.name,
+                             f"{moved['kind']}: {moved['people']} personas, {moved['copied']} copiadas, {moved['merged']} fusionadas, {moved['faces']} con rostro")
+    for field, value in data.dict(exclude_unset=True, exclude={"extra", "super_event_id", "confirm_people_move"}).items():
         setattr(event, field, value)
     if extra_patch is not None:
         event.set_extra(extra_patch)
@@ -682,6 +700,51 @@ def update_event(
     if entering_billing:
         out["survey_email"] = _auto_send_survey(db, event, staff, str(request.base_url))
     return out
+
+
+def _assert_people_movable(event: Event, new_status: Optional[str] = None) -> None:
+    """Puertas para mover un evento a/desde/entre super eventos (opción B, decisiones de Juan David 15-dic-2026)."""
+    event_lease.assert_editable(event)          # en un servidor local: 423 (la nube es de solo lectura)
+    if event.data_archived_at is not None:
+        raise HTTPException(status_code=400, detail="La base de este evento está archivada: restáurala antes de cambiarle el super evento.")
+    if event.status not in person_space.STATUS_MOVABLE or (new_status is not None and new_status not in person_space.STATUS_MOVABLE):
+        raise HTTPException(status_code=400, detail="El evento está en proceso: solo se puede mover a o desde un super evento cuando está «Creado» o «Finalizado».")
+
+
+def _people_move_preview(db: Session, event: Event, new_super_id: Optional[int]) -> dict:
+    """Vista previa (solo conteos, nada de datos personales) de mover a las personas del evento al cambiarle el super evento."""
+    from app.models import User
+    pv = person_space.preview_move(db, event, new_super_id)
+    faces = 0
+    if pv["kind"] != "noop":
+        ids = person_space._ids_of_event(db, event.id, pv["old"])
+        for part in person_space._chunks(ids):
+            faces += db.query(func.count(User.id)).filter(User.tenant_id == event.tenant_id, User.space_key == pv["old"], User.id.in_(part),
+                                                         User.face_encoding.isnot(None)).scalar() or 0
+    names = {}
+    wanted = [i for i in (event.super_event_id, new_super_id) if i]
+    if wanted:
+        names = {i: n for i, n in db.query(SuperEvent.id, SuperEvent.name).filter(SuperEvent.id.in_(wanted))}
+    return {"kind": pv["kind"], "allowed": pv["allowed"], "reason": pv["reason"], "people": pv["people"], "new_in_target": pv["new_in_target"],
+            "merged": pv["merged"], "with_face": pv["with_face"], "faces_left_behind": max(0, faces - pv["with_face"]),
+            "from_super_event": names.get(event.super_event_id), "to_super_event": names.get(new_super_id)}
+
+
+@router.get("/events/{event_id}/people-move-preview")
+def people_move_preview(event_id: int, super_event_id: Optional[int] = None, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
+    """Vista previa de cambiarle el super evento a un evento (opción B): cuántas personas se mueven, cuántas se fusionan con una que ya está en el destino
+    (mandan los datos del super evento) y cuántos rostros no viajan (solo viaja el de quien aceptó en ESTE evento). Sin `super_event_id` = sacarlo del super evento."""
+    event = get_event_for_staff(event_id, db, staff)
+    event_archive.require_data_open(event, staff)
+    if event.archived_at is not None:
+        raise HTTPException(status_code=400, detail="El evento está archivado: restáuralo para editarlo")
+    if super_event_id is not None:
+        sup = db.query(SuperEvent).filter(SuperEvent.id == super_event_id).first()
+        if not sup or sup.tenant_id != event.tenant_id:
+            raise HTTPException(status_code=400, detail="El superevento debe existir y ser del mismo cliente que el evento")
+    if (super_event_id or None) != (event.super_event_id or None):
+        _assert_people_movable(event)
+    return _people_move_preview(db, event, super_event_id)
 
 
 @router.get("/events/{event_id:int}")          # «:int»: sin él esta ruta (incluida ANTES que calendar) se tragaba GET /events/calendar y el calendario respondía 422
@@ -1284,7 +1347,10 @@ def delete_event(
     delete_event_modules(db, event_id)
     queue_svc.delete_event_data(db, event_id)
     db.query(AccessLog).filter(AccessLog.event_id == event_id).update({"event_id": None})
+    space, tenant_id = person_space.space_of(event), event.tenant_id
     db.delete(event)
+    db.flush()
+    person_space.delete_space_if_empty(db, tenant_id, space)          # opción B: la base de personas que ya ningún evento usa se borra (accesos sin evento quedan anónimos)
     db.commit()
     return {"message": "Evento eliminado permanentemente"}
 

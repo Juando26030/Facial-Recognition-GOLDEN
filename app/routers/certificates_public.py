@@ -17,11 +17,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import brandcolor, publicurl, security
 from app.storage import badge_asset_key, get_storage
 from app.auth import get_event_for_staff, require_role_excluding
 from app.database import get_db
-from app.models import Event, EventAttendee, StaffUser, User
+from app.models import Event, EventAttendee, StaffUser
 from app.routers.badges import ALLOWED_IMAGE_EXT, _get_or_create_template, _serialize_template
 
 router = APIRouter()        # público, sin prefijo (/c/<token>)
@@ -72,7 +73,7 @@ def certificate_lookup(token: str, id: str, request: Request, db: Session = Depe
     candidates = [wanted, re.sub(r"[\s.,]", "", wanted)]  # tolera "1.016.100.329" o con espacios
     user = att = None
     for candidate in dict.fromkeys(c for c in candidates if c):
-        u = db.query(User).filter(User.id == candidate, User.tenant_id == event.tenant_id).first()
+        u = person_space.get(db, event, candidate)
         if not u:
             continue
         a = db.query(EventAttendee).filter_by(event_id=event.id, user_id=candidate).first()

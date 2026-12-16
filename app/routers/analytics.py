@@ -6,6 +6,7 @@ from collections import Counter
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import analytics as an, regtime, stats_control
 from app.auth import get_event_for_staff, require_role, require_role_or_client
 from app import event_archive
@@ -27,7 +28,7 @@ def registro_dashboard(db: Session, event: Event, with_origin: bool = False, wit
     for lg in logs:
         first.setdefault(lg.user_id, lg)                       # el primer registro real de cada persona
     ids = set(attendees) | set(first)
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids))} if ids else {}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(ids))} if ids else {}
     total = len(ids)
     done = len(first)
     pending = total - done

@@ -1,22 +1,35 @@
-"""Retención biométrica: 7 días tras finalizar TODOS los eventos de la persona, tope de 180 días, idempotencia y errores de almacenamiento."""
+"""Retención biométrica: 7 días tras finalizar TODOS los eventos del espacio de la persona (0188: por fila cliente+espacio+cédula), tope de 180 días, idempotencia y errores de almacenamiento."""
 from datetime import timedelta
 
-from app import privacy
-from app.models import EventAttendee, User
+from app import person_space, privacy
+from app.models import EventAttendee, SuperEvent, User
 from app.storage import get_storage, photo_key
 from app.timeutil import utcnow
 from tests.conftest import login
 
 
 def _person(db, uid, *events, captured_days_ago=1):
-    tenant = events[0].tenant_id
-    db.add(User(id=uid, tenant_id=tenant, first_name="N", last_name="A", face_encoding="[[0.1]]", biometric_consent_at=utcnow(),
+    """Persona con rostro en el espacio de los eventos dados (todos del MISMO espacio: un evento suelto o los de un super evento)."""
+    tenant, sk = events[0].tenant_id, person_space.space_of(events[0])
+    assert all(person_space.space_of(e) == sk for e in events)
+    db.add(User(id=uid, tenant_id=tenant, space_key=sk, first_name="N", last_name="A", face_encoding="[[0.1]]", biometric_consent_at=utcnow(),
                 biometric_consent_source="kiosko", face_captured_at=utcnow() - timedelta(days=captured_days_ago)))
     db.flush()
     for e in events:
         db.add(EventAttendee(event_id=e.id, user_id=uid, tenant_id=tenant))
-    get_storage().put(photo_key(tenant, uid), b"x")
+    get_storage().put(photo_key(tenant, uid, sk), b"x")
     db.commit()
+
+
+def _super(db, tenant="acme"):
+    from app.models import Tenant
+    if db.get(Tenant, tenant) is None:
+        db.add(Tenant(id=tenant, client_code=f"C{tenant}", name=tenant.upper()))
+        db.flush()
+    sup = SuperEvent(tenant_id=tenant, name="Super")
+    db.add(sup)
+    db.commit()
+    return sup
 
 
 def _finalized(factory, db, days_ago, **kw):
@@ -26,10 +39,11 @@ def _finalized(factory, db, days_ago, **kw):
     return ev
 
 
-def _has(db, uid, tenant="acme"):
+def _has(db, uid, tenant="acme", space=None):
     db.expire_all()
-    u = db.query(User).filter_by(id=uid, tenant_id=tenant).one()
-    return bool(u.face_encoding), get_storage().exists(photo_key(tenant, uid))
+    q = db.query(User).filter_by(id=uid, tenant_id=tenant)
+    u = (q.filter_by(space_key=space) if space else q).one()
+    return bool(u.face_encoding), get_storage().exists(photo_key(tenant, uid, u.space_key))
 
 
 def test_person_in_one_event_is_purged_only_after_7_days(factory, db):
@@ -42,8 +56,9 @@ def test_person_in_one_event_is_purged_only_after_7_days(factory, db):
     assert db.query(User).filter_by(id="1001").one().first_name == "N"                       # todo lo demás se conserva
 
 
-def test_person_in_two_events_waits_for_the_last_one(factory, db):
-    old, open_ev = _finalized(factory, db, 30), factory.event("en_proceso")
+def test_person_in_two_events_of_a_super_event_waits_for_the_last_one(factory, db):
+    sup = _super(db)
+    old, open_ev = _finalized(factory, db, 30, super_event_id=sup.id), factory.event("en_proceso", super_event_id=sup.id)
     _person(db, "1001", old, open_ev)
     assert privacy.purge_expired(db)["people"] == 0 and _has(db, "1001") == (True, True)     # el otro evento sigue abierto
     open_ev.status = "finalizado"
@@ -76,11 +91,22 @@ def test_cap_of_180_days_applies_even_with_an_open_event_and_orphans_only_by_cap
     open_ev = factory.event("en_proceso")
     _person(db, "1001", open_ev, captured_days_ago=181)
     _person(db, "2002", open_ev, captured_days_ago=179)
-    db.add(User(id="3003", tenant_id="acme", first_name="H", last_name="H", face_encoding="[[0.1]]", face_captured_at=utcnow() - timedelta(days=5)))
+    db.add(User(id="3003", tenant_id="acme", space_key="x", first_name="H", last_name="H", face_encoding="[[0.1]]", face_captured_at=utcnow() - timedelta(days=5)))
     db.commit()                                                                                # sin ningún evento: solo el tope la borraría
     r = privacy.purge_expired(db)
     assert (r["people"], r["by_cap"]) == (1, 1)
     assert _has(db, "1001") == (False, False) and _has(db, "2002") == (True, True) and _has(db, "3003")[0] is True
+
+
+def test_two_loose_events_are_two_spaces_and_each_row_has_its_own_clock(factory, db):
+    """0188: la misma cédula en dos eventos sueltos = dos filas; el evento abierto de un espacio NO retiene el rostro del otro espacio."""
+    old, open_ev = _finalized(factory, db, 30), factory.event("en_proceso")
+    _person(db, "1001", old)
+    _person(db, "1001", open_ev)
+    r = privacy.purge_expired(db)
+    assert (r["people"], r["errors"]) == (1, 0)
+    assert _has(db, "1001", space=person_space.space_of(old)) == (False, False)
+    assert _has(db, "1001", space=person_space.space_of(open_ev)) == (True, True)
 
 
 def test_purge_is_idempotent_and_batches(factory, db):
@@ -141,9 +167,10 @@ def test_delete_photos_button_is_admin_only_and_needs_the_event_name(client, fac
 
 def test_a_manual_purge_keeps_people_in_other_open_facial_events_only(client, factory, db):
     factory.staff("admin", "adm1")
-    ev = _finalized(factory, db, 1)
-    open_facial = factory.event("en_proceso", facial_enabled=True)
-    open_plain = factory.event("en_proceso", facial_enabled=False)
+    sup = _super(db)                                                                            # 0188: «otro evento» = del MISMO espacio (super evento)
+    ev = _finalized(factory, db, 1, super_event_id=sup.id)
+    open_facial = factory.event("en_proceso", facial_enabled=True, super_event_id=sup.id)
+    open_plain = factory.event("en_proceso", facial_enabled=False, super_event_id=sup.id)
     _person(db, "1001", ev, open_facial)                                                        # otro evento abierto CON rostro: se conserva
     _person(db, "2002", ev, open_plain)                                                         # otro evento abierto sin rostro: no lo necesita, se borra
     _accept(db, open_facial, "1001")                                                            # (regla 2026-10-06) solo cuenta si aceptó en ese otro evento
@@ -179,14 +206,16 @@ def _accept(db, ev, uid):
 
 
 def test_an_open_event_without_acceptance_does_not_hold_the_face(factory, db):
-    old, open_ev = _finalized(factory, db, 8), factory.event("en_proceso")
+    sup = _super(db)
+    old, open_ev = _finalized(factory, db, 8, super_event_id=sup.id), factory.event("en_proceso", super_event_id=sup.id)
     _person(db, "1001", old, open_ev)
     _accept(db, old, "1001")                                                       # aceptó solo en el que ya cerró hace 8 días
     assert privacy.purge_expired(db)["people"] == 1 and _has(db, "1001") == (False, False)
 
 
 def test_an_open_event_with_acceptance_holds_it_until_that_event_is_also_over_by_7_days_and_reopening_resets(factory, db):
-    old, other = _finalized(factory, db, 30), factory.event("en_proceso")
+    sup = _super(db)
+    old, other = _finalized(factory, db, 30, super_event_id=sup.id), factory.event("en_proceso", super_event_id=sup.id)
     _person(db, "1001", old, other)
     _accept(db, old, "1001")
     _accept(db, other, "1001")
@@ -213,13 +242,25 @@ def test_the_180_day_cap_still_applies_with_an_accepted_open_event(factory, db):
 
 
 def test_manual_event_purge_keeps_people_only_where_they_accepted_in_the_other_open_event(factory, db):
-    ev = factory.event("en_proceso", facial_enabled=True)
-    other = factory.event("en_proceso", facial_enabled=True)
+    sup = _super(db)
+    ev = factory.event("en_proceso", facial_enabled=True, super_event_id=sup.id)
+    other = factory.event("en_proceso", facial_enabled=True, super_event_id=sup.id)
     _person(db, "1001", ev, other)
     _person(db, "2002", ev, other)
     _accept(db, other, "1001")
     r = privacy.purge_event(db, ev)
     assert r["deleted"] == 1 and r["kept_in_other_events"] == 1 and _has(db, "1001") == (True, True) and _has(db, "2002") == (False, False)
+
+
+def test_manual_event_purge_does_not_touch_the_same_id_in_a_loose_event(factory, db):
+    """0188: borrar lo biométrico de un evento suelto no toca la fila (ni la foto) de la misma cédula en otro evento suelto."""
+    ev = factory.event("en_proceso", facial_enabled=True)
+    other = factory.event("en_proceso", facial_enabled=True)
+    _person(db, "1001", ev)
+    _person(db, "1001", other)
+    assert privacy.purge_event(db, ev)["deleted"] == 1
+    assert _has(db, "1001", space=person_space.space_of(ev)) == (False, False)
+    assert _has(db, "1001", space=person_space.space_of(other)) == (True, True)
 
 
 def test_system_status_warns_about_events_that_ended_but_were_never_finalized(factory, db):

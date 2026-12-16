@@ -40,7 +40,7 @@ def test_pure_review_fixes_are_wired():
     assert "_upsert_attendee(db, event.id, user.id, event.tenant_id)\n            db.flush()\n            _linked_code" not in upd          # no se inscribe a nadie solo para sincronizar el código
     assert "categories is not None or not _already_checked_in" in upd and "stored_values" in upd
     ced = api[api.index("def update_user_cedula("):api.index("def update_user_cedula(") + 5000]
-    assert "event_person.in_scope(db, event, old_id, scope_ids)" in ced
+    assert "_person_of_event(db, event, old_id)" in ced and "event_person.rename_in_space(" in ced          # 0188: la persona del evento, renombrada solo en su espacio
     assert "_row_code_is_linked" in api and "el campo enlazado como código no sirve" in api
     rep = _read("app", "routers", "reprint.py")
     assert "reprint.can_decide(event, staff)" in rep.split("def set_mode(")[1].split("@router")[0]

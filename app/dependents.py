@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from fastapi import HTTPException
 from sqlalchemy import func
 
+from app import person_space
 from app import inv_assign_core as core
 from app import testperson
 from app.models import AccessLog, EventAttendee, EventDependent, InventoryDelivery, User
@@ -107,7 +108,7 @@ def search(db, event, q: str, limit: int = 15) -> list:
                 hits.append(r)
                 if len(hits) >= 200:
                     break
-    holders = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(list({h.holder_id for h in hits}) or [""]))}
+    holders = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(list({h.holder_id for h in hits}) or [""]))}
     out, keys = [], set()
     for r in hits:
         k = (r.holder_id, r.person_key)
@@ -200,7 +201,7 @@ def analyze(db, event, titles: list, rows: list, mode: str = "replace", dep_prod
     # muestra repartida: hasta 10 titulares del archivo (de punta a punta), con sus dependientes tal como quedarían
     ok_holders = list(dict.fromkeys(p["holder"] for p in ok))
     sample_h = [ok_holders[i] for i in core.sample_indices(len(ok_holders))]
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(sample_h or [""]))}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(sample_h or [""]))}
     by_holder_after = defaultdict(list)
     for r in after_rows:
         if r["holder"] in sample_h:

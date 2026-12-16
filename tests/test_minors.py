@@ -68,7 +68,7 @@ def test_a_minor_is_registered_without_face_and_blocked(client, factory, db, eng
     u = db.query(User).filter_by(id="2002").one()
     assert u.face_encoding is None and u.is_biometric_enabled is False
     from app.storage import get_storage, photo_key
-    assert not get_storage().exists(photo_key(ev.tenant_id, "2002"))                  # ni la foto se guardó
+    assert not get_storage().exists(photo_key(ev.tenant_id, "2002", f"e{ev.id}"))                  # ni la foto se guardó
     turns_18_tomorrow = date.fromordinal(date.today().toordinal() + 1)
     birth = date(turns_18_tomorrow.year - 18, turns_18_tomorrow.month, turns_18_tomorrow.day) if not (turns_18_tomorrow.month == 2 and turns_18_tomorrow.day == 29) else date(turns_18_tomorrow.year - 18, 2, 28)
     assert "minor" in _register(client, ev, "4004", birth=birth.isoformat()).json()   # cumple 18 mañana: hoy sigue siendo menor
@@ -89,7 +89,7 @@ def test_the_consent_screen_never_applies_to_a_minor_and_the_roster_flags_them(c
 def test_a_minor_with_a_vector_is_never_recognized_even_with_acceptance_or_click(factory, db):
     ev = factory.event("en_proceso", facial_enabled=True, controller_mode="tercero", organizer_name="O", organizer_nit="1", organizer_privacy_email="o@o.test", precalculo_autorizado=True)
     for uid, ok in (("1001", True), ("2002", False)):
-        db.add(User(id=uid, tenant_id=ev.tenant_id, first_name=uid, last_name="X", face_encoding=json.dumps(np.random.default_rng(int(uid)).normal(0, 0.1, 128).tolist()), is_biometric_enabled=ok))
+        db.add(User(id=uid, tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name=uid, last_name="X", face_encoding=json.dumps(np.random.default_rng(int(uid)).normal(0, 0.1, 128).tolist()), is_biometric_enabled=ok))
         db.flush()
         db.add(EventAttendee(event_id=ev.id, user_id=uid, tenant_id=ev.tenant_id))
     db.commit()
@@ -138,7 +138,7 @@ def test_bulk_roster_birth_column_blocks_minors_and_requires_a_date_for_a_face(c
     assert by["2002"].face_encoding is None and by["2002"].is_biometric_enabled is False and by["2002"].birth_date is not None
     assert by["3003"].face_encoding is None                                                  # con foto pero sin fecha de nacimiento: no se conserva el rostro
     from app.storage import get_storage, photo_key
-    assert get_storage().exists(photo_key(ev.tenant_id, "1001")) and not get_storage().exists(photo_key(ev.tenant_id, "2002")) and not get_storage().exists(photo_key(ev.tenant_id, "3003"))
+    assert get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}")) and not get_storage().exists(photo_key(ev.tenant_id, "2002", f"e{ev.id}")) and not get_storage().exists(photo_key(ev.tenant_id, "3003", f"e{ev.id}"))
     assert any("menor de 18" in str(e) for e in r.json().get("errors", [])) and any("no fecha de nacimiento" in str(e) for e in r.json().get("errors", []))
 
 
@@ -148,8 +148,8 @@ def test_list_minors_reports_but_deletes_nothing(db, factory, capsys, monkeypatc
     if now:
         monkeypatch.setattr(ops_runner, "utcnow", lambda: now)
     ev = factory.event("en_proceso", facial_enabled=True)
-    db.add(User(id="2002", tenant_id=ev.tenant_id, first_name="N", last_name="X", face_encoding="[[0.1]]", birth_date=date.fromisoformat(_years_ago(12)), is_biometric_enabled=True))
-    db.add(User(id="3003", tenant_id=ev.tenant_id, first_name="N", last_name="X", face_encoding="[[0.1]]", birth_date=date.fromisoformat(_years_ago(40))))
+    db.add(User(id="2002", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="N", last_name="X", face_encoding="[[0.1]]", birth_date=date.fromisoformat(_years_ago(12)), is_biometric_enabled=True))
+    db.add(User(id="3003", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="N", last_name="X", face_encoding="[[0.1]]", birth_date=date.fromisoformat(_years_ago(40))))
     db.commit()
     assert ops_runner.main("list-minors") == 0
     out = capsys.readouterr().out
@@ -173,9 +173,9 @@ def test_bulk_zip_photos_are_stored_under_the_persons_key_so_the_purge_finds_the
     csv = "\n".join(["id,nombres,apellidos,fecha de nacimiento", "1001,Ana,Adulta,1990-04-02", ""]).encode()
     r = client.post("/api/bulk_register", data={"event_id": str(ev.id), "photos_authorized": "true"}, files={"roster_file": ("b.csv", csv, "text/csv"), "zip_file": ("f.zip", buf.getvalue(), "application/zip")})
     assert r.status_code == 200, r.text
-    assert get_storage().exists(photo_key(ev.tenant_id, "1001")) and not get_storage().exists(photo_key(ev.tenant_id, "1001.jpg"))
+    assert get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}")) and not get_storage().exists(photo_key(ev.tenant_id, "1001.jpg", f"e{ev.id}"))
     from app import privacy
-    assert privacy.purge_person(db, ev.tenant_id, "1001") is True and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert privacy.purge_person(db, ev, "1001") is True and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
 
 
 def test_rule_a_bulk_photo_gets_its_vector_only_after_the_person_accepts_and_photo_only_is_purged(client, factory, db, engine, monkeypatch):
@@ -196,7 +196,7 @@ def test_rule_a_bulk_photo_gets_its_vector_only_after_the_person_accepts_and_pho
     r = client.post("/api/bulk_register", data={"event_id": str(ev.id), "photos_authorized": "true"}, files={"roster_file": ("b.csv", csv, "text/csv"), "zip_file": ("f.zip", buf.getvalue(), "application/zip")})
     assert r.status_code == 200 and any("NO se calcula todavía" in str(e) for e in r.json().get("errors", []))
     db.expire_all()
-    assert db.query(User).filter_by(id="1001").one().face_encoding is None and get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert db.query(User).filter_by(id="1001").one().face_encoding is None and get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))
     t = legal_texts.render(ev)
     body = {"entries": [{"id": str(uuid.uuid4()), "user_id": "1001", "decision": "accept", "adult": True, "text_hash": t["hash"], "version": t["version"]}]}
     assert client.post(f"/api/events/{ev.id}/consents", json=body).status_code == 200
@@ -206,4 +206,4 @@ def test_rule_a_bulk_photo_gets_its_vector_only_after_the_person_accepts_and_pho
     ev.status, ev.finalized_at = "finalizado", utcnow() - timedelta(days=8)
     db.commit()
     privacy.purge_expired(db)
-    assert not get_storage().exists(photo_key(ev.tenant_id, "2002")) and not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert not get_storage().exists(photo_key(ev.tenant_id, "2002", f"e{ev.id}")) and not get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{ev.id}"))

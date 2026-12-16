@@ -28,7 +28,7 @@ def test_diff_trims_long_values():
 
 
 def test_snapshot_reads_text_fields_and_optionals_only():
-    u = User(id="1", tenant_id="acme", first_name="Ana", last_name="P", role="Jefe", email="a@x.com")
+    u = User(id="1", tenant_id="acme", space_key="e1", first_name="Ana", last_name="P", role="Jefe", email="a@x.com")
     u.set_extras({"opcional_1": "Cali", "otra_cosa": "no"})
     snap = ph.snapshot(u)
     assert snap["first_name"] == "Ana" and snap["opcional_1"] == "Cali" and "otra_cosa" not in snap

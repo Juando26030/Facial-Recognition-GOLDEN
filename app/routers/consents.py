@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import localmode
-from app import acceptmail, audit_actions, biometric_setup, event_history, consent, consent_receipt, enroll, faces, jobs, legal_texts, privacy, status_changes
+from app import acceptmail, audit_actions, biometric_setup, event_history, consent, consent_receipt, enroll, faces, jobs, legal_texts, person_space, privacy, status_changes
 from app.timeutil import utcnow
 from app.auth import get_event_for_staff, require_role, require_role_excluding
 from app import event_archive
@@ -41,9 +41,10 @@ def consent_status(event_id: int, user_id: str, db: Session = Depends(get_db), s
     event = get_event_for_staff(event_id, db, staff)
     event_archive.require_data_open(event, staff)
     last = consent.latest(db, event.tenant_id, user_id, event.id)
-    blocked = consent.biometric_blocked(db, event.tenant_id, user_id)
+    sk = person_space.space_of(event)
+    blocked = consent.biometric_blocked(db, event.tenant_id, user_id, sk)
     return {"accepted": not blocked and consent.has_acceptance(db, event.tenant_id, user_id, event.id), "last": last.reason if last else None, "mode": event.consent_prompt_mode, "blocked": blocked,
-            "face": enroll.status(db, event.tenant_id, user_id), "verify": consent.web_pending(db, event.tenant_id, user_id, event.id)}
+            "face": enroll.status(db, event.tenant_id, user_id, sk), "verify": consent.web_pending(db, event.tenant_id, user_id, event.id)}
 
 
 MAX_AGE = timedelta(days=8)           # un dispositivo sin red puede sincronizar hasta 7 días después del evento
@@ -73,6 +74,7 @@ def record_consents(event_id: int, data: dict, db: Session = Depends(get_db), st
         raise HTTPException(status_code=400, detail=f"Envía entre 1 y {MAX_BATCH} registros")
     rmap = _roster_map(db, event) if any(e.get("h") and not e.get("user_id") for e in entries if isinstance(e, dict)) else {}
     inserted = duplicated = unknown = doubtful = after_revert = 0
+    sk = person_space.space_of(event)                                          # 0188: la persona de ESTE evento (su espacio)
     reverted_at = event.sync_revert[0] if event.sync_revert else None          # devuelto a «Creado»: se guardan SIEMPRE (son la prueba de la PERSONA), solo se cuentan los dudosos y los posteriores
     for e in entries:
         e = e if isinstance(e, dict) else {}
@@ -90,7 +92,7 @@ def record_consents(event_id: int, data: dict, db: Session = Depends(get_db), st
             raise HTTPException(status_code=400, detail="Cada registro necesita un identificador UUID generado en el dispositivo")
         if not uid or not re.fullmatch(r"[0-9a-f]{64}", text_hash) or e.get("decision") not in ("accept", "reject"):
             raise HTTPException(status_code=400, detail="Registro incompleto")
-        accepted = e["decision"] == "accept" and bool(e.get("adult")) and not consent.biometric_blocked(db, event.tenant_id, uid)      # un menor nunca queda como aceptado
+        accepted = e["decision"] == "accept" and bool(e.get("adult")) and not consent.biometric_blocked(db, event.tenant_id, uid, sk)      # un menor nunca queda como aceptado
         ok = consent.record(db, tenant_id=event.tenant_id, user_id=uid, event_id=event.id, version=str(e.get("version") or "")[:40] or legal_texts.render(event)["version"],
                             legal_text_hash=text_hash, accepted=accepted, adult=bool(e.get("adult")), reason="consent" if accepted else "rejection",
                             device=(str(e.get("device") or f"staff:{staff.id}"))[:120], entry_id=entry_id, at=_when(e.get("at")))
@@ -104,9 +106,10 @@ def record_consents(event_id: int, data: dict, db: Session = Depends(get_db), st
             consent_receipt.enqueue(db, entry_id, event.tenant_id, event.id, uid, consent_receipt.channel_of(str(e.get("device") or "")))      # constancia por correo (si tiene correo); en segundo plano
         if ok and accepted:                                     # volvió a aceptar tras una revocación: el reconocimiento vuelve a estar habilitado para esta persona (adulta)
             enroll.maybe_enqueue(db, event.tenant_id, uid, event.id)      # si ya tenía una foto guardada, ahora sí se calcula su vector
-            db.execute(text("UPDATE users SET is_biometric_enabled = true WHERE id = :u AND tenant_id = :t AND is_biometric_enabled = false"), {"u": uid, "t": event.tenant_id})
-        if ok and not accepted and not consent.has_any_acceptance(db, event.tenant_id, uid):
-            privacy.purge_person(db, event.tenant_id, uid)      # regla A: quien no acepta no conserva un vector pre-calculado (ni su foto); purge_person hace el commit
+            db.execute(text("UPDATE users SET is_biometric_enabled = true WHERE id = :u AND tenant_id = :t AND space_key = :s AND is_biometric_enabled = false"),
+                       {"u": uid, "t": event.tenant_id, "s": sk})
+        if ok and not accepted and not consent.has_any_acceptance(db, event.tenant_id, uid, sk):
+            privacy.purge_person(db, event, uid)      # regla A: quien no acepta no conserva un vector pre-calculado (ni su foto) EN ESTE ESPACIO; purge_person hace el commit
     db.commit()
     if inserted:
         jobs.kick(pool="faces")
@@ -186,17 +189,19 @@ def enroll_face(event_id: int, user_id: str = Form(...), file: UploadFile = File
     uid = re.sub(r"[\s.]", "", user_id)
     if not event.facial_enabled:
         raise HTTPException(status_code=409, detail="Este evento no usa reconocimiento facial")
-    if consent.biometric_blocked(db, event.tenant_id, uid) or not consent.has_acceptance(db, event.tenant_id, uid, event.id):
+    sk = person_space.space_of(event)
+    if consent.biometric_blocked(db, event.tenant_id, uid, sk) or not consent.has_acceptance(db, event.tenant_id, uid, event.id):
         raise HTTPException(status_code=403, detail="Sin autorización registrada de la persona: no se capta su rostro")
-    if not db.query(User.id).filter(User.id == uid, User.tenant_id == event.tenant_id).first():
+    if not db.query(User.id).filter(User.id == uid, User.tenant_id == event.tenant_id, User.space_key == sk).first():
         raise HTTPException(status_code=404, detail="Persona no encontrada")
     try:
         arr = BiometricEngine.process_image_stream(file.file.read())
     except Exception:  # noqa: BLE001 — imagen ilegible
         raise HTTPException(status_code=400, detail="La imagen no es válida")
-    crypto.save_image(Image.fromarray(arr), photo_key(event.tenant_id, uid))
-    get_storage().delete(enroll.pending_photo_key(event.tenant_id, uid))          # una selfie pendiente vieja no debe pisar esta foto al verificar a la persona (revisión 23-nov, A5)
-    db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE id = :u AND tenant_id = :t"), {"n": utcnow(), "u": uid, "t": event.tenant_id})      # 0C (E5): arranca el reloj de retención aunque el vector aún no exista
+    crypto.save_image(Image.fromarray(arr), photo_key(event.tenant_id, uid, sk))
+    get_storage().delete(enroll.pending_photo_key(event.tenant_id, uid, sk))          # una selfie pendiente vieja no debe pisar esta foto al verificar a la persona (revisión 23-nov, A5)
+    db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE id = :u AND tenant_id = :t AND space_key = :s"),
+               {"n": utcnow(), "u": uid, "t": event.tenant_id, "s": sk})      # 0C (E5): arranca el reloj de retención aunque el vector aún no exista
     jobs.enqueue(db, "face_enroll", {"tenant_id": event.tenant_id, "uref": jobs.person_ref(uid), "event_id": event.id}, max_attempts=3)
     db.commit()
     jobs.kick(pool="faces")
@@ -216,7 +221,7 @@ def verify_web_acceptance(event_id: int, user_id: str, db: Session = Depends(get
         raise HTTPException(status_code=404, detail="Esta persona no tiene una aceptación pendiente de verificar")
     if row.verified_at is None:
         row.verified_at, row.verified_by_staff_id = utcnow(), staff.id
-        enroll.promote_pending(db, event.tenant_id, uid, event.id)          # hallazgo 5: la selfie que esperaba verificación pasa a ser la foto de registro
+        enroll.promote_pending(db, event.tenant_id, uid, event.id, person_space.space_of(event))          # hallazgo 5: la selfie que esperaba verificación pasa a ser la foto de registro
         faces_version.bump(db, event_ids=[event.id])
         db.commit()
     return {"verified": True}

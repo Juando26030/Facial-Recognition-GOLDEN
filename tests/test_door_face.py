@@ -82,10 +82,10 @@ def test_a_second_scan_of_someone_already_inside_does_not_duplicate(client, db, 
 
 def test_nothing_is_stored_from_the_frame(client, db, station, monkeypatch):
     _ranked(monkeypatch, "NO_MATCH", [])
-    before = {u.id: (u.face_encoding, get_storage().exists(photo_key(station.tenant_id, u.id))) for u in db.query(User)}
+    before = {u.id: (u.face_encoding, get_storage().exists(photo_key(station.tenant_id, u.id, u.space_key))) for u in db.query(User)}
     _scan(client, station)
     db.expire_all()
-    assert {u.id: (u.face_encoding, get_storage().exists(photo_key(station.tenant_id, u.id))) for u in db.query(User)} == before
+    assert {u.id: (u.face_encoding, get_storage().exists(photo_key(station.tenant_id, u.id, u.space_key))) for u in db.query(User)} == before
 
 
 def test_the_real_matrix_only_recognizes_people_who_accepted(client, db, station, monkeypatch):
@@ -135,7 +135,7 @@ def test_the_door_endpoint_runs_in_the_biometric_service():
 
 # ------------------------------------------------------------------------------------------------------------------------------------ supervisión y contador
 def test_staff_see_recent_entries_with_the_registration_photo_and_can_revert_one(client, db, station, monkeypatch):
-    get_storage().put(photo_key(station.tenant_id, "1001"), _jpg())
+    get_storage().put(photo_key(station.tenant_id, "1001", f"e{station.id}"), _jpg())
     _ranked(monkeypatch, "MATCH", [("1001", 0.30)])
     _scan(client, station)
     entries = client.get(f"/api/events/{station.id}/door-face/recent").json()["entries"]
@@ -155,8 +155,8 @@ def test_the_photo_is_only_for_recent_face_entries(client, db, station):
     old = AccessLog(tenant_id=station.tenant_id, user_id="1002", record_type="Existente", event_id=station.id, registration_method="rostro_autoservicio", timestamp=utcnow() - timedelta(hours=13))
     db.add_all([other, old])
     db.commit()
-    get_storage().put(photo_key(station.tenant_id, "1001"), _jpg())
-    get_storage().put(photo_key(station.tenant_id, "1002"), _jpg())
+    get_storage().put(photo_key(station.tenant_id, "1001", f"e{station.id}"), _jpg())
+    get_storage().put(photo_key(station.tenant_id, "1002", f"e{station.id}"), _jpg())
     assert client.get(f"/api/events/{station.id}/door-face/photo/{other.id}").status_code == 404
     assert client.get(f"/api/events/{station.id}/door-face/photo/{old.id}").status_code == 404
 
@@ -193,7 +193,7 @@ def test_the_self_service_page_has_both_buttons_and_hides_the_face_one_offline(c
 
 # ------------------------------------------------------------------------------------------------------------------------------------ correcciones tras la prueba en staging
 def test_someone_already_inside_sees_ya_habias_ingresado_and_the_strip_marks_it(client, db, station, monkeypatch):
-    get_storage().put(photo_key(station.tenant_id, "1001"), _jpg())
+    get_storage().put(photo_key(station.tenant_id, "1001", f"e{station.id}"), _jpg())
     db.add(AccessLog(tenant_id=station.tenant_id, user_id="1001", record_type="Existente", event_id=station.id, registration_method="tradicional"))      # entró antes por cédula
     db.commit()
     _ranked(monkeypatch, "MATCH", [("1001", 0.30)])
@@ -225,7 +225,7 @@ def test_parameters_warn_that_there_is_no_liveness_check_while_the_door_is_on(cl
 
 
 def test_after_a_revert_the_person_can_enter_again_by_face_and_the_new_entry_is_marked(client, db, station, monkeypatch):
-    get_storage().put(photo_key(station.tenant_id, "1001"), _jpg())
+    get_storage().put(photo_key(station.tenant_id, "1001", f"e{station.id}"), _jpg())
     _ranked(monkeypatch, "MATCH", [("1001", 0.30)])
     assert _scan(client, station).json()["result"] == "OK"
     first = client.get(f"/api/events/{station.id}/door-face/recent").json()["entries"][0]

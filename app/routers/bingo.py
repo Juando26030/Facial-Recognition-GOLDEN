@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import audit_actions, bingo_core as core, display_rest, event_archive, publicurl, testperson
 from app.auth import get_event_for_staff, require_role
 from app.crm.pdfdoc import PAGE_H, PAGE_W, Doc, text_width
@@ -316,7 +317,7 @@ def add_external(event_id: int, body: ExternalIn, request: Request, db: Session 
     if uid:
         if uid.upper() == testperson.TEST_ID:
             raise HTTPException(status_code=400, detail="La persona de prueba no juega")
-        u = db.query(User).filter(User.tenant_id == event.tenant_id, User.id == uid).first()
+        u = person_space.users_q(db, event).filter(User.id == uid).first()
         if u is None:
             raise HTTPException(status_code=404, detail="Esa persona no está en el evento")
         name = name or f"{u.first_name or ''} {u.last_name or ''}".strip()

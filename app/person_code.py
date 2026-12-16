@@ -13,6 +13,7 @@ from typing import Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app.models import Event, EventAttendee, User
 
 MAX_CODE_LENGTH = 64
@@ -54,7 +55,7 @@ def validate(db: Session, event: Event, code, user_id: Optional[str] = None) -> 
         raise CodeError(f"«{code[:20]}» no es un código válido: escribe el código real de la persona")
     if user_id is not None and code.lower() == str(user_id).strip().lower():
         raise CodeError("El código no puede ser igual a la identificación de la persona")
-    taken_by_id = db.query(User.id).filter(User.tenant_id == event.tenant_id, func.lower(User.id) == code.lower()).first()
+    taken_by_id = db.query(User.id).filter(User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), func.lower(User.id) == code.lower()).first()
     if taken_by_id:
         raise CodeError("Ese código es igual a una identificación ya registrada: usa otro")
     holder = _holder(db, event, code)
@@ -113,7 +114,7 @@ def search_mode(event: Event, module: str) -> str:
 
 def find_user(db: Session, event: Event, value, module: str = "registro") -> Tuple[Optional[User], str]:
     """Busca a la persona por lo que trae el escaneo o lo digitado, según el modo de ESA pantalla (`module`: registro | inventario | zonas).
-    Devuelve (User | None, vía) con vía = 'id' | 'code' | ''. La identificación puede ser de cualquier persona del cliente; el código, solo de este evento."""
+    Devuelve (User | None, vía) con vía = 'id' | 'code' | ''. La identificación puede ser de cualquier persona del ESPACIO del evento (el evento suelto o su super evento, app/person_space.py); el código, solo de este evento."""
     value = normalize(value)
     if not value:
         return None, ""
@@ -121,10 +122,10 @@ def find_user(db: Session, event: Event, value, module: str = "registro") -> Tup
 
     def by_code():
         row = _holder(db, event, value)
-        return db.query(User).filter(User.id == row.user_id, User.tenant_id == event.tenant_id).first() if row else None
+        return person_space.users_q(db, event).filter(User.id == row.user_id).first() if row else None
 
     def by_id():
-        return db.query(User).filter(User.id == value, User.tenant_id == event.tenant_id).first()
+        return person_space.users_q(db, event).filter(User.id == value).first()
 
     if mode == "code_only":          # 0168: solo por código (lo que se ESCANEA o se escribe en el buscador)
         user = by_code()
@@ -254,7 +255,7 @@ def backfill_from_link(db: Session, event: Event) -> dict:
     out = {"updated": 0, "skipped": 0}
     if not key:
         return out
-    rows = db.query(EventAttendee, User).join(User, (User.id == EventAttendee.user_id) & (User.tenant_id == EventAttendee.tenant_id)).filter(EventAttendee.event_id == event.id).all()
+    rows = db.query(EventAttendee, User).join(User, person_space.join_on(EventAttendee)).filter(EventAttendee.event_id == event.id).all()
     owner = {(a.code or "").lower(): a.user_id for a, _u in rows if a.code}
     ids = {u.id.lower() for _a, u in rows}
     for att, user in rows:
@@ -266,7 +267,7 @@ def backfill_from_link(db: Session, event: Event) -> dict:
         bad = (len(value) > MAX_CODE_LENGTH or is_placeholder(value) or low == user.id.lower() or (holder and holder != att.user_id)
                or (low in ids))        # igual a una identificación de alguien del evento
         if not bad:
-            clash = db.query(User.id).filter(User.tenant_id == event.tenant_id, func.lower(User.id) == low).first()
+            clash = db.query(User.id).filter(User.tenant_id == event.tenant_id, User.space_key == person_space.space_of(event), func.lower(User.id) == low).first()
             bad = bool(clash)
         if bad:
             out["skipped"] += 1

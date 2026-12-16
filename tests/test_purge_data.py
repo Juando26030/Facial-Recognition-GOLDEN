@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app import consent, faces
 from app.models import AccessLog, AuditConsentLog, EventAttendee, FormPayment, FormSubmission, PrintLog, SystemEvent, User, WebForm
-from app.storage import form_file_key, get_storage, photo_key
+from app.storage import form_file_key, get_storage, legacy_photo_key, photo_key
 from tests.conftest import accept, login
 
 
@@ -14,8 +14,11 @@ def _setup(client, factory, db, role="admin"):
     factory.staff(role, "adm")
     ev = factory.event("en_proceso", facial_enabled=True)
     other = factory.event("en_proceso", facial_enabled=True)
-    db.add(User(id="1001", tenant_id=ev.tenant_id, first_name="Ana", last_name="Mora", email="ana@x.test", phone="3001112233", role="VIP", face_encoding=json.dumps([0.1] * 128)))
-    db.add(User(id="2002", tenant_id=ev.tenant_id, first_name="Luis", last_name="Paz"))
+    for e in (ev, other):                                                  # 0188: dos eventos sueltos = dos espacios; la misma cédula tiene una fila (y una foto) en cada uno
+        db.add(User(id="1001", tenant_id=ev.tenant_id, space_key=f"e{e.id}", first_name="Ana", last_name="Mora", email="ana@x.test", phone="3001112233", role="VIP",
+                    face_encoding=json.dumps([0.1] * 128)))
+        get_storage().put(photo_key(ev.tenant_id, "1001", f"e{e.id}"), b"JPEG")
+    db.add(User(id="2002", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="Luis", last_name="Paz"))
     db.flush()
     for e in (ev, other):
         db.add(EventAttendee(event_id=e.id, user_id="1001", tenant_id=ev.tenant_id))
@@ -23,7 +26,7 @@ def _setup(client, factory, db, role="admin"):
     db.add(AccessLog(tenant_id=ev.tenant_id, user_id="1001", event_id=ev.id, record_type="Existente", registration_method="biometrico", client_id="c1"))
     db.add(AccessLog(tenant_id=ev.tenant_id, user_id="2002", event_id=ev.id, record_type="Existente", registration_method="qr", client_id="c2"))
     db.add(PrintLog(tenant_id=ev.tenant_id, user_id="1001", event_id=ev.id))
-    get_storage().put(photo_key(ev.tenant_id, "1001"), b"JPEG")
+    get_storage().put(legacy_photo_key(ev.tenant_id, "1001"), b"JPEG")      # y la foto vieja (sin espacio) de antes de 0188
     db.commit()
     accept(db, ev, "1001")
     login(client, "adm")
@@ -59,15 +62,17 @@ def test_only_admin_and_up_can_purge_and_it_must_be_confirmed(client, factory, d
 
 
 def test_revocation_deletes_vector_and_photo_records_it_and_keeps_the_person(client, factory, db):
-    ev, _ = _setup(client, factory, db)
+    ev, other = _setup(client, factory, db)
     r = _purge(client, ev, "biometric")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["had_biometrics"] is True and body["scope"] == "biometric" and any("copias de seguridad" in x for x in body["not_immediate"])
     db.expire_all()
-    u = db.query(User).filter_by(id="1001").one()
-    assert u.face_encoding is None and u.is_biometric_enabled is False and u.first_name == "Ana"           # sigue siendo una persona: entra por cédula/QR
-    assert not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    rows = db.query(User).filter_by(id="1001").all()
+    assert len(rows) == 2 and body["spaces"] == 2                                                         # decisión de Juan David: el derecho del titular aplica a TODOS los espacios
+    assert all(u.face_encoding is None and u.is_biometric_enabled is False and u.first_name == "Ana" for u in rows)      # sigue siendo una persona: entra por cédula/QR
+    assert not any(get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{e.id}")) for e in (ev, other))
+    assert not get_storage().exists(legacy_photo_key(ev.tenant_id, "1001"))
     last = consent.latest(db, ev.tenant_id, "1001", ev.id)
     assert last.reason == "revocation" and not consent.has_acceptance(db, ev.tenant_id, "1001", ev.id)
     assert db.query(AuditConsentLog).filter_by(user_id="1001", reason="consent").count() == 1             # la prueba de que aceptó SE CONSERVA
@@ -84,10 +89,11 @@ def test_full_purge_removes_personal_data_anonymizes_logs_and_keeps_proof_and_pa
     version_before = client.get(f"/api/events/{ev.id}/local-roster").headers["etag"]
     assert _purge(client, ev, "all").status_code == 200
     db.expire_all()
-    assert db.query(User).filter_by(id="1001").first() is None                                           # nombre, correo, teléfono, extras: fuera
+    assert db.query(User).filter_by(id="1001").first() is None                                           # nombre, correo, teléfono, extras: fuera (de TODOS los espacios)
     assert db.query(EventAttendee).filter_by(user_id="1001").count() == 0                                # de TODOS los eventos
     assert db.query(PrintLog).filter_by(user_id="1001").count() == 0
-    assert not get_storage().exists(photo_key(ev.tenant_id, "1001"))
+    assert not any(get_storage().exists(photo_key(ev.tenant_id, "1001", f"e{e.id}")) for e in (ev, other))
+    assert not get_storage().exists(legacy_photo_key(ev.tenant_id, "1001"))
     # ingresos: anonimizados de forma irreversible (se conservan hora, tipo y evento)
     logs = db.query(AccessLog).filter_by(client_id="c1").one()
     assert logs.user_id is None and logs.record_type == "Existente" and logs.event_id == ev.id and logs.timestamp is not None

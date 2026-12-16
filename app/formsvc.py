@@ -13,7 +13,7 @@ from typing import Optional, Tuple
 from sqlalchemy import and_, func, or_, text
 from sqlalchemy.orm import Session
 
-from app import formfiles, formlib, jobs, minors, person_history, privacy
+from app import formfiles, formlib, jobs, minors, person_history, person_space, privacy
 from app.models import AccessLog, Event, EventAttendee, FormDiscountCode, FormEvent, FormInvite, FormPayment, FormPerson, FormSubmission, RateLimitEvent, User, WebForm
 from app.storage import form_file_key, get_storage
 from app.timeutil import to_local
@@ -552,7 +552,7 @@ def repeat_by_value(db: Session, form: WebForm, fid: str, ftype: str, key: Optio
     if not col:
         return False
     uexpr = f"regexp_replace(coalesce({col}, ''), '\\D', '', 'g')" if ftype == "phone" else f"lower(regexp_replace(coalesce({col}, ''), '{strip}', '', 'g'))"
-    sql = (f"SELECT 1 FROM form_submissions fs JOIN events e ON e.id = fs.event_id JOIN users u ON u.id = fs.person_id AND u.tenant_id = e.tenant_id "  # nosec B608 - solo fragmentos fijos (expresión, columna de lista cerrada); lo del usuario va enlazado (:want, :fid)
+    sql = (f"SELECT 1 FROM form_submissions fs JOIN events e ON e.id = fs.event_id JOIN users u ON u.id = fs.person_id AND u.tenant_id = e.tenant_id AND u.space_key = {person_space.SPACE_SQL('e')} "  # nosec B608 - solo fragmentos fijos (expresión, columna de lista cerrada); lo del usuario va enlazado (:want, :fid)
            f"WHERE fs.form_id = :form_id AND fs.is_test = false AND fs.status = :pre AND {uexpr} = :want LIMIT 1")
     return db.execute(text(sql), params).first() is not None
 
@@ -892,7 +892,7 @@ def find_person(db: Session, form: WebForm, person_id: str) -> Optional[dict]:
     own = db.query(Event).filter(Event.id == form.event_id).first()
     if not event or event.tenant_id != own.tenant_id:
         return None
-    user = db.query(User).filter(User.id == person_id, User.tenant_id == event.tenant_id).first()
+    user = person_space.get(db, event, person_id)          # 0188: la persona del espacio del evento FUENTE
     if not user:
         return None
     in_event = db.query(EventAttendee).filter_by(event_id=event.id, user_id=person_id).first() or \
@@ -912,7 +912,7 @@ def source_people(db: Session, form: WebForm) -> list:
         return []
     ids = {a.user_id for a in db.query(EventAttendee).filter(EventAttendee.event_id == event.id)}
     ids |= {l.user_id for l in db.query(AccessLog).filter(AccessLog.event_id == event.id, AccessLog.record_type != "Actualizado")}
-    return [_person_from_user(u, None) for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids)).order_by(User.last_name)] if ids else []
+    return [_person_from_user(u, None) for u in person_space.users_q(db, event).filter(User.id.in_(ids)).order_by(User.last_name)] if ids else []
 
 
 def prefill_values(design: dict, person: dict) -> dict:
@@ -962,7 +962,7 @@ def _send_digital_badge(db: Session, form: WebForm, event: Event, sub: FormSubmi
     from app import digital_badge
     try:
         att = db.query(EventAttendee).filter_by(event_id=event.id, user_id=person_id).first()
-        user = db.query(User).filter(User.id == person_id, User.tenant_id == event.tenant_id).first()
+        user = person_space.get(db, event, person_id)
         if is_new:
             design = get_design(form)
             fid = badge_email_field(design)
@@ -992,7 +992,7 @@ def _send_accept_link(db: Session, event: Event, sub: FormSubmission, person_id:
     Una sola vez por persona y evento; nunca lanza (la inscripción ya quedó cargada)."""
     from app import acceptlink
     try:
-        user = db.query(User).filter(User.id == person_id, User.tenant_id == event.tenant_id).first()
+        user = person_space.get(db, event, person_id)
         att = db.query(EventAttendee).filter_by(event_id=event.id, user_id=person_id).first()
         to = (user.email or "").strip() if user else ""
         if not (user and att and re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", to)) or att.accept_sent_at or minors.is_minor(user.birth_date):
@@ -1020,12 +1020,12 @@ def feed_submission(db: Session, form: WebForm, sub: FormSubmission, upsert_atte
         return "La inscripción no trae cédula, no se pudo cargar a la base"
     if privacy.is_suppressed(db, event.tenant_id, person_id):
         return "Esta persona solicitó la supresión de sus datos: no se cargó a la base del evento"
-    user = db.query(User).filter(User.id == person_id, User.tenant_id == event.tenant_id).first()
+    user = person_space.get(db, event, person_id)          # 0188: la persona del espacio del evento del formulario
     is_new = user is None
     resub = (not is_new) and is_resubmission(db, form, design, sub, person_id)      # reinscripción: la persona corrige datos, el registro queda con la ÚLTIMA versión (y el cambio, en su historial)
     prior_email = "" if is_new else str(user.email or "")      # X1: el correo que ya estaba registrado ANTES de esta inscripción
     if is_new:
-        user = User(id=person_id, tenant_id=event.tenant_id)
+        user = person_space.new_user(event, id=person_id)
         db.add(user)
     history_before = None if is_new else person_history.snapshot(user)          # Fase 10 E: lo que esta inscripción cambie en una persona que ya existía queda en su historial
     # 0C (A4/C3/C-N2): quien llena el formulario público solo conoce una cédula; el correo, el teléfono y la fecha de nacimiento que ya están en la base NO se sobrescriben desde ahí:

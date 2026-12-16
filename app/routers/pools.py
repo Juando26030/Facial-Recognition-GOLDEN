@@ -39,6 +39,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import audit_actions, jobs, payment_accounts, pool_core as core, pool_mail, publicurl, secretkey, security, testperson, wompi
 from app.auth import require_platform_role, scope_events_query
 from app.database import get_db
@@ -524,7 +525,7 @@ def from_event(pool_id: int, request: Request, db: Session = Depends(get_db), st
     if event is None:
         raise HTTPException(status_code=400, detail="Esta polla no está ligada a ningún evento: elígelo en los ajustes")
     have = {r[0] for r in db.query(PoolParticipant.doc_hash).filter(PoolParticipant.pool_id == pool.id)}
-    users = (db.query(User).join(EventAttendee, (EventAttendee.user_id == User.id) & (EventAttendee.tenant_id == User.tenant_id))
+    users = (db.query(User).join(EventAttendee, person_space.join_on(EventAttendee))
              .filter(EventAttendee.event_id == event.id, User.id != testperson.TEST_ID).order_by(User.last_name, User.first_name).limit(MAX_PARTICIPANTS).all())
     made = 0
     for u in users:

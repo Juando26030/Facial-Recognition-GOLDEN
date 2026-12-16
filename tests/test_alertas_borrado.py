@@ -1,8 +1,8 @@
 """Fase 9-A · alerta de borrado masivo (9-nov-2026): umbrales, ventana por cuenta, borrados esperados, rollback, correo sin datos personales y pantalla de destinatarios."""
 import pytest
 
-from app import jobs, mass_delete
-from app.models import AlertRecipient, EventAttendee, MassDeleteLog, SystemAlert, User
+from app import jobs, mass_delete, person_space
+from app.models import AlertRecipient, EventAttendee, MassDeleteLog, SystemAlert
 from tests.conftest import login
 
 CFG = dict(mass_delete.DEFAULTS)
@@ -36,7 +36,7 @@ def mails(monkeypatch):
 def world(db, factory):
     admin = factory.staff("admin", username="adm", email="adm@golden.test")
     ev = factory.event()
-    users = [User(id=f"9{n:05d}", tenant_id=ev.tenant_id, first_name=f"Nombre{n}", last_name="Prueba") for n in range(120)]
+    users = [person_space.new_user(ev, id=f"9{n:05d}", first_name=f"Nombre{n}", last_name="Prueba") for n in range(120)]
     db.add_all(users)
     db.flush()
     db.add_all([EventAttendee(event_id=ev.id, user_id=u.id, tenant_id=ev.tenant_id) for u in users])

@@ -4,6 +4,7 @@ from typing import Dict, List, Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import area_dwell, testperson
 from app.models import AreaMovement, Event, EventArea, User
 from app.timeutil import local_to_utc, utcnow
@@ -52,7 +53,7 @@ def rows(db: Session, event: Event, *, area_id: Optional[int] = None, pct: Optio
     """Una fila por persona con movimientos: cédula, nombre, entidad, tiempo, porcentaje y si cumple. Más tiempo primero."""
     ref, thr = reference(event), (pct or threshold(event))
     dwell = compute(db, event, area_id=area_id)
-    users = {u.id: u for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(list(dwell) or [""])).all()}
+    users = {u.id: u for u in person_space.users_q(db, event).filter(User.id.in_(list(dwell) or [""])).all()}
     out = []
     for uid, d in dwell.items():
         u = users.get(uid)

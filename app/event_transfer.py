@@ -31,7 +31,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from sqlalchemy import Date, DateTime, Float, Numeric, or_, select, text
 from sqlalchemy.orm import Session
 
-from app import consent, crypto, minors, public_slug
+from app import consent, crypto, minors, person_space, public_slug
 from app import models as m
 from app.storage import badge_asset_key, form_file_key, get_storage, key_of, normalize_key, photo_key
 from app.timeutil import utcnow
@@ -72,8 +72,8 @@ TABLES = [
     {"name": "form_invites", "kind": "form", "remap": {"form_id": "web_forms"}, "unique": {"token": "regen"}, "user": "person_id"},
     {"name": "form_people", "kind": "form", "remap": {"form_id": "web_forms"}, "user": "person_id"},
     {"name": "form_events", "kind": "form", "remap": {"form_id": "web_forms"}},
-    {"name": "users", "kind": "people"},
-    {"name": "event_attendees", "kind": "event", "unique": {"digital_token": "null", "accept_token": "null"}, "user": "user_id"},
+    {"name": "users", "kind": "people", "drop": ("space_key",)},          # 0188 (opción B): el espacio NO viaja; al importar se calcula con el evento nuevo (paquetes viejos y nuevos son compatibles)
+    {"name": "event_attendees", "kind": "event", "unique": {"digital_token": "null", "accept_token": "null"}, "user": "user_id", "drop": ("space_key",)},
     {"name": "event_dependents", "kind": "event", "user": "holder_id"},          # 0161: base de dependientes (su uid viaja igual: las entregas lo usan)
     {"name": "form_submissions", "kind": "event", "remap": {"form_id": "web_forms", "invite_id": "form_invites?", "discount_code_id": "form_discount_codes?"},
      "set": {"source": "importado"}, "user": "person_id"},
@@ -82,10 +82,10 @@ TABLES = [
     {"name": "form_refunds", "kind": "refund", "remap": {"payment_id": "form_payments"}, "staff": ("created_by_id",)},
     {"name": "roulette_configs", "kind": "event", "unique": {"display_token": "null"}, "null": ("authorized_json",)},
     {"name": "roulette_draws", "kind": "event", "staff": ("created_by_id",)},
-    {"name": "access_logs", "kind": "event", "staff": ("registered_by_staff_id",), "user": "user_id"},
-    {"name": "area_movements", "kind": "event", "remap": {"area_id": "event_areas"}, "staff": ("registered_by_staff_id",), "user": "user_id"},
-    {"name": "inventory_deliveries", "kind": "event", "remap": {"item_id": "inventory_items"}, "staff": ("delivered_by_staff_id",), "user": "user_id"},
-    {"name": "print_logs", "kind": "event", "staff": ("printed_by_staff_id",), "user": "user_id"},
+    {"name": "access_logs", "kind": "event", "staff": ("registered_by_staff_id",), "user": "user_id", "drop": ("space_key",)},
+    {"name": "area_movements", "kind": "event", "remap": {"area_id": "event_areas"}, "staff": ("registered_by_staff_id",), "user": "user_id", "drop": ("space_key",)},
+    {"name": "inventory_deliveries", "kind": "event", "remap": {"item_id": "inventory_items"}, "staff": ("delivered_by_staff_id",), "user": "user_id", "drop": ("space_key",)},
+    {"name": "print_logs", "kind": "event", "staff": ("printed_by_staff_id",), "user": "user_id", "drop": ("space_key",)},
     {"name": "person_changes", "kind": "event", "staff": ("staff_user_id",), "user": "user_id"},
     {"name": "person_change_log", "kind": "event", "staff": ("changed_by_id",), "user": "user_id"},
     {"name": "audit_consent_logs", "kind": "event", "user": "user_id"},
@@ -159,13 +159,15 @@ def _export_biometrics(db: Session, event, people: set, zf, manifest: dict, pass
     salt = os.urandom(16)
     kf = _transport_fernet(passphrase, salt, KDF_ITERATIONS)
     manifest["biometrics"] = {"kdf": "pbkdf2-sha256", "iterations": KDF_ITERATIONS, "salt": base64.b64encode(salt).decode(), "check": kf.encrypt(BIO_CHECK).decode()}
-    st, h, n, pending_photos = get_storage(), hashlib.sha256(), 0, []
+    h, n, pending_photos = hashlib.sha256(), 0, []
     written = {f["sha256"] for f in manifest["files"]}
     with zf.open("data/biometrics.jsonl", "w") as out:
-        users = db.execute(select(m.User).where(m.User.tenant_id == event.tenant_id, m.User.id.in_(sorted(people) or [""])).order_by(m.User.id)).scalars().all()
+        from app import enroll
+        sk = person_space.space_of(event)
+        users = db.execute(select(m.User).where(m.User.tenant_id == event.tenant_id, m.User.space_key == sk, m.User.id.in_(sorted(people) or [""])).order_by(m.User.id)).scalars().all()
         for u in users:
-            key = photo_key(u.tenant_id, u.id)
-            photo = crypto.read_bytes(key) if st.exists(key) else None
+            key = enroll.resolve_photo(u.tenant_id, u.id, sk)          # la del espacio del evento (o la vieja sin espacio, de antes de 0188)
+            photo = crypto.read_bytes(key) if key else None
             if not (u.face_encoding or photo):
                 continue
             rec = {"face_encoding": u.face_encoding, "face_captured_at": _ser(u.face_captured_at), "biometric_consent_at": _ser(u.biometric_consent_at),
@@ -285,8 +287,8 @@ def _select_rows(db: Session, spec: dict, event, ctx: dict):
         q = q.where(t.c.form_id.in_(ctx["form_ids"]))
     elif kind == "refund":
         q = q.where(t.c.payment_id.in_(ctx["payment_ids"]))
-    elif kind == "people":
-        q = q.where(t.c.tenant_id == event.tenant_id)
+    elif kind == "people":          # opción B: solo las personas del ESPACIO del evento (otra fila con la misma cédula en otro evento no es esta persona)
+        q = q.where(t.c.tenant_id == event.tenant_id, t.c.space_key == person_space.space_of(event))
         if ctx["people"]:
             q = q.where(t.c.id.in_(sorted(ctx["people"])))
         else:
@@ -665,6 +667,7 @@ def _do_import(db: Session, manifest: dict, rows: dict, opener, report: dict, sk
                 except InvalidToken:
                     raise TransferError("Un registro biométrico del paquete no se pudo descifrar: el archivo está dañado o fue modificado.")
 
+    space = None                                                   # se fija al insertar el evento (primera tabla)
     for idx, spec in enumerate(TABLES):
         tname = spec["name"]
         if progress:
@@ -729,6 +732,7 @@ def _do_import(db: Session, manifest: dict, rows: dict, opener, report: dict, sk
             _insert(db, tname, out)
             log_row.event_id = new_id
             report["event_id"] = new_id
+            space = person_space.space_of_ids(new_id, d.get("super_event_id"))          # opción B: espacio de personas del evento NUEVO (el suyo, o el de su super evento)
             continue
 
         # ---- tablas con id entero: se reservan los ids nuevos antes de insertar (así los hijos ya conocen el mapa)
@@ -755,7 +759,7 @@ def _do_import(db: Session, manifest: dict, rows: dict, opener, report: dict, sk
             already = _existing(db, tname, "id", [r["id"] for r in keep])
         users_existing = {}
         if tname == "users":
-            have = db.execute(select(m.User).where(m.User.tenant_id == tenant_id, m.User.id.in_([r["id"] for r in keep] or [""]))).scalars().all()
+            have = db.execute(select(m.User).where(m.User.tenant_id == tenant_id, m.User.space_key == space, m.User.id.in_([r["id"] for r in keep] or [""]))).scalars().all()
             users_existing = {u.id: u for u in have}
 
         for i, r in enumerate(keep):
@@ -769,6 +773,7 @@ def _do_import(db: Session, manifest: dict, rows: dict, opener, report: dict, sk
                 d = {k: _parse(t.c[k], v) for k, v in _clean_user_row(r).items() if k in t.c}
                 d["is_biometric_enabled"] = False
                 d["tenant_id"] = tenant_id
+                d["space_key"] = space
                 b = bio.get(r["id"])
                 if b:                                                   # la clave de este entorno vuelve a cifrar el vector al insertarlo (EncryptedText)
                     d["face_encoding"] = b.get("face_encoding")
@@ -810,6 +815,8 @@ def _do_import(db: Session, manifest: dict, rows: dict, opener, report: dict, sk
                 continue
             if "event_id" in t.c:
                 d["event_id"] = new_ids["events"][ev_src["id"]]
+            if tname in person_space.CHILD_TABLES:
+                d["space_key"] = space
             for col in spec.get("null", ()):
                 d[col] = None
             for col, mode in spec.get("unique", {}).items():
@@ -858,7 +865,7 @@ def _do_import(db: Session, manifest: dict, rows: dict, opener, report: dict, sk
     # ---- archivos que dependen de los ids nuevos: respuestas de formularios y firmas (y las fotos biométricas de las personas que entraron con biometría)
     for f in files:
         if f["role"] == "biometric_photo" and bio_key is not None and f["ref"]["name"] in biometric_new:
-            writes.append((photo_key(tenant_id, f["ref"]["name"]), f["sha256"], "biometric_photo"))
+            writes.append((photo_key(tenant_id, f["ref"]["name"], space), f["sha256"], "biometric_photo"))
             continue
         if f["role"] == "form_file":
             new_form = new_ids.get("web_forms", {}).get(f["ref"]["form_id"])

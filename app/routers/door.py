@@ -19,14 +19,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from PIL import UnidentifiedImageError
 from sqlalchemy.orm import Session
 
-from app import audit_actions, crypto, faces, personform, security
+from app import audit_actions, crypto, enroll, faces, person_space, personform, security
 from app.auth import get_event_for_staff, require_event_in_progress, require_role
 from app import event_archive
 from app.database import get_db
 from app.models import AccessLog, PersonChange, RateLimitEvent, StaffUser, SystemEvent, User
 from app.ops import record_system_event
 from app.routers.api import NOT_FOUND_FACE, _already_checked_in, _upsert_attendee
-from app.storage import get_storage, photo_key
+from app.storage import get_storage
 from app.timeutil import local_to_utc, to_local, utcnow
 
 router = APIRouter()
@@ -95,7 +95,7 @@ def door_face(event_id: int = Form(...), file: UploadFile = File(...), db: Sessi
         _count(event, "no_match", best[1] if best else None, margin, reason)
         return {"result": "NO_MATCH", "message": NOT_FOUND_FACE}
     uid = best[0]
-    if db.get(User, (uid, event.tenant_id)) is None:
+    if person_space.get(db, event, uid) is None:                     # 0188: la persona EN EL ESPACIO del evento
         _count(event, "no_match", best[1], margin)
         return {"result": "NO_MATCH", "message": NOT_FOUND_FACE}
     if _already_checked_in(db, event.id, uid):
@@ -130,7 +130,7 @@ def door_recent(event_id: int, db: Session = Depends(get_db), staff: StaffUser =
     """Franja de supervisión: las últimas entradas por rostro y los «ya había entrado» (para revisar sin hacer clic). La foto se pide aparte por cada línea."""
     event = get_event_for_staff(event_id, db, staff)
     event_archive.require_data_open(event, staff)
-    rows = (db.query(AccessLog, User).join(User, (User.id == AccessLog.user_id) & (User.tenant_id == AccessLog.tenant_id))
+    rows = (db.query(AccessLog, User).join(User, person_space.join_on(AccessLog))
             .filter(AccessLog.event_id == event.id, AccessLog.registration_method == METHOD).order_by(AccessLog.id.desc()).limit(RECENT).all())
     marked = {int(ref.split(":", 1)[1]) for (ref,) in db.query(SystemEvent.ref).filter(SystemEvent.kind == "door_face_after_revert", SystemEvent.ref.like(f"{event.id}:%"))
               if ref.split(":", 1)[1].isdigit()}
@@ -138,7 +138,7 @@ def door_recent(event_id: int, db: Session = Depends(get_db), staff: StaffUser =
             "repeat": False, "after_revert": log.id in marked, "_sort": log.timestamp} for log, u in rows]
     for at, log_id in _repeat_log_ids(db, event, utcnow() - PHOTO_WINDOW):
         log = db.get(AccessLog, log_id)
-        u = db.get(User, (log.user_id, event.tenant_id)) if log is not None and log.event_id == event.id else None
+        u = person_space.get(db, event, log.user_id) if log is not None and log.event_id == event.id and log.user_id else None
         if u is not None:
             out.append({"log_id": log.id, "user_id": u.id, "name": f"{u.first_name or ''} {u.last_name or ''}".strip(), "at": to_local(at).strftime("%H:%M:%S"), "repeat": True, "after_revert": False, "_sort": at})
     out = sorted(out, key=lambda e: e["_sort"], reverse=True)[:RECENT]
@@ -167,8 +167,8 @@ def door_photo(event_id: int, log_id: int, db: Session = Depends(get_db), staff:
     log = _recent_log(db, event, log_id, allow_repeat=True)
     if log.registration_method == METHOD and log.timestamp < utcnow() - PHOTO_WINDOW:
         raise HTTPException(status_code=404, detail="Entrada no encontrada")
-    key = photo_key(event.tenant_id, log.user_id)
-    content = crypto.read_bytes(key) if get_storage().exists(key) else None
+    key = enroll.resolve_photo(event.tenant_id, log.user_id, person_space.space_of(event)) if log.user_id else None      # foto del espacio del evento (respaldo: la vieja sin espacio)
+    content = crypto.read_bytes(key) if key else None
     if content is None:
         raise HTTPException(status_code=404, detail="Sin foto de registro")
     return Response(content=content, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})

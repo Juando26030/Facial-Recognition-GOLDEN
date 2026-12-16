@@ -92,7 +92,7 @@ def test_photo_zip_needs_the_organizers_declaration_and_records_it(client, facto
     from app.storage import get_storage, photo_key
     u = db.query(User).filter_by(id="3003").first()
     assert u.face_encoding is None and u.biometric_consent_source is None and u.face_captured_at           # REGLA A: la foto se guarda, el vector NO se calcula antes de que la persona acepte
-    assert get_storage().exists(photo_key(ev.tenant_id, "3003"))
+    assert get_storage().exists(photo_key(ev.tenant_id, "3003", f"e{ev.id}"))
     ev = factory.event("en_proceso", controller_mode="tercero", organizer_name="O", organizer_nit="1", organizer_privacy_email="o@o.test", precalculo_autorizado=True, facial_enabled=True, client_photos_before=True)      # excepción: tercero con anexo firmado
     csv = "\n".join(["id,nombres,apellidos,fecha de nacimiento", "4004,Eva,Paz,1990-04-02", ""]).encode()
     files = {"roster_file": ("b.csv", csv, "text/csv"), "zip_file": ("f.zip", _zip_of("4004.jpg"), "application/zip")}
@@ -106,7 +106,9 @@ def _with_face(db, ev, uid, other_event=None):
     import os
     from datetime import datetime
     from app.models import EventAttendee, User
-    u = db.query(User).filter_by(id=uid, tenant_id=ev.tenant_id).first() or User(id=uid, tenant_id=ev.tenant_id, first_name="N", last_name="A")
+    from app import person_space
+    sk = person_space.space_of(ev)                                     # 0188: la fila del espacio del evento; `other_event` debe ser del MISMO espacio (super evento)
+    u = db.query(User).filter_by(id=uid, tenant_id=ev.tenant_id, space_key=sk).first() or User(id=uid, tenant_id=ev.tenant_id, space_key=sk, first_name="N", last_name="A")
     u.face_encoding = "[[0.1]]"
     u.biometric_consent_at, u.biometric_consent_source = utcnow(), "kiosko"
     db.add(u)
@@ -114,7 +116,7 @@ def _with_face(db, ev, uid, other_event=None):
     for e in (ev, other_event):
         if e is not None and not db.query(EventAttendee).filter_by(event_id=e.id, user_id=uid).first():
             db.add(EventAttendee(event_id=e.id, user_id=uid, tenant_id=ev.tenant_id))
-    os.makedirs(os.path.join("data", ev.tenant_id, "known_people"), exist_ok=True)
+    os.makedirs(os.path.join("data", ev.tenant_id, "known_people"), exist_ok=True)          # foto VIEJA (sin espacio): también prueba el respaldo de antes de 0188
     with open(os.path.join("data", ev.tenant_id, "known_people", f"{uid}.jpg"), "wb") as fh:
         fh.write(b"x")
     db.commit()
@@ -123,9 +125,14 @@ def _with_face(db, ev, uid, other_event=None):
 def test_purge_event_erases_faces_but_keeps_people_who_are_in_another_active_event(client, factory, db):
     import os
     from app.models import SystemEvent, User
+    from app.models import SuperEvent
     factory.staff("admin", "adm1")
-    ev = factory.event("finalizado")
-    other = factory.event("en_proceso", facial_enabled=True)
+    factory.tenant("acme")
+    sup = SuperEvent(tenant_id="acme", name="S")                                              # 0188: «otro evento activo» cuenta solo dentro del mismo espacio
+    db.add(sup)
+    db.commit()
+    ev = factory.event("finalizado", super_event_id=sup.id)
+    other = factory.event("en_proceso", facial_enabled=True, super_event_id=sup.id)
     _with_face(db, ev, "1001")
     _with_face(db, ev, "1002", other_event=other)
     from tests.conftest import accept
@@ -250,7 +257,7 @@ def test_face_encoding_is_stored_encrypted_but_the_app_reads_it_in_the_clear(fac
     from sqlalchemy import text
     from app.models import User
     ev = factory.event("en_proceso")
-    db.add(User(id="1001", tenant_id=ev.tenant_id, first_name="A", last_name="B", face_encoding="[[0.1, 0.2]]"))
+    db.add(User(id="1001", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="A", last_name="B", face_encoding="[[0.1, 0.2]]"))
     db.commit()
     raw = db.execute(text("SELECT face_encoding FROM users WHERE id='1001'")).scalar()
     assert raw.startswith("enc1:") and "0.1" not in raw                                                    # en la base NO se ve el dato
@@ -265,11 +272,11 @@ def test_without_a_key_data_stays_readable_and_old_plaintext_coexists_with_encry
     from app.models import User
     monkeypatch.delenv("FACE_ENCRYPTION_KEY", raising=False)
     ev = factory.event("en_proceso")
-    db.add(User(id="1001", tenant_id=ev.tenant_id, first_name="A", last_name="B", face_encoding="[[1]]"))
+    db.add(User(id="1001", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="A", last_name="B", face_encoding="[[1]]"))
     db.commit()
     assert db.execute(text("SELECT face_encoding FROM users WHERE id='1001'")).scalar() == "[[1]]"        # sin llave: en claro (como hasta ahora)
     monkeypatch.setenv("FACE_ENCRYPTION_KEY", Fernet.generate_key().decode())
-    db.add(User(id="1002", tenant_id=ev.tenant_id, first_name="C", last_name="D", face_encoding="[[2]]"))
+    db.add(User(id="1002", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="C", last_name="D", face_encoding="[[2]]"))
     db.commit()
     db.expire_all()
     assert db.query(User).filter_by(id="1001").first().face_encoding == "[[1]]"                             # lo viejo en claro se sigue leyendo
@@ -295,7 +302,7 @@ def test_photos_are_encrypted_on_disk_and_served_decrypted(client, factory, face
     import os
     ev = _kiosk(client, factory, role="coordinador")
     assert _register(client, ev, consent="true").status_code == 200
-    path = f"data/{ev.tenant_id}/known_people/1001.jpg"
+    path = f"data/{ev.tenant_id}/known_people/e{ev.id}/1001.jpg"                                          # 0188: la foto vive en la carpeta del espacio del evento
     with open(path, "rb") as fh:
         head = fh.read(20)
     assert head.startswith(b"GWENC1:") and b"JFIF" not in head and not head.startswith(b"\xff\xd8")         # en disco no es un JPEG legible
@@ -318,7 +325,7 @@ def test_encrypt_faces_script_encrypts_what_was_left_in_the_clear(factory, db, m
     from app.models import User
     monkeypatch.delenv("FACE_ENCRYPTION_KEY", raising=False)
     ev = factory.event("en_proceso")
-    db.add(User(id="1001", tenant_id=ev.tenant_id, first_name="A", last_name="B", face_encoding="[[1]]"))
+    db.add(User(id="1001", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="A", last_name="B", face_encoding="[[1]]"))
     db.commit()
     os.makedirs(f"data/{ev.tenant_id}/known_people", exist_ok=True)
     with open(f"data/{ev.tenant_id}/known_people/1001.jpg", "wb") as fh:

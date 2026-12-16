@@ -2,7 +2,9 @@
 (app/event_transfer.py, docs/18) en memoria, sin paquete ni descarga. Qué copia: configuración y parámetros, campos, áreas, inventario (ítems), plantilla de escarapela y su diseño, formularios web
 (quedan en «pruebas»), ruleta (su configuración), las personas del evento con sus categorías, y quién tiene acceso. Qué NO copia, a propósito: la historia del evento original (ingresos y áreas, impresiones,
 entregas, historial de cambios, pagos y reembolsos, respuestas de formularios, sorteos hechos, gastos y documentos) ni lo biométrico ni las aceptaciones legales: cada persona acepta de nuevo en su evento.
-El evento nuevo siempre nace «creado». Sin commit propio salvo el de la importación."""
+El evento nuevo siempre nace «creado». Sin commit propio salvo el de la importación.
+Personas (0188, opción B): la copia nace en SU PROPIA base de personas (una copia sin biometría de las del evento original) o, si el original está en un super evento,
+en la base compartida de ese super evento (ahí las personas ya están: no se duplica nada). Lo calcula `event_transfer.import_package` con el evento nuevo."""
 import logging
 import re
 from typing import Optional

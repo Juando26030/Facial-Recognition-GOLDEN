@@ -14,7 +14,7 @@ def _ev(factory, db):
     db.commit()
     for uid, ent, talla in (("1001", "Golden", "M"), ("1002", "", "L"), ("1003", "Otra", "")):
         factory.person(ev, uid, f"N{uid}", "Prueba")
-        u = db.get(User, (uid, ev.tenant_id)); u.entity = ent or None; u.set_extras({"opcional_1": talla} if talla else {})
+        u = db.get(User, (uid, ev.tenant_id, f"e{ev.id}")); u.entity = ent or None; u.set_extras({"opcional_1": talla} if talla else {})
     db.commit()
     return ev
 
@@ -33,7 +33,7 @@ def test_usage_and_strong_confirmation_before_deleting_a_field(client, factory, 
     assert r.status_code == 200 and r.json()["cleared"] == 2
     db.expire_all()
     assert "opcional_1" not in db.get(type(ev), ev.id).get_optional_labels()
-    assert all("opcional_1" not in db.get(User, (i, ev.tenant_id)).get_extras() for i in ("1001", "1002"))
+    assert all("opcional_1" not in db.get(User, (i, ev.tenant_id, f"e{ev.id}")).get_extras() for i in ("1001", "1002"))
     tpl = db.query(BadgeTemplate).filter_by(event_id=ev.id).one()
     assert [e["variable"] for e in tpl.get_elements()] == ["first_name"]                            # la variable de escarapela desaparece
     design = json.loads(db.query(WebForm).filter_by(event_id=ev.id).one().design_json)
@@ -50,7 +50,7 @@ def test_a_fixed_field_from_the_original_base_can_be_deleted_and_identity_cannot
     r = client.request("DELETE", f"/api/events/{ev.id}/fields/entity", json={"confirm": "Entidad"})
     assert r.status_code == 200 and r.json()["people_with_data"] == 2 and r.json()["cleared"] == 1 and r.json()["kept_other_events"] == 1
     db.expire_all()
-    assert db.get(User, ("1001", ev.tenant_id)).entity is None and db.get(User, ("1003", ev.tenant_id)).entity == "Otra"
+    assert db.get(User, ("1001", ev.tenant_id, f"e{ev.id}")).entity is None and db.get(User, ("1003", ev.tenant_id, f"e{ev.id}")).entity == "Otra"
     keys = [c["key"] for c in parametros.field_configs_for_event(db, db.get(type(ev), ev.id))]
     assert "entity" not in keys and db.query(EventFieldConfig).filter_by(event_id=ev.id, field_key="entity").one().field_type == "deleted"
     assert client.put(f"/api/events/{ev.id}/field-configs/entity", json={"required": True, "field_type": "text_short"}).status_code == 400
@@ -99,10 +99,10 @@ def test_origin_is_set_at_creation_and_never_changes_with_the_state(client, fact
     db.expire_all()
     assert db.query(EventAttendee).filter_by(event_id=ev.id, user_id="2001").one().origin == "manual"
     cache, created = {}, []
-    db.add(User(id="3001", tenant_id=ev.tenant_id, first_name="De", last_name="Excel")); db.flush()
+    db.add(User(id="3001", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="De", last_name="Excel")); db.flush()
     api._upsert_attendee_cached(db, ev.id, "3001", ev.tenant_id, cache, created); db.commit()
     assert cache["3001"].origin == "base"                                                          # carga masiva = «Base (Excel)»
-    db.add(User(id="4001", tenant_id=ev.tenant_id, first_name="Del", last_name="Formulario")); db.flush()
+    db.add(User(id="4001", tenant_id=ev.tenant_id, space_key=f"e{ev.id}", first_name="Del", last_name="Formulario")); db.flush()
     forms._upsert()(db, ev.id, "4001", ev.tenant_id); db.commit()
     assert db.query(EventAttendee).filter_by(event_id=ev.id, user_id="4001").one().origin == "autoregistro"
     rows = {u["id"]: u for u in client.get(f"/api/users?event_id={ev.id}").json()}

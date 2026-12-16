@@ -873,6 +873,37 @@
     });
   });
 
+  // Opción B (15-dic-2026): cada evento tiene su propia base de personas; solo los de un mismo super evento la comparten. Al cambiar el super evento se pide
+  // la vista previa (solo conteos) y se confirma ANTES de guardar. El servidor exige confirm_people_move=true y bloquea el cambio con el evento «en proceso».
+  async function confirmPeopleMove(eventId, superId) {
+    let res;
+    try {
+      res = await fetch(`/api/events/${eventId}/people-move-preview` + (superId ? `?super_event_id=${encodeURIComponent(superId)}` : ''));
+    } catch (err) { return { ok: false, error: 'No se pudo revisar el cambio de super evento: sin conexión.' }; }
+    const pv = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: typeof pv.detail === 'string' ? pv.detail : 'No se pudo revisar el cambio de super evento.' };
+    if (pv.kind === 'noop') return { ok: true };
+    const esc = window.escapeHtml || ((t) => String(t == null ? '' : t));
+    const n = (v) => Number(v || 0).toLocaleString('es-CO');
+    const to = pv.to_super_event ? `«${esc(pv.to_super_event)}»` : '';
+    const from = pv.from_super_event ? `«${esc(pv.from_super_event)}»` : '';
+    const head = {
+      merge: `El evento entra al super evento ${to} y sus personas pasan a la base compartida del super evento.`,
+      move: `El evento pasa del super evento ${from} al ${to} y sus personas pasan a la base compartida del nuevo super evento.`,
+      split: `El evento sale del super evento ${from} y tendrá su propia base de personas (una copia; la del super evento no cambia).`,
+    }[pv.kind] || 'Cambia la base de personas del evento.';
+    const lines = [`<strong>${n(pv.people)}</strong> persona(s) del evento se mueven.`];
+    if (pv.kind !== 'split') {
+      lines.push(`<strong>${n(pv.merged)}</strong> ya están en el super evento: se fusionan y mandan los datos del super evento (lo vacío se completa con los de este evento).`);
+      lines.push(`<strong>${n(pv.new_in_target)}</strong> entran como personas nuevas del super evento.`);
+    }
+    lines.push(`<strong>${n(pv.with_face)}</strong> rostro(s) viajan (personas que aceptaron la biometría en ESTE evento).`);
+    if (pv.faces_left_behind) lines.push(`<strong>${n(pv.faces_left_behind)}</strong> rostro(s) NO viajan: esas personas tendrán que aceptar y registrarse de nuevo para el reconocimiento facial.`);
+    const html = `${head}<br><br>${lines.join('<br>')}<br><br>Solo se puede hacer con el evento «Creado» o «Finalizado».`;
+    const ok = await showConfirm(html, { variant: 'warning', title: 'Cambiar el super evento', confirmLabel: 'Sí, mover las personas' });
+    return { ok: !!ok };
+  }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const payload = Object.fromEntries(new FormData(form).entries());
@@ -927,6 +958,11 @@
     if (invCtrl && invCtrl.dirty()) {          // primero el inventario: si el cuadre impide el cambio de estado, ya quedó guardado lo que escribiste
       const inv = await invCtrl.save();
       if (!inv.ok) { setStatus('error', inv.error); showToast(inv.error, 'error'); return; }
+    }
+    if ((payload.super_event_id || null) !== ((current && current.super_event_id) || null)) {          // opción B: cambiar el super evento mueve a las personas de base
+      const mv = await confirmPeopleMove(eventId, payload.super_event_id);
+      if (!mv.ok) { if (mv.error) { setStatus('error', mv.error); showToast(mv.error, 'error'); } return; }
+      payload.confirm_people_move = true;
     }
     setStatus('idle', 'Guardando…');
     await busy(saveBtn, async () => {

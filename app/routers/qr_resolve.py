@@ -32,7 +32,7 @@ def resolve_qr(data: dict, db: Session = Depends(get_db), staff: StaffUser = Dep
         raise HTTPException(status_code=410, detail="Código vencido: que la persona lo muestre de nuevo (se renueva solo cada 30 segundos). Una captura de pantalla no sirve.")
     if verdict != "ok":
         raise HTTPException(status_code=400, detail="Código no válido para este evento")
-    user = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id).first()
+    user = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id, User.space_key == att.space_key).first()      # 0188: fila del espacio de la inscripción
     if user is None:
         raise HTTPException(status_code=404, detail="La persona de este código ya no está en el evento")
     return {"kind": parsed["kind"], "cedula": user.id, "first_name": user.first_name or "", "last_name": user.last_name or ""}

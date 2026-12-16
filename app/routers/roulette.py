@@ -34,6 +34,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import heavy, publicurl, security
 from app.auth import get_event_for_staff, require_role
 from app import event_archive
@@ -121,7 +122,7 @@ def candidates(db: Session, event: Event) -> list:
     if not ids:
         return []
     out = []
-    for u in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids)).order_by(User.last_name, User.first_name):
+    for u in person_space.users_q(db, event).filter(User.id.in_(ids)).order_by(User.last_name, User.first_name):
         a = att.get(u.id)
         out.append({
             "id": u.id, "name": _full_name(u), "entity": u.entity or "", "role": u.role or "", "opt_1": u.opt_1 or "",

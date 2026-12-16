@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app import audit_actions, bulk_jobs, formfiles, jobs, formlib, formsvc, heavy, ops, optionvalues, public_slug, publicurl, variant_table, warmup, wompi, payment_accounts
 from app.auth import ROLE_HIERARCHY, effective_roles, get_event_for_staff, require_role
-from app import event_archive
+from app import event_archive, person_space
 from app.database import get_db
 from app.mailer import send_mail
 from app.models import Event, EventAttendee, EventStaffPledge, FormClientUser, FormDiscountCode, FormEvent, FormInvite, FormPayment, FormPerson, FormRefund, FormSubmission, PaymentAccount, SavedFormTemplate, StaffUser, User, WebForm
@@ -610,7 +610,7 @@ def field_values(event_id: int, key: str, scope: str = "event", db: Session = De
         optionvalues.check_key(key, label)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    q = db.query(EventAttendee, User).join(User, (User.id == EventAttendee.user_id) & (User.tenant_id == EventAttendee.tenant_id))
+    q = db.query(EventAttendee, User).join(User, person_space.join_on(EventAttendee))          # 0188: llave completa (cédula + cliente + espacio)
     if scope == "client":
         q = q.filter(EventAttendee.event_id.in_([e for (e,) in db.query(Event.id).filter(Event.tenant_id == event.tenant_id)]))
     else:
@@ -679,7 +679,7 @@ def value_suggestions(event_id: int, form_id: int, key: str = "", fid: str = "",
     form = _get_form(db, event, form_id)
     values: dict = {}
     if key in ("role", "entity", "opt_1") or key.startswith("opcional_") or key == "categories":
-        for att, user in db.query(EventAttendee, User).join(User, (User.id == EventAttendee.user_id) & (User.tenant_id == EventAttendee.tenant_id)).filter(EventAttendee.event_id == event.id).limit(20000):
+        for att, user in db.query(EventAttendee, User).join(User, person_space.join_on(EventAttendee)).filter(EventAttendee.event_id == event.id).limit(20000):
             found = att.get_categories() if key == "categories" else [user.get_extras().get(key) if key.startswith("opcional_") else getattr(user, key, None)]
             for v in found:
                 v = str(v or "").strip()
@@ -1075,10 +1075,11 @@ def align_to_base(event_id: int, form_id: int, payload: dict, db: Session = Depe
         or_(FormSubmission.source == None, FormSubmission.source.notin_(formsvc.MARK_SOURCES))).all()  # noqa: E711
     pids = sorted({r[1] for r in rows})
     base_value, in_base = {}, set()
+    src_space = person_space.space_of_event_id(db, src_event)          # 0188: las personas del espacio del evento FUENTE
     for i in range(0, len(pids), 1000):
         part = pids[i:i + 1000]
         attendees = {r[0] for r in db.query(EventAttendee.user_id).filter(EventAttendee.event_id == src_event, EventAttendee.user_id.in_(part))}
-        for uid, extras in db.query(User.id, User.extra_fields).filter(User.tenant_id == event.tenant_id, User.id.in_(attendees)):
+        for uid, extras in db.query(User.id, User.extra_fields).filter(User.tenant_id == event.tenant_id, User.space_key == src_space, User.id.in_(attendees)):
             in_base.add(uid)
             try:
                 base_value[uid] = (json.loads(extras) if extras else {}).get(field["key"])

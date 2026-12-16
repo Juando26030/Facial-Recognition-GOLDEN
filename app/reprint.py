@@ -19,11 +19,12 @@ from fastapi import HTTPException
 from sqlalchemy import or_, update
 from sqlalchemy.orm import Session
 
+from app import person_space
 from app import jobs, publicurl
 from app.auth import effective_roles
 from app.database import SessionLocal
 from app.mailer import send_mail
-from app.models import Event, EventAttendee, PrintJob, PrintLog, ReprintAudit, ReprintLink, ReprintRequest, StaffUser, User
+from app.models import Event, EventAttendee, PrintJob, PrintLog, ReprintAudit, ReprintLink, ReprintRequest, StaffUser
 from app.timeutil import to_local, utcnow
 
 log = logging.getLogger("golden.reprint")
@@ -241,8 +242,9 @@ def state_for(db: Session, event: Event, staff: StaffUser, user_id: str) -> dict
 
 
 # ------------------------------------------------------------------------------------------------ correo de respaldo
-def person_name(db: Session, tenant_id: str, user_id: str) -> str:
-    u = db.query(User).filter(User.id == user_id, User.tenant_id == tenant_id).first()
+def person_name(db: Session, event, user_id: str) -> str:
+    """Nombre de la persona en la base de ESTE evento (opción B: por espacio). Si llega un tenant_id (str, firma vieja) o no hay evento, no se busca en todo el cliente."""
+    u = person_space.get(db, event, user_id) if event is not None and not isinstance(event, str) else None
     return (f"{u.first_name or ''} {u.last_name or ''}".strip() if u else "") or "la persona"
 
 
@@ -326,7 +328,7 @@ def run_mail(payload: dict) -> None:
         db.commit()
         base = publicurl.base()
         url = f"{base}/reimpresion/{token}" if base else f"/reimpresion/{token}"
-        mail = render_email(to_name=staff.full_name or staff.username, requester=staff_name(db.get(StaffUser, req.requested_by_staff_id)), person=person_name(db, req.tenant_id, req.user_id),
+        mail = render_email(to_name=staff.full_name or staff.username, requester=staff_name(db.get(StaffUser, req.requested_by_staff_id)), person=person_name(db, event, req.user_id),
                             event_name=event.name, requested_at=req.requested_at, expires_at=req.expires_at, url=url)
         result = send_mail(to, mail["subject"], mail["text"], html=mail["html"])
         if not result.get("sent") and "quedó guardado" not in str(result.get("detail")):

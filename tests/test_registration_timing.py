@@ -176,9 +176,9 @@ def _seed_timed(db, ev, staff, values, flow="v0"):
 
 
 def _seed_people(db, ev, n):
-    from app.models import User
+    from app import person_space
     for i in range(n):
-        db.add(User(id=f"55500{i:02d}", tenant_id=ev.tenant_id, first_name="X", last_name="Y"))
+        db.add(person_space.new_user(ev, id=f"55500{i:02d}", first_name="X", last_name="Y"))
     db.commit()
 
 

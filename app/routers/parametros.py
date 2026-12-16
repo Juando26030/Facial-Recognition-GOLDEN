@@ -816,12 +816,13 @@ def email_asset(tenant_id: str, filename: str):
 
 # ------------------------------------------------------------------------------------------------ B2: borrar un campo del evento
 def _people_with_data(db: Session, event: Event, key: str) -> list:
+    from app import person_space
     from app.models import EventAttendee, User
     ids = [u for (u,) in db.query(EventAttendee.user_id).filter(EventAttendee.event_id == event.id)]
     if not ids:
         return []
     out = []
-    for user in db.query(User).filter(User.tenant_id == event.tenant_id, User.id.in_(ids)):
+    for user in person_space.users_q(db, event).filter(User.id.in_(ids)):
         value = user.get_extras().get(key) if key.startswith("opcional_") else getattr(user, key, None)
         if value not in (None, ""):
             out.append(user)
