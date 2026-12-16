@@ -140,6 +140,8 @@ def _drop_pending(session, previous_transaction) -> None:
 def _run_pending(session) -> None:
     from app import enroll
     from app.storage import get_storage
+    if session.get_nested_transaction() is not None:          # after_commit también se dispara al LIBERAR un SAVEPOINT: solo se borra cuando confirma la transacción de afuera
+        return
     pend = session.info.pop(_PENDING, None) or []
     if not pend:
         return
