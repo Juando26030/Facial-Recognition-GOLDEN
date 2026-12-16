@@ -101,12 +101,14 @@ def _space(space_or_event) -> str:
     return person_space_core.space_of(space_or_event)
 
 
-def biometric_blocked(db: Session, tenant_id: str, user_id: str, space) -> bool:
-    """¿La persona es menor de 18 años (por su fecha de nacimiento EN ESE ESPACIO: `space` = espacio o evento, 0188)? Entonces no hay pantalla de autorización, ni cámara, ni vector: solo cédula/QR."""
+def biometric_blocked(db: Session, tenant_id: str, user_id: str, space=None) -> bool:
+    """¿La persona es menor de 18 años? Entonces no hay pantalla de autorización, ni cámara, ni vector: solo cédula/QR. I1 (16-dic-2026): se revisan TODAS sus filas
+    del cliente (una fecha de menor en cualquier espacio bloquea en todos). `space` se acepta por compatibilidad y no cambia el resultado."""
     from app import minors
-    row = db.execute(text("SELECT birth_date FROM users WHERE id = :u AND tenant_id = :t AND space_key = :s"),
-                     {"u": str(user_id), "t": tenant_id, "s": _space(space)}).first()
-    return bool(row and minors.is_minor(row[0]))
+    if space is not None:
+        _space(space)                                  # valida lo que llegue (protege de un espacio mal formado)
+    rows = db.execute(text("SELECT birth_date FROM users WHERE id = :u AND tenant_id = :t"), {"u": str(user_id), "t": tenant_id}).all()
+    return any(minors.is_minor(r[0]) for r in rows)
 
 
 def has_any_acceptance(db: Session, tenant_id: str, user_id: str, space) -> bool:

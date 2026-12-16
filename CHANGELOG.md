@@ -8,6 +8,12 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
+## 2026-12-16 — Opción B: cada evento con su propia base de personas (migraciones `0188_person_space` y `0189_ix_event_moves`; **Rama** `feat/persona-por-evento`: pruebas con base solo en GitHub)
+Detalle y decisiones: `docs/35_AJUSTES_15_DIC_2026.md` § E. Secuencia de despliegue: `deploy/gcp/README.md` § 8 (ventana sin eventos en proceso ni en servidores locales).
+- Las personas viven por espacio: evento suelto = su propia base; solo los eventos de un super evento la comparten. Mover un evento a/desde un super evento pide vista previa y confirmación, solo «Creado»/«Finalizado», sin cargas de base en curso.
+- Fotos por espacio; las viejas (antes de 0188) se reparten solas cada día antes de la purga biométrica (`app/photo_split.py`) o a mano (`split-photos`). Una foto vieja solo se conserva si alguna fila con rostro propio puede necesitarla.
+- Menores: una fecha de menor en cualquier evento borra lo biométrico de todas las filas de la cédula. La migración deja el rostro de la fila hogar solo con aceptación vigente en su espacio o pre-cálculo de carga masiva.
+
 ## 2026-12-15 — Ajustes del 15-dic: caracteres, categorías, QR y código, permisos del coordinador, cada evento con su base (migraciones `0186_chars_multicat` y `0187_code_source_field`; **Rama** `hotfix/codigo-obligatorio-2026-11-25`: pruebas con base solo en GitHub)
 Detalle, tabla de permisos y límites: `docs/35_AJUSTES_15_DIC_2026.md`. Pruebas: `tests/test_cambios_15_dic_a.py` a `_e.py`, `tests/test_chars_filter.py`, `tests/js/chars_filter_check.js`.
 - **«Caracteres» por campo** (bloquear tildes y símbolos raros; la ñ siempre se puede): rechaza al escribir a mano solo lo que no estaba ya guardado, limpia en la carga de la base.

@@ -34,7 +34,7 @@ def test_the_helper_covers_current_and_pending_and_every_site_uses_it():
                         ("app/routers/api.py", "enroll_mod.delete_photos("), ("app/routers/api.py", "enroll_mod.move_photos(")):
         assert needle in _read(rel), (rel, needle)
     privacy = _read("app/privacy.py")
-    assert privacy.count("enroll.delete_photos(") == 3 and "all_versions=True" in privacy          # _erase, purga por retención y supresión/revocación
+    assert privacy.count("enroll.delete_photos(") == 5 and "all_versions=True" in privacy          # _erase, purga por retención, supresión/revocación y menores (erase_minor: sus filas o, sin filas, la vieja)
     assert "delete_photos(tenant, uid, space, legacy=False)" in enroll                                                  # run_enroll sin aceptación: tampoco queda la pendiente
 
 

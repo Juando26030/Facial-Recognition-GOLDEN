@@ -27,6 +27,7 @@ import numpy as np
 
 MAX_RESULTS = 50
 MAX_TENANTS = int(os.getenv("NAME_INDEX_MAX_TENANTS", "32"))        # índices guardados por proceso (uno por cliente y espacio = evento suelto o super evento); el más viejo sale primero
+MAX_PEOPLE = int(os.getenv("NAME_INDEX_MAX_PEOPLE", "200000"))       # tope de personas indexadas sumando TODOS los índices del proceso (memoria): al pasarlo salen los más viejos
 
 
 def _words(text: Optional[str]) -> list:
@@ -205,8 +206,8 @@ def index_for(db, tenant_id: str, space: str) -> NameIndex:
         idx = NameIndex(rows, signature=sig)
         with _LOCK:
             _INDEXES[key] = idx
-            while len(_INDEXES) > MAX_TENANTS:
-                oldest = min(_INDEXES, key=lambda t: _INDEXES[t].built_at)
+            while len(_INDEXES) > 1 and (len(_INDEXES) > MAX_TENANTS or sum(len(i.people) for i in _INDEXES.values()) > MAX_PEOPLE):
+                oldest = min((t for t in _INDEXES if t != key), key=lambda t: _INDEXES[t].built_at)          # el recién armado nunca sale (se está usando)
                 _INDEXES.pop(oldest, None)
                 _BUILD_LOCKS.pop(oldest, None)
         return idx

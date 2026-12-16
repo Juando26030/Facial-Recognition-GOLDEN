@@ -53,16 +53,34 @@ def legacy_photo_keys(tenant_id: str, user_id: str) -> tuple:
     return (base, _swap_suffix(base, PENDING_SUFFIX), _swap_suffix(base, SELFIE_SUFFIX))
 
 
+_OWN_BIO = "(face_encoding IS NOT NULL OR biometric_consent_at IS NOT NULL)"          # «tiene rostro propio»: vector o constancia (la hora de captura sola no cuenta)
+
+
 def legacy_allowed(db, tenant_id: str, user_id: str, space: str) -> bool:
     """¿La fila (cliente, espacio, cédula) puede usar la foto VIEJA sin espacio (antes de 0188) como respaldo? Regla simple y segura (16-dic-2026): solo si la fila
-    EXISTE en ese espacio y (a) tiene algo biométrico propio (vector, constancia u hora de captura: la migración solo se los dejó a la fila hogar y a las copias con
-    aceptación vigente en su espacio) o (b) es la ÚNICA fila de esa cédula en el cliente (la persona de siempre, sin otros espacios). Así una persona creada DESPUÉS
-    de 0188 en otro evento suelto, sin nada biométrico, no hereda la foto de otro evento. Son las mismas filas «destino» de scripts/split_person_photos.py, salvo
-    la fila hogar sin nada biométrico cuando ya hay otras filas: esa espera a que corra la separación de fotos (que es el paso a correr tras la migración)."""
-    rows = db.execute(text("SELECT space_key, (face_encoding IS NOT NULL OR biometric_consent_at IS NOT NULL OR face_captured_at IS NOT NULL) "
-                           "FROM users WHERE tenant_id = :t AND id = :u"), {"t": tenant_id, "u": str(user_id)}).all()
+    EXISTE en ese espacio y (a) tiene rostro propio (vector o constancia; la hora de captura sola NO cuenta: la migración solo deja rostro a la fila hogar con
+    aceptación/pre-cálculo y a las copias con aceptación vigente en su espacio) o (b) es la ÚNICA fila de esa cédula en el cliente (la persona de siempre, sin
+    otros espacios). Así una persona creada DESPUÉS de 0188 en otro evento suelto, sin nada biométrico, no hereda la foto de otro evento. Son las mismas filas
+    «destino» de scripts/split_person_photos.py (que corre sola cada hora en el Job de ops)."""
+    rows = db.execute(text(f"SELECT space_key, {_OWN_BIO} FROM users WHERE tenant_id = :t AND id = :u"), {"t": tenant_id, "u": str(user_id)}).all()
     own = [bool(bio) for sk, bio in rows if sk == space]
     return bool(own) and (own[0] or len(rows) == 1)
+
+
+def legacy_deletable(db, tenant_id: str, user_id: str, space: str) -> bool:
+    """¿Se puede borrar la foto VIEJA sin espacio de la cédula al quitar lo biométrico (o la fila) del espacio `space`? Sí, salvo que exista OTRA fila de la cédula
+    en otro espacio del cliente CON rostro propio (vector o constancia): esa sí puede necesitarla de respaldo. Una copia sin rostro no la retiene (C1, 16-dic-2026)."""
+    return not legacy_holders(db, tenant_id, [user_id], space)
+
+
+def legacy_holders(db, tenant_id: str, user_ids, space: str) -> set:
+    """De esas cédulas, las que tienen fila CON rostro propio en un espacio distinto de `space` (su foto vieja NO se borra). Por lotes."""
+    ids, out = [str(u) for u in user_ids], set()
+    for i in range(0, len(ids), 1000):
+        part = ids[i:i + 1000]
+        out |= {r[0] for r in db.execute(text(f"SELECT DISTINCT id FROM users WHERE tenant_id = :t AND id = ANY(:ids) AND space_key <> :s AND {_OWN_BIO}"),
+                                         {"t": tenant_id, "ids": part, "s": space})}
+    return out
 
 
 def resolve_photo(tenant_id: str, user_id: str, space: str, *, db):
@@ -82,6 +100,13 @@ def has_any_photo(tenant_id: str, user_id: str, space: str) -> bool:
     return any(st.exists(k) for k in photo_keys(tenant_id, user_id, space) + legacy_photo_keys(tenant_id, user_id))
 
 
+def has_photo_for(db, tenant_id: str, user_id: str, space: str) -> bool:
+    """¿La fila tiene alguna imagen biométrica QUE LE PERTENEZCA en ese espacio? (las del espacio, o la vieja sin espacio solo si `resolve_photo` se la da). Para
+    contar y decidir purgas por fila (`privacy.stats`/`purge_event`): una foto vieja de OTRO espacio no cuenta."""
+    st = get_storage()
+    return any(st.exists(k) for k in photo_keys(tenant_id, user_id, space)) or resolve_photo(tenant_id, user_id, space, db=db) is not None
+
+
 def delete_photos(tenant_id: str, user_id: str, space: str, all_versions: bool = False, *, legacy: bool) -> int:
     """Borra la foto vigente, la pendiente y la selfie de la persona EN ESE ESPACIO (helper único de todas las purgas y supresiones). Con `all_versions` también las versiones
     no vigentes del bucket; devuelve cuántas no se pudieron borrar. `legacy` (obligatorio, a propósito): True también borra las de antes de 0188 (sin espacio), que
@@ -97,16 +122,21 @@ def delete_photos(tenant_id: str, user_id: str, space: str, all_versions: bool =
     return failed
 
 
-def move_photos(tenant_id: str, old_id: str, new_id: str, space: str) -> None:
-    """Cambio de cédula DENTRO de un espacio: la foto vigente, la pendiente y la selfie siguen a la persona. Si en el espacio no había foto pero sí una vieja sin espacio,
-    se COPIA (no se mueve: puede servirle a otro espacio de la cédula anterior) a la clave nueva del espacio."""
-    st = get_storage()
+def move_photos(tenant_id: str, old_id: str, new_id: str, space: str, *, legacy: bool = False) -> bool:
+    """Cambio de cédula DENTRO de un espacio: la foto vigente, la pendiente y la selfie siguen a la persona. Si en el espacio no había foto pero sí una vieja sin
+    espacio Y la fila podía usarla (`legacy`: `legacy_allowed` calculado ANTES de renombrar), se COPIA (no se mueve: puede servirle a otro espacio de la cédula
+    anterior) a la clave nueva del espacio. Devuelve True si copió la vieja (quien llama asegura `face_captured_at`)."""
+    st, copied = get_storage(), False
     for old, new in zip(photo_keys(tenant_id, old_id, space), photo_keys(tenant_id, new_id, space)):
         if st.exists(old):
             st.move(old, new)
+    if not legacy:
+        return False
     for old, new in zip(legacy_photo_keys(tenant_id, old_id), photo_keys(tenant_id, new_id, space)):
         if not st.exists(new) and st.exists(old):
             st.put(new, st.get(old))
+            copied = True
+    return copied
 
 
 def copy_photos(tenant_id: str, user_id: str, src_space: str, dst_space: str, *, db) -> int:

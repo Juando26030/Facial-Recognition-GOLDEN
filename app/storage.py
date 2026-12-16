@@ -99,6 +99,15 @@ class LocalStorage:
     def delete_prefix(self, prefix: str) -> None:
         shutil.rmtree(self._path(prefix), ignore_errors=True)
 
+    def list_files(self, prefix: str) -> List[str]:
+        """Solo los archivos DIRECTAMENTE en la carpeta (sin bajar a subcarpetas)."""
+        base = self._path(prefix)
+        try:
+            names = sorted(n for n in os.listdir(base) if os.path.isfile(os.path.join(base, n)) and not n.endswith(".part"))
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+        return [normalize_key(os.path.relpath(os.path.join(base, n), self.root)) for n in names]
+
     def list(self, prefix: str) -> List[str]:
         base = self._path(prefix)
         out: List[str] = []
@@ -193,6 +202,11 @@ class GcsStorage:
     def list(self, prefix: str) -> List[str]:
         cut = len(self.prefix) + 1 if self.prefix else 0
         return sorted(b.name[cut:] for b in self.client.list_blobs(self.bucket, prefix=self._folder(prefix)))
+
+    def list_files(self, prefix: str) -> List[str]:
+        """Solo los objetos DIRECTAMENTE bajo la carpeta (delimitador «/»: no baja a las subcarpetas)."""
+        cut = len(self.prefix) + 1 if self.prefix else 0
+        return sorted(b.name[cut:] for b in self.client.list_blobs(self.bucket, prefix=self._folder(prefix), delimiter="/"))
 
     def response(self, key: str, filename: Optional[str] = None, media_type: Optional[str] = None, headers: Optional[dict] = None) -> Response:
         blob = self.bucket.blob(self._name(key))
@@ -294,6 +308,14 @@ def photo_key(tenant_id: str, user_id: str, space: str) -> str:
     las versiones viejas que dejan la purga y las correcciones (deploy/gcs-app-lifecycle.json)."""
     from app.person_space_core import check
     return key_of(os.getenv("BIOMETRIC_KEY_PREFIX", ""), tenant_id, "known_people", check(space), f"{user_id}.jpg")
+
+
+def list_shallow(st, prefix: str) -> List[str]:
+    """Archivos directamente en `prefix` (sin subcarpetas) con cualquier almacenamiento: `list_files` si lo tiene; si no, `list` filtrado."""
+    if hasattr(st, "list_files"):
+        return st.list_files(prefix)
+    lead = normalize_key(prefix).rstrip("/") + "/"
+    return [k for k in st.list(prefix) if k.startswith(lead) and "/" not in k[len(lead):]]
 
 
 def legacy_photo_key(tenant_id: str, user_id: str) -> str:

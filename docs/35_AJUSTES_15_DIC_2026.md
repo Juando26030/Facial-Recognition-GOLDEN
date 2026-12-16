@@ -73,3 +73,27 @@ Si hace falta aislamiento completo de datos, el siguiente paso es una tabla adit
 | Puesto de impresión compartida (qué equipo imprime por quién) | admin | decide a qué equipo físico llegan las escarapelas; ver nota en pendientes |
 | Entrega al cliente / facturación, asignar personal existente, nombre público del enlace | comercial | es proceso comercial y evita suplantaciones |
 | Declaración legal de precálculo, reabrir base archivada, respaldos del servidor local | super_admin | legal / infraestructura |
+
+## E. Opción B: cada evento con su base de personas (migraciones `0188_person_space` y `0189_ix_event_moves`, 15/16-dic-2026)
+
+Reemplaza a D2: `users` tiene llave (cliente, espacio, cédula); espacio = `e<evento>` (suelto) o `s<super evento>` (compartido solo si el evento está en un
+super evento). Regla y código: `app/person_space.py`, `app/person_space_core.py`. Revisión de dos revisores aplicada el 16-dic (decisiones):
+
+- **Foto vieja sin espacio (antes de 0188).** Una fila la usa de respaldo solo si tiene rostro propio (vector o constancia; la hora de captura sola no cuenta) o
+  es la única fila de la cédula (`enroll.legacy_allowed`). Se borra cuando ninguna OTRA fila de la cédula tiene rostro propio (`enroll.legacy_deletable` /
+  `legacy_holders`): una copia sin rostro no la retiene. El reparto (`app/photo_split.py`) corre SOLO cada día, como primer paso de la purga del Job de ops, y a
+  mano con `python -m app.ops_runner split-photos`. Desviación consciente del pedido «hogar solo con vector o constancia»: si la cédula tiene UNA sola fila
+  también recibe la foto (es la persona de siempre; su foto cargada puede estar esperando la aceptación); si no, `maybe_enqueue` quedaría sin foto.
+- **Fila hogar en la migración (I2).** Conserva vector y constancia solo con aceptación vigente en su espacio **o** si el rostro es pre-cálculo de carga masiva
+  (`biometric_consent_source = 'carga_masiva'`): ese vector existe por la declaración del organizador en un evento con pre-cálculo autorizado
+  (`events.precalculo_autorizado`, regla A) y `faces._build(ungated=True)` lo usa solo con un clic válido del quiosco; borrarlo rompería ese camino legítimo.
+  Con `is_biometric_enabled = false` (menor) se borra siempre. La hora de captura (`face_captured_at`) se CONSERVA: es el reloj de retención de cualquier foto
+  que quede (7 días / tope de 180); sin ella la purga nunca la vería.
+- **Menores (I1).** Una fecha de menor en cualquier espacio bloquea la biometría en todos (`consent.biometric_blocked`); al detectarlo (Editar, aceptación con
+  fecha válida, carga masiva) `privacy.erase_minor` borra lo biométrico de TODAS las filas de la cédula (sin registrar revocación) y apaga la biometría. Al
+  fusionar un evento en un super evento, la fila destino que quede menor o con biometría apagada pierde rostro y fotos.
+- **Mover un evento (IB/IC).** Bloqueo de la fila del evento (`FOR UPDATE`) y nueva comparación del super evento; no se mueve con una carga de base en cola o
+  corriendo en un evento del espacio de origen o de destino. Las fotos que sobran se borran DESPUÉS del commit (`person_space.after_commit_photo_deletes`; si la
+  transacción se deshace, no se borra nada). Límite: si el proceso muere entre el commit y el borrado quedan archivos huérfanos en la carpeta del espacio (sin
+  fila en la base no se muestran a nadie; no hay barrido automático de esas carpetas todavía).
+- **Despliegue:** ver `deploy/gcp/README.md` § 8.

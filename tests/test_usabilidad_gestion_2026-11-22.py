@@ -107,7 +107,7 @@ def test_edit_event_has_one_help_per_section():
     helps = re.findall(r"call ee_ayuda\('(ee_ay_\d+)'", MODAL)
     assert len(sections) == 13 and len(helps) == 13 and len(set(helps)) == 13
     assert "js/gw-summary-help.js" in MODAL and "data-gw-help-btn" in MODAL
-    for word in ("jornada", "superevento", "Facturado", "sin internet"):
+    for word in ("jornada", "super evento", "Facturado", "sin internet"):
         assert word in MODAL, word
 
 

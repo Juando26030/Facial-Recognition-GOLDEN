@@ -167,7 +167,7 @@ def test_seven_day_purge_goes_row_by_row(factory, db):
     recent.finalized_at = utcnow() - timedelta(days=8)
     db.commit()
     assert privacy.purge_expired(db)["people"] == 1 and _face(db, recent) == (False, False)
-    assert get_storage().exists(legacy_photo_key(old.tenant_id, "1001"))         # regla de enroll.delete_photos: la vieja solo se borra sin filas en otro espacio (la limpia split_person_photos)
+    assert not get_storage().exists(legacy_photo_key(old.tenant_id, "1001"))     # C1 (16-dic): ninguna otra fila con rostro propio la necesita: se borra con la última
 
 
 def test_a_manual_event_purge_respects_only_open_facial_events_of_the_same_space(factory, db):

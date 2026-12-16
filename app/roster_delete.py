@@ -87,13 +87,10 @@ def delete_loaded(db: Session, event: Event) -> dict:
                 st.delete(key)
             except Exception:  # noqa: BLE001
                 log.warning("no se pudo borrar una firma al borrar la base cargada")
-    alive = set()
-    for i in range(0, len(photos), CHUNK):          # la foto vieja sin espacio (de antes de 0188) solo si la cédula ya no existe en ningún espacio del cliente
-        part = photos[i:i + CHUNK]
-        alive |= {r[0] for r in db.query(User.id).filter(User.tenant_id == event.tenant_id, User.id.in_(part)).distinct()}
+    holders = enroll.legacy_holders(db, event.tenant_id, photos, space)          # C1: la foto vieja sin espacio se queda solo si otra fila CON rostro propio puede necesitarla
     for uid in photos:
         try:
-            enroll.delete_photos(event.tenant_id, uid, space, legacy=uid not in alive)
+            enroll.delete_photos(event.tenant_id, uid, space, legacy=uid not in holders)
         except Exception:  # noqa: BLE001
             log.warning("no se pudo borrar una foto al borrar la base cargada")
     return {"removed": removed, "people_removed_entirely": fully, "kept_registered": len(keep)}

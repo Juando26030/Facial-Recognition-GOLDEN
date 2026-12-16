@@ -284,7 +284,8 @@ def check(code: str, request: Request, cedula: str = Form(""), token: str = Form
         if from_base or by_link:        # 0C (C1/C-N3): quien solo sabe una cédula (sin enlace ni fecha ya registrada) NO puede borrar el rostro ni fijar la fecha de otra persona
             user.birth_date = birth
             user.is_biometric_enabled = False
-            privacy.purge_person(db, event, user.id)
+            privacy.erase_minor(db, event.tenant_id, user.id)          # I1: en TODAS sus filas del cliente (sin registrar revocación)
+            db.commit()
         return _minor(from_base)
     return _already(db, event, user.id) or {"status": "ok", "selfie": _need_selfie(event)}
 
@@ -314,7 +315,8 @@ def submit(code: str, request: Request, cedula: str = Form(""), token: str = For
     if minors.is_minor(birth):
         if date_ok:
             user.is_biometric_enabled = False
-            privacy.purge_person(db, event, uid)
+            privacy.erase_minor(db, event.tenant_id, uid)          # I1: en TODAS sus filas del cliente (sin registrar revocación)
+            db.commit()
         return _minor(from_base)
     done = _already(db, event, uid)
     if done:

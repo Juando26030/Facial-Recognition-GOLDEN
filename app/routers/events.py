@@ -711,6 +711,9 @@ def _assert_people_movable(event: Event, new_status: Optional[str] = None, db: O
         if leased:
             raise HTTPException(status_code=423, detail="No se puede cambiar el super evento mientras haya eventos de la base de origen o de destino en un servidor local ("
                                 + ", ".join(leased[:3]) + ("…" if len(leased) > 3 else "") + "): devuélvelos a internet primero.")
+        busy = person_space.bulk_in_move(db, event, new_super_id)          # IC: una carga de base en curso seguiría escribiendo personas en el espacio que se mueve
+        if busy:
+            raise HTTPException(status_code=409, detail=person_space.BULK_BUSY_MSG + ", ".join(busy[:3]) + ("…" if len(busy) > 3 else "") + ").")
     if event.data_archived_at is not None:
         raise HTTPException(status_code=400, detail="La base de este evento está archivada: restáurala antes de cambiarle el super evento.")
     if event.status not in person_space.STATUS_MOVABLE or (new_status is not None and new_status not in person_space.STATUS_MOVABLE):

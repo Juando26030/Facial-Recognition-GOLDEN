@@ -3,7 +3,7 @@ Scheduler (cabe en las 3 gratuitas): cada hora al minuto 05, hora de Bogotá, co
 
   hourly         TAREA ECONÓMICA (economic(), 10-nov-2026): cada paso decide por el tiempo desde su última ejecución buena (ops/steps.json) y la base solo se toca si hay actividad, eventos cerca o un paso vence; el Scheduler puede
                  avisar cada 1 o 2 h (OPS_MIN_INTERVAL_MINUTES). Detalle y reglas en docs/FASE_10_AJUSTES_NOV10.md (Costos). `hourly-full` corre la versión antigua (todo según la hora):
-                 respaldo de la base (cada hora) · a las OPS_DAILY_HOUR (3) también el diario · a las OPS_PURGE_HOUR (4) la purga biométrica
+                 respaldo de la base (cada hora) · a las OPS_DAILY_HOUR (3) también el diario · a las OPS_PURGE_HOUR (4) la purga biométrica (con el reparto de fotos viejas de 0188 antes)
                  · revisión de respaldos · cola de trabajos pendiente · precalentamiento · y SOLO los domingos a las OPS_WEEKLY_HOUR (5) el archivado de la base de los eventos a los 90 días (L7). Cada paso va aislado: si uno falla los demás
                  corren igual, y el Job termina con código 1 (la alerta de Cloud Monitoring avisa de ejecuciones fallidas).
   db-health      chequeo de salud de la base de Neon (domingos 6 a. m.): avisa y reinicia el cómputo si ve riesgo de colapso, sin borrar datos (app/db_health.py)
@@ -156,7 +156,9 @@ def purge() -> str:
     from app.database import SessionLocal
     db = SessionLocal()
     try:
+        split = _split_before_purge(db)                     # 0188: reparto de las fotos viejas (sin espacio) ANTES de la purga; idempotente y barato sin fotos viejas
         r = privacy.purge_expired(db)
+        r["photo_split"] = split
         r["mail_log_rows"] = acceptmail.purge_log(db)       # registro de envíos de enlaces personales (misma retención que lo biométrico)
         r["session_audit_rows"] = sessions.purge_audit(db)     # auditoría de sesiones cerradas/rechazadas/forzadas: 90 días (Ley 1581)
         r["sensitive_rows"] = formsvc.purge_sensitive(db)      # respuestas sensibles del compromiso del digitador: FORM_PLEDGE_HEALTH_RETENTION_DAYS (30) después de finalizado el evento
@@ -169,9 +171,23 @@ def purge() -> str:
     finally:
         db.close()
     log.info("purga biométrica: %s", json.dumps(r))
+    if r["photo_split"].get("errors"):
+        raise RuntimeError(f"el reparto de fotos viejas tuvo {r['photo_split']['errors']} error(es) (se reintenta en la próxima corrida): {json.dumps(r)}")
     if r["errors"]:
         raise RuntimeError(f"la purga biométrica tuvo {r['errors']} error(es) al borrar fotos (se reintenta en la próxima corrida): {json.dumps(r)}")
     return json.dumps(r)
+
+
+def _split_before_purge(db) -> dict:
+    """Paso automático del reparto de fotos (app/photo_split.py) dentro de la purga diaria: nadie tiene que acordarse de correrlo tras desplegar 0188. Sus errores se
+    cuentan (y el paso de purga falla para reintentarse) pero NO impiden la retención biométrica."""
+    from app.photo_split import split
+    try:
+        return split(db, dry_run=os.getenv("SPLIT_DRY_RUN", "") == "1")
+    except Exception as e:  # noqa: BLE001
+        db.rollback()
+        log.warning("reparto de fotos viejas: %s", _reason(e))
+        return {"errors": 1}
 
 
 UNHANDLED_ALERT_WINDOW = timedelta(minutes=65)          # un trabajo sin manejador se avisa en el primer barrido después de crearse (no cada hora)
@@ -493,8 +509,9 @@ def export_person_data() -> str:
 
 def split_photos() -> str:
     """0188 (opción B): copia las fotos biométricas viejas (sin espacio) a la carpeta de cada espacio que las usa y borra las viejas cuando la cédula queda completa
-    (scripts/split_person_photos.py). Idempotente; solo conteos. Se corre a mano (`python -m app.ops_runner split-photos`) después de la migración 0188."""
-    from scripts.split_person_photos import split
+    (app/photo_split.py). Idempotente; solo conteos. Corre SOLO cada día como primer paso de `purge`; esta tarea es para correrlo a mano justo después de
+    desplegar 0188 (`python -m app.ops_runner split-photos`)."""
+    from app.photo_split import split
     from app.database import SessionLocal
     with SessionLocal() as db:
         r = split(db, dry_run=os.getenv("SPLIT_DRY_RUN", "") == "1")

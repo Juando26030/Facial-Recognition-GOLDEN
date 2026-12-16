@@ -89,10 +89,10 @@
         </details>
 
         <details class="gw-form-group">
-          <summary class="gw-form-group__summary">Superevento y pañoleta{% call ee_ayuda('ee_ay_4', 'Superevento y pañoleta') %}Un «superevento» agrupa varios eventos del mismo cliente (por ejemplo, las ciudades de una gira). La pañoleta es el color que distingue a este evento en el calendario.{% endcall %}</summary>
+          <summary class="gw-form-group__summary">Super evento y pañoleta{% call ee_ayuda('ee_ay_4', 'Super evento y pañoleta') %}Un «super evento» agrupa varios eventos del mismo cliente (por ejemplo, las ciudades de una gira). La pañoleta es el color que distingue a este evento en el calendario.{% endcall %}</summary>
           <div class="gw-form-group__body">
             {# Superevento (ítem 19): agrupa eventos independientes del mismo cliente; solo cruza el aviso de asistencia entre hermanos. #}
-            <div class="gw-field"><label class="gw-label" for="eeSuperEvent">Superevento (agrupa eventos hermanos del mismo cliente)</label>
+            <div class="gw-field"><label class="gw-label" for="eeSuperEvent">Super evento (agrupa eventos hermanos del mismo cliente)</label>
               <div class="ee-super">
                 <select class="gw-select" name="super_event_id" id="eeSuperEvent"><option value="">— Ninguno —</option></select>
                 <button type="button" class="gw-btn gw-btn--secondary" id="eeNewSuper">{{ ic('plus', 'gw-icon--sm') }} Nuevo</button>
@@ -682,15 +682,15 @@
   if (manageSuper) manageSuper.addEventListener('click', () => window.GWSuper && GWSuper.manage({ tenantId: current.tenant_id, role: ROLE, onChange: () => loadSuperEvents(superSelect.value) }));
   document.getElementById('eeNewSuper').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
-    const name = await showPrompt('Nombre del superevento (ej. Congreso X):', { confirmLabel: 'Crear' });
+    const name = await showPrompt('Nombre del super evento (ej. Congreso X):', { confirmLabel: 'Crear' });
     if (!name) return;
     await busy(btn, async () => {
       const res = await fetch('/api/super-events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenant_id: current.tenant_id, name }) });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { showToast(data.detail || 'No se pudo crear el superevento', 'error'); return; }
+      if (!res.ok) { showToast(data.detail || 'No se pudo crear el super evento', 'error'); return; }
       await loadSuperEvents(data.id);
       markDirty();
-      showToast('Superevento creado — guarda los cambios para asignarlo a este evento', 'success');
+      showToast('Super evento creado — guarda los cambios para asignarlo a este evento', 'success');
     });
   });
 
@@ -883,10 +883,10 @@
     const pv = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: typeof pv.detail === 'string' ? pv.detail : 'No se pudo revisar el cambio de super evento.' };
     if (pv.kind === 'noop') return { ok: true };
-    const esc = window.escapeHtml || ((t) => String(t == null ? '' : t));
+    const escP = window.escapeHtml || esc;          // las dos escapan HTML (el nombre del super evento lo escribe un usuario)
     const n = (v) => Number(v || 0).toLocaleString('es-CO');
-    const to = pv.to_super_event ? `«${esc(pv.to_super_event)}»` : '';
-    const from = pv.from_super_event ? `«${esc(pv.from_super_event)}»` : '';
+    const to = pv.to_super_event ? `«${escP(pv.to_super_event)}»` : '';
+    const from = pv.from_super_event ? `«${escP(pv.from_super_event)}»` : '';
     const head = {
       merge: `El evento entra al super evento ${to} y sus personas pasan a la base compartida del super evento.`,
       move: `El evento pasa del super evento ${from} al ${to} y sus personas pasan a la base compartida del nuevo super evento.`,
@@ -898,7 +898,7 @@
       lines.push(`<strong>${n(pv.new_in_target)}</strong> entran como personas nuevas del super evento.`);
     }
     lines.push(`<strong>${n(pv.with_face)}</strong> rostro(s) viajan (personas que aceptaron la biometría en ESTE evento).`);
-    if (pv.faces_left_behind) lines.push(`<strong>${n(pv.faces_left_behind)}</strong> rostro(s) NO viajan: esas personas tendrán que aceptar y registrarse de nuevo para el reconocimiento facial.`);
+    if (pv.faces_left_behind) lines.push(`<strong>${n(pv.faces_left_behind)}</strong> rostro(s) NO viajan: esas personas tendrán que volver a aceptar la autorización y tomarse la foto en este evento.`);
     const html = `${head}<br><br>${lines.join('<br>')}<br><br>Solo se puede hacer con el evento «Creado» o «Finalizado».`;
     const ok = await showConfirm(html, { variant: 'warning', title: 'Cambiar el super evento', confirmLabel: 'Sí, mover las personas' });
     return { ok: !!ok };
@@ -947,6 +947,11 @@
       const base = (stateSel.selectedOptions[0] && stateSel.selectedOptions[0].dataset.base) || (stateValue.startsWith('st:') ? stateValue.slice(3) : '');
       if (base === 'finalizado' && stateSel.dataset.initialBase !== 'finalizado' && !(await showConfirm(window.FINALIZE_CONFIRM, { confirmLabel: 'Sí, finalizar' }))) return;
     }
+    if ((payload.super_event_id || null) !== ((current && current.super_event_id) || null)) {          // opción B: cambiar el super evento mueve a las personas de base; se confirma ANTES de guardar nada (contactos, enlace, inventario)
+      const mv = await confirmPeopleMove(eventId, payload.super_event_id);
+      if (!mv.ok) { if (mv.error) { setStatus('error', mv.error); showToast(mv.error, 'error'); } return; }
+      payload.confirm_people_move = true;
+    }
     if (contactsCtrl && contactsCtrl.loaded && contactsCtrl.dirty()) {
       const cs = await contactsCtrl.save();
       if (!cs.ok) { setStatus('error', cs.error); showToast(cs.error, 'error'); return; }
@@ -958,11 +963,6 @@
     if (invCtrl && invCtrl.dirty()) {          // primero el inventario: si el cuadre impide el cambio de estado, ya quedó guardado lo que escribiste
       const inv = await invCtrl.save();
       if (!inv.ok) { setStatus('error', inv.error); showToast(inv.error, 'error'); return; }
-    }
-    if ((payload.super_event_id || null) !== ((current && current.super_event_id) || null)) {          // opción B: cambiar el super evento mueve a las personas de base
-      const mv = await confirmPeopleMove(eventId, payload.super_event_id);
-      if (!mv.ok) { if (mv.error) { setStatus('error', mv.error); showToast(mv.error, 'error'); } return; }
-      payload.confirm_people_move = true;
     }
     setStatus('idle', 'Guardando…');
     await busy(saveBtn, async () => {

@@ -61,16 +61,17 @@ def _event_people(db: Session, event: Event) -> list:
 
 
 def _legacy_ok(db: Session, tenant_id: str, user_id: str, space: str) -> bool:
-    """¿Se puede borrar la foto vieja (sin espacio) de la cédula? Solo si no queda ninguna fila de ella en OTRO espacio del cliente (podría servirle de respaldo)."""
-    row = db.execute(text("SELECT 1 FROM users WHERE tenant_id = :t AND id = :u AND space_key <> :s LIMIT 1"), {"t": tenant_id, "u": str(user_id), "s": space}).first()
-    return row is None
+    """¿Se puede borrar la foto vieja (sin espacio) de la cédula? Sí, salvo que otra fila suya en OTRO espacio del cliente tenga rostro propio (vector o constancia):
+    esa podría necesitarla de respaldo. Una copia sin rostro no la retiene (C1, 16-dic-2026; misma regla de `enroll.legacy_deletable`)."""
+    from app import enroll
+    return enroll.legacy_deletable(db, tenant_id, user_id, space)
 
 
 def stats(db: Session, event: Event) -> dict:
     """Cuántas personas de este evento tienen datos biométricos guardados (en el espacio del evento) y con qué constancia de autorización."""
     from app import crypto, enroll
     people = _event_people(db, event)
-    with_face = [u for u in people if u.face_encoding or enroll.has_any_photo(u.tenant_id, u.id, u.space_key)]
+    with_face = [u for u in people if u.face_encoding or enroll.has_photo_for(db, u.tenant_id, u.id, u.space_key)]          # I3: solo fotos de ESTA fila (no la vieja de otro espacio)
     return {"attendees": len(people), "with_biometrics": len(with_face), "encrypted": crypto.enabled(),
             "with_consent": sum(1 for u in with_face if u.biometric_consent_at), "without_consent": sum(1 for u in with_face if not u.biometric_consent_at)}
 
@@ -78,12 +79,33 @@ def stats(db: Session, event: Event) -> dict:
 def _erase(db: Session, user: User) -> bool:
     """Borra lo biométrico de UNA fila (cliente, espacio, cédula): sus fotos de ese espacio (y la vieja sin espacio si ya nadie más la usa), vector y constancia."""
     from app import enroll
-    had = bool(user.face_encoding) or enroll.has_any_photo(user.tenant_id, user.id, user.space_key)
+    had = bool(user.face_encoding) or enroll.has_photo_for(db, user.tenant_id, user.id, user.space_key)
     enroll.delete_photos(user.tenant_id, user.id, user.space_key, legacy=_legacy_ok(db, user.tenant_id, user.id, user.space_key))      # primero la foto: si falla, el encoding sigue y se puede reintentar
     user.face_encoding = None
     user.biometric_consent_at = None
     user.biometric_consent_source = None
+    user.face_captured_at = None
     return had
+
+
+def erase_minor(db: Session, tenant_id: str, user_id: str) -> int:
+    """I1 (16-dic-2026): la persona resultó MENOR de 18 años. La biometría de un menor no se guarda en NINGÚN espacio: borra vector, constancia, hora de captura y
+    fotos de TODAS sus filas del cliente (y la foto vieja sin espacio), y deja `is_biometric_enabled = false` en todas. NO registra revocación (no la pidió la
+    persona: es la regla de menores). No hace commit. Devuelve cuántas filas tocó."""
+    from app import enroll, faces_version
+    rows = db.query(User).filter(User.tenant_id == tenant_id, User.id == str(user_id)).order_by(User.space_key).all()          # espacio: global (menor: todas sus filas)
+    for i, user in enumerate(rows):
+        enroll.delete_photos(tenant_id, str(user_id), user.space_key, all_versions=True, legacy=(i == 0))      # las viejas sin espacio, una sola vez
+        user.face_encoding = None
+        user.biometric_consent_at = None
+        user.biometric_consent_source = None
+        user.face_captured_at = None
+        user.is_biometric_enabled = False
+    if not rows:
+        enroll.delete_photos(tenant_id, str(user_id), person_space.ORPHAN, legacy=True)
+    if rows:
+        faces_version.bump(db, spaces=[(tenant_id, u.space_key) for u in rows])
+    return len(rows)
 
 
 def purge_person(db: Session, event: Event, user_id: str) -> bool:
@@ -114,7 +136,7 @@ def purge_event(db: Session, event: Event) -> dict:
     deleted = kept = 0
     other_events = set()
     for user in _event_people(db, event):
-        if not (user.face_encoding or enroll.has_any_photo(user.tenant_id, user.id, user.space_key)):
+        if not (user.face_encoding or enroll.has_photo_for(db, user.tenant_id, user.id, user.space_key)):          # I3: solo fotos de ESTA fila
             continue
         elsewhere = _in_other_open_facial_event(db, user, event.id)
         if elsewhere:
@@ -220,14 +242,15 @@ def purge_expired(db: Session, now=None, batch: int = 200, dry_run: bool = False
                     total["objects"] += 1
                     if not dry_run:
                         enroll.delete_photos(tenant_id, user_id, space, legacy=_legacy_ok(db, tenant_id, user_id, space))
-            except Exception:  # noqa: BLE001 — se reintenta en la siguiente hora
+            except Exception as exc:  # noqa: BLE001 — se reintenta en la siguiente hora
                 total["errors"] += 1
-                log.error("no se pudo borrar una foto biométrica (se reintenta en la siguiente corrida)", exc_info=True)
+                log.error("no se pudo borrar una foto biométrica (%s; se reintenta en la siguiente corrida)", type(exc).__name__)      # sin traza: la ruta lleva la cédula
                 continue
             if not dry_run:
                 user.face_encoding = None
                 user.biometric_consent_at = None
                 user.biometric_consent_source = None
+                user.face_captured_at = None
             total["people"] += 1
             total["by_cap"] += 0 if by_event else 1
         db.commit()
@@ -309,6 +332,7 @@ def erase_person(db: Session, event: Event, user_id: str, scope: str) -> dict:
         user.face_encoding = None
         user.biometric_consent_at = None
         user.biometric_consent_source = None
+        user.face_captured_at = None
         user.is_biometric_enabled = False
     consent.record(db, tenant_id=tenant, user_id=uid, event_id=event.id, version="revocation", legal_text_hash=consent.text_hash(REVOCATION_TEXT), accepted=False, adult=True, reason="revocation",
                    device="purga")

@@ -59,13 +59,19 @@ def test_sql_sin_set_de_sesion_ni_temporales_y_completo():
     for t in CHILDREN:
         assert f"ADD CONSTRAINT fk_{t}_user FOREIGN KEY (user_id, tenant_id, space_key)" in joined and "ON UPDATE CASCADE NOT VALID" in joined
         assert f"VALIDATE CONSTRAINT fk_{t}_user" in joined and f"ix_{t}_person ON {t} (tenant_id, space_key, user_id)" in joined
-        assert f"CREATE TRIGGER trg_{t}_space BEFORE INSERT ON {t}" in joined
+        assert f"CREATE TRIGGER trg_{t}_space BEFORE INSERT ON {t} FOR EACH ROW WHEN (NEW.space_key IS NULL)" in joined
         nn = f"ALTER TABLE {t} ALTER COLUMN space_key SET NOT NULL"
         assert (nn in joined) == (t != "access_logs"), t
     assert up[-1].startswith("DROP TABLE IF EXISTS _ev_space")                # las auxiliares no quedan
     # el rostro solo viaja a una copia con aceptación vigente y biometría habilitada
     assert "CASE WHEN a.sk IS NOT NULL AND u.is_biometric_enabled THEN u.face_encoding END" in joined
     assert "l.reason = 'consent' AND l.accepted_biometric AND l.confirmed_adult" in joined
+    # I2: la fila hogar sin aceptación en su espacio pierde el rostro (salvo pre-cálculo de carga masiva), DESPUÉS de las copias
+    i_copy = next(i for i, x in enumerate(up) if x.lstrip().startswith("INSERT INTO users"))
+    i_home = next(i for i, x in enumerate(up) if "IS DISTINCT FROM 'carga_masiva'" in x)
+    assert i_home > i_copy
+    i_tenant = next(i for i, x in enumerate(up) if x.startswith("UPDATE access_logs a SET tenant_id = e.tenant_id"))
+    assert i_tenant < next(i for i, x in enumerate(up) if x.startswith("CREATE TABLE _ps "))
     d = "\n".join(down)
     assert "PRIMARY KEY (id, tenant_id)" in d and "DROP FUNCTION IF EXISTS fill_person_space()" in d
     for t in CHILDREN:
@@ -108,11 +114,16 @@ SEED = [          # (tabla, filas): las columnas NOT NULL sin valor por defecto 
                dict(id="400", tenant_id="acme", first_name="Dani", is_biometric_enabled=T),
                dict(id="500", tenant_id="acme", first_name="Eva", is_biometric_enabled=T),
                dict(id="600", tenant_id="acme", first_name="Menor", face_encoding="F600", is_biometric_enabled=F),
+               dict(id="700", tenant_id="acme", first_name="Masiva", face_encoding="F700", is_biometric_enabled=T, biometric_consent_source="carga_masiva",
+                    biometric_consent_at="2026-12-01", face_captured_at="2026-12-01"),
+               dict(id="800", tenant_id="acme", first_name="SinAcept", face_encoding="F800", is_biometric_enabled=T, biometric_consent_source="kiosko",
+                    biometric_consent_at="2026-12-01", face_captured_at="2026-12-01"),
                dict(id="100", tenant_id="otro", first_name="AnaOtro", face_encoding="FO", is_biometric_enabled=T)]),
     ("event_attendees", [dict(event_id=e, user_id=u, tenant_id=t) for e, u, t in
                          ((1, "100", "acme"), (2, "100", "acme"), (3, "100", "acme"), (3, "200", "acme"), (4, "200", "acme"),
-                          (1, "400", "acme"), (1, "600", "acme"), (2, "600", "acme"), (5, "100", "otro"))]),
-    ("access_logs", [dict(tenant_id="acme", user_id=u, event_id=e) for u, e in (("100", 1), ("400", None), ("500", None), (None, None), ("200", 4))]),
+                          (1, "400", "acme"), (1, "600", "acme"), (2, "600", "acme"), (5, "100", "otro"), (2, "700", "acme"), (2, "800", "acme"))]),
+    ("access_logs", [dict(tenant_id="acme", user_id=u, event_id=e) for u, e in (("100", 1), ("400", None), ("500", None), (None, None), ("200", 4))]
+                    + [dict(tenant_id=None, user_id="200", event_id=3)]),          # acceso viejo sin cliente: toma el de su evento antes de repartir
     ("print_logs", [dict(tenant_id="acme", user_id="100", event_id=3)]),
     ("area_movements", [dict(event_id=4, area_id=1, user_id="200", tenant_id="acme", direction="in")]),
     ("inventory_deliveries", [dict(event_id=2, item_id=1, batch_id="b1", user_id="100", tenant_id="acme", qty=1)]),
@@ -178,10 +189,13 @@ def test_upgrade_y_downgrade_con_datos(monkeypatch):
                 ("acme", "x", "300"): (True, False),       # sin ningún evento: huérfana
                 ("acme", "e1", "400"): (False, False),
                 ("acme", "x", "500"): (False, False),      # solo un acceso sin evento
-                ("acme", "e2", "600"): (True, False),      # menor: la original se queda en el hogar
+                ("acme", "e2", "600"): (False, False),     # menor: la original se queda en el hogar SIN rostro (I2: biometría deshabilitada)
                 ("acme", "e1", "600"): (False, False),     # ... y la copia no lleva rostro (is_biometric_enabled = false)
-                ("otro", "e5", "100"): (True, False),
+                ("acme", "e2", "700"): (True, True),       # pre-cálculo de carga masiva: el hogar lo conserva aunque no haya aceptación
+                ("acme", "e2", "800"): (False, True),      # I2: sin aceptación en su espacio el hogar pierde el rostro (se conserva la hora de captura: reloj de retención)
+                ("otro", "e5", "100"): (False, False),     # I2: sin aceptación en e5
             }
+            assert c.execute(sa.text("SELECT tenant_id, space_key FROM access_logs WHERE event_id = 3")).one() == ("acme", "s1")
             acc = {(r[0], r[1]): r[2] for r in c.execute(sa.text("SELECT user_id, event_id, space_key FROM access_logs"))}
             assert acc[("400", None)] == "e1" and acc[("500", None)] == "x" and acc[(None, None)] is None and acc[("200", 4)] == "s1"
             for t in CHILDREN:
@@ -202,7 +216,8 @@ def test_upgrade_y_downgrade_con_datos(monkeypatch):
         command.downgrade(cfg, "0187_code_source_field")
         with eng.begin() as c:
             rows = c.execute(sa.text("SELECT tenant_id, id, face_encoding FROM users ORDER BY 1, 2")).all()
-            assert [(r[0], r[1]) for r in rows] == [("acme", "100"), ("acme", "200"), ("acme", "300"), ("acme", "400"), ("acme", "500"), ("acme", "600"), ("otro", "100")]
+            assert [(r[0], r[1]) for r in rows] == [("acme", "100"), ("acme", "200"), ("acme", "300"), ("acme", "400"), ("acme", "500"), ("acme", "600"), ("acme", "700"),
+                                                    ("acme", "800"), ("otro", "100")]
             assert dict(((r[0], r[1]), r[2]) for r in rows)[("acme", "100")] == "F100"          # se queda la fila con rostro
             cols = {r[0] for r in c.execute(sa.text("SELECT column_name FROM information_schema.columns WHERE table_name = 'event_attendees'"))}
             assert "space_key" not in cols

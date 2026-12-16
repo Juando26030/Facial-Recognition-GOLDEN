@@ -1136,7 +1136,7 @@ class AreaMovement(Base):
     timestamp = Column(DateTime, default=utcnow)
     registered_by_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)
 
-    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_area_movements_user'), Index('ix_area_movements_person', 'tenant_id', 'space_key', 'user_id'))
+    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_area_movements_user'), Index('ix_area_movements_person', 'tenant_id', 'space_key', 'user_id'), Index('ix_area_movements_event', 'event_id', 'space_key'))
 
 
 class InventoryItem(Base):
@@ -1175,7 +1175,7 @@ class InventoryDelivery(Base):
     delivered_by_staff_id = Column(Integer, ForeignKey('staff_users.id'), nullable=True)
     assignment_key = Column(String(40), nullable=True)  # 0161: qué asignación se entregó en el modo «la base lo define»: 'h' (la del titular) o 'd<uid>' (fila de event_dependents); NULL = entrega elegida
 
-    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_inventory_deliveries_user'), Index('ix_inventory_deliveries_person', 'tenant_id', 'space_key', 'user_id'))
+    __table_args__ = (ForeignKeyConstraint(['user_id', 'tenant_id', 'space_key'], ['users.id', 'users.tenant_id', 'users.space_key'], onupdate='CASCADE', name='fk_inventory_deliveries_user'), Index('ix_inventory_deliveries_person', 'tenant_id', 'space_key', 'user_id'), Index('ix_inventory_deliveries_event', 'event_id'))
 
 
 class EventDependent(Base):

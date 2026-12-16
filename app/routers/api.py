@@ -32,7 +32,7 @@ from app import formsvc, status_changes, regtime, roster_append, biometric_setup
 from app import consent as consent_mod
 from app.eventpeople import member_ids, person_of_event as _person_of_event      # nombre histórico; la regla vive en app/eventpeople.py
 from app import roster_dups, roster_text, personform, lastname, formfiles, chars_filter, category_rules, enroll as enroll_mod
-from app.storage import get_storage, legacy_photo_key, photo_key
+from app.storage import get_storage, legacy_photo_key, list_shallow, photo_key, space_photo_prefix
 from app.email_check import check_email
 from app.routers import parametros, signatures
 from app.routers.super_events import sibling_attendance
@@ -41,17 +41,13 @@ from app.routers.events import _typo_match, _words
 log = logging.getLogger("golden.api")
 
 
-def _cedula_in_other_space(db: Session, tenant_id: str, user_id: str, space: str) -> bool:
-    """¿La misma cédula existe en OTRO espacio de personas del cliente (otro evento suelto u otro super evento)? (0188, opción B)."""
-    return db.query(User.id).filter(User.tenant_id == tenant_id, User.id == str(user_id), User.space_key != space).first() is not None
-
-
-def _drop_photos(db: Session, event: Event, user_id: str, all_versions: bool = False) -> int:
-    """Borra las fotos de la persona en el ESPACIO del evento. La foto vieja sin espacio (de antes de 0188) solo si la cédula ya no existe en ningún otro espacio
-    del cliente: allí puede seguir sirviéndole de respaldo a otro evento (app/enroll.py: `legacy`)."""
+def _drop_photos(db: Session, event: Event, user_id: str, all_versions: bool = False, legacy: Optional[bool] = None) -> int:
+    """Borra las fotos de la persona en el ESPACIO del evento. La foto vieja sin espacio (de antes de 0188) solo si ninguna otra fila de la cédula en otro espacio
+    del cliente tiene rostro propio (vector o constancia): esa sí puede necesitarla de respaldo (`enroll.legacy_deletable`). `legacy=True` la borra siempre (menor)."""
     space = person_space.space_of(event)
-    return enroll_mod.delete_photos(event.tenant_id, str(user_id), space, all_versions=all_versions,
-                                    legacy=not _cedula_in_other_space(db, event.tenant_id, user_id, space))
+    if legacy is None:
+        legacy = enroll_mod.legacy_deletable(db, event.tenant_id, user_id, space)
+    return enroll_mod.delete_photos(event.tenant_id, str(user_id), space, all_versions=all_versions, legacy=legacy)
 
 
 SKIP_REQUIRED_TYPES = ("signature", "categories")       # se guardan aparte (archivo por evento / inscripción): no se pueden comprobar con los datos de la persona
@@ -1643,11 +1639,13 @@ def update_user(
             db.add(PersonChange(tenant_id=event.tenant_id, event_id=event.id, user_id=user.id, staff_user_id=staff.id, kind="birth_date",
                                 old_value=user.birth_date.isoformat() if user.birth_date else "", new_value=new_birth.isoformat() if new_birth else ""))
             user.birth_date = new_birth
-            if minors.is_minor(new_birth):            # pasó a ser menor: se retira lo biométrico (vector y foto) y solo entra por cédula/QR
-                _drop_photos(db, event, user.id, all_versions=True)
+            if minors.is_minor(new_birth):            # pasó a ser menor: se retira lo biométrico (vector y foto) de TODAS sus filas del cliente (I1) y solo entra por cédula/QR
+                db.flush()
+                privacy.erase_minor(db, event.tenant_id, user.id)
                 user.face_encoding = None
                 user.biometric_consent_at = None
                 user.biometric_consent_source = None
+                user.face_captured_at = None
                 user.is_biometric_enabled = False
                 faces_version.bump(db, tenant_id=event.tenant_id)
             elif was_minor and new_birth is not None:
@@ -1746,14 +1744,17 @@ def update_user_cedula(
     # Se renombra la fila de ESTE espacio (las 5 hijas la siguen por ON UPDATE CASCADE) y las demás tablas con user_id de los eventos del espacio
     # (cambios, solicitudes, trabajos de impresión…; el consentimiento, solo-INSERT, no se toca). Rostro, constancia y fotos del espacio siguen a la persona.
     event_ids = person_space.event_ids_in_space(db, event.tenant_id, space)
+    legacy_ok = enroll_mod.legacy_allowed(db, event.tenant_id, old_id, space)          # C2: ANTES de renombrar (después la fila ya no tiene la cédula vieja)
     db.expunge(user)          # se renombra por SQL: el objeto viejo queda obsoleto
     event_person.rename_in_space(db, event.tenant_id, space, old_id, new_id, event_ids)
     person_history.record_id_change(db, event.tenant_id, new_id, old_id, event_id=event.id, staff_id=staff.id)
     db.flush()
     _rename_signatures_in(event.tenant_id, old_id, new_id, event_ids)
-    enroll_mod.move_photos(event.tenant_id, old_id, new_id, space)          # la foto vigente, la pendiente y la selfie siguen a la persona
-    if not db.query(User.id).filter(User.tenant_id == event.tenant_id, User.id == old_id).first():
-        enroll_mod.delete_photos(event.tenant_id, old_id, space, legacy=True)          # la cédula vieja ya no existe en ningún espacio: su foto sin espacio (de antes de 0188) sobra
+    if enroll_mod.move_photos(event.tenant_id, old_id, new_id, space, legacy=legacy_ok):          # la foto vigente, la pendiente y la selfie siguen a la persona
+        db.execute(text("UPDATE users SET face_captured_at = COALESCE(face_captured_at, :n) WHERE tenant_id = :t AND space_key = :s AND id = :u"),
+                   {"n": utcnow(), "t": event.tenant_id, "s": space, "u": new_id})          # se copió la foto vieja: corre el reloj de retención de esa copia
+    if enroll_mod.legacy_deletable(db, event.tenant_id, old_id, space):
+        enroll_mod.delete_photos(event.tenant_id, old_id, space, legacy=True)          # ninguna fila de la cédula vieja con rostro propio en otro espacio: su foto sin espacio (de antes de 0188) sobra
 
     db.commit()
     return {"message": "Cédula actualizada correctamente", "new_id": new_id}
@@ -1821,10 +1822,11 @@ def delete_user_from_event(
     space = person_space.space_of(event)
     in_space = (lambda M: (M.tenant_id == event.tenant_id) & (M.space_key == space) & (M.user_id == user_id))          # noqa: E731
     other_attendee = db.query(EventAttendee.id).filter(in_space(EventAttendee)).first()
-    other_log = db.query(AccessLog.id).filter(in_space(AccessLog)).first()
+    other_log = db.query(AccessLog.id).filter(in_space(AccessLog), AccessLog.event_id.isnot(None)).first()          # los accesos SIN evento no la retienen: se anonimizan abajo
 
     fully_deleted = False
     if not other_attendee and not other_log:
+        db.query(AccessLog).filter(in_space(AccessLog), AccessLog.event_id.is_(None)).update({AccessLog.user_id: None, AccessLog.space_key: None}, synchronize_session=False)
         for model in (PrintLog, AreaMovement, InventoryDelivery):       # lo que tenga en otros eventos YA cerrados del espacio (sin inscripción ni ingresos) también apunta a la persona
             db.query(model).filter(in_space(model)).delete(synchronize_session=False)
         for eid in person_space.event_ids_in_space(db, event.tenant_id, space):
@@ -1838,7 +1840,8 @@ def delete_user_from_event(
     return {
         "message": "Persona eliminada de este evento" + (
             " y de su base de personas." if fully_deleted
-            else ". Sigue en la base porque pertenece a otro evento del mismo super evento."
+            else (". Sigue en la base porque pertenece a otro evento del mismo super evento." if event.super_event_id
+                  else ". Sigue en la base porque todavía tiene registros en este evento.")
         ),
         "fully_deleted": fully_deleted,
     }
@@ -2841,7 +2844,9 @@ def _bulk_register_impl(
         keys = (photo_key(event.tenant_id, f"{ident}", person_space.space_of(event)), legacy_photo_key(event.tenant_id, f"{ident}"))          # 0188: la del espacio o la vieja sin espacio
         photo_state["calls"] += 1
         if photo_state["keys"] is None and photo_state["calls"] > _PHOTO_LISTING_AFTER:
-            photo_state["keys"] = set(get_storage().list(legacy_photo_key(event.tenant_id, "x").rsplit("/", 1)[0]))          # known_people/ del cliente (incluye las carpetas de los espacios)
+            _st = get_storage()
+            photo_state["keys"] = (set(_st.list(space_photo_prefix(event.tenant_id, person_space.space_of(event))))          # la carpeta de ESTE espacio...
+                                   | set(list_shallow(_st, legacy_photo_key(event.tenant_id, "x").rsplit("/", 1)[0])))          # ...y las viejas sin espacio (sin bajar a las carpetas de otros espacios)
         if photo_state["keys"] is not None:
             return any(k in photo_state["keys"] for k in keys)
         return any(get_storage().exists(k) for k in keys)
@@ -2941,7 +2946,9 @@ def _bulk_register_impl(
                             if birth_used and (face_enc_json or has_photo) and (row_minor or birth is None):
                                 face_enc_json = None
                                 has_photo = False
-                                _drop_photos(db, event, f"{identificador}")
+                                _drop_photos(db, event, f"{identificador}", legacy=True if row_minor else None)
+                            if birth_used and row_minor:
+                                privacy.erase_minor(db, event.tenant_id, f"{identificador}")          # I1: un menor no conserva biometría en NINGÚN espacio del cliente
                                 errors.append(f"⚠️ Fila {row_num}: " + ("es menor de 18 años: no se guardó su rostro (solo cédula o QR)." if row_minor else "tiene foto pero no fecha de nacimiento: no se guardó su rostro (solo se capta el rostro de mayores de 18 años)."))
 
                             # SAVEPOINT por fila (no solo un try/except de Python): con autoflush=False, una sola
