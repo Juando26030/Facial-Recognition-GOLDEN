@@ -60,8 +60,8 @@ jobs:
           PY
       - name: Pruebas que se están limpiando
         run: |
-          F=$(for f in inventario_por_base inventario_por_base_puro registro_engranaje solo_agregar carga_flexible carga_por_pasos event_transfer inventario_elegir_una inventario_unificado event_inventory subcategorias base_archivada_guard csp_trinquete design_system cadena_migraciones parametros_visual parametros_agrupados roster_visual registro_visual stats_links privacy purge_data reporte_limpio reporte_portada_graficos reporte_portada_graficos_db reportes_inventario_zonas nodos_subida servidor_local_descarga evento_compartido decisiones_d7 codigo_campo persona_prueba alertas_borrado historial_personas roster_columns cambios_12_dic coordinador_temporal person_form personform_variants lastname preprint registration_timing publico_congelado trabajos_huerfanos seguridad_2026-11-22 seguridad_fase3b seguridad_f5_9_d; do echo tests/test_$f.py; done)
-          PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rf --tb=short $F
+          F=$(for f in seguridad_correcciones_bd evento_compartido_seguro seguridad_cierre_archivos carga_por_pasos instance_recycling_and_logging impresion_compartida quote_request ajustes_impresion observability reimpresion_permisos state_cache_and_timing ajustes_sabado17 ops_runner variant_table visual_global quote_request_puro codigo_prioridad_busqueda biometric_retention people_forms_archive seguridad_2026-11-22; do echo tests/test_$f.py; done)
+          PYTHONPATH=/tmp python -m pytest -q -p diagplug -rfE --tb=short $F
       - name: Dependencias de las pruebas de JS
         if: always()          # aunque las pruebas de Python hayan fallado
         run: npm ci
