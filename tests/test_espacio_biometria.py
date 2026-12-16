@@ -85,7 +85,7 @@ def test_a_vector_in_another_space_is_never_used_even_if_accepted_here(factory, 
     assert faces.event_index(db, b).ids == []
 
 
-def test_acceptance_and_minor_checks_are_per_space(factory, db):
+def test_acceptance_is_per_space_but_a_minor_is_blocked_everywhere(factory, db):
     from datetime import date
     a = factory.event("en_proceso", facial_enabled=True)
     b = factory.event("en_proceso", facial_enabled=True)
@@ -96,7 +96,7 @@ def test_acceptance_and_minor_checks_are_per_space(factory, db):
     assert consent.has_any_acceptance(db, b.tenant_id, "1001", person_space.space_of(b)) is False
     db.query(User).filter_by(id="1001", space_key=person_space.space_of(b)).update({"birth_date": date(date.today().year - 10, 1, 1)})
     db.commit()
-    assert consent.biometric_blocked(db, b.tenant_id, "1001", b) is True and consent.biometric_blocked(db, a.tenant_id, "1001", a) is False
+    assert consent.biometric_blocked(db, b.tenant_id, "1001", b) is True and consent.biometric_blocked(db, a.tenant_id, "1001", a) is True      # I1 (16-dic): un menor lo es en todos los espacios
 
 
 def test_acceptance_in_another_event_of_the_same_super_event_counts(factory, db):

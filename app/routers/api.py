@@ -2947,9 +2947,9 @@ def _bulk_register_impl(
                                 face_enc_json = None
                                 has_photo = False
                                 _drop_photos(db, event, f"{identificador}", legacy=True if row_minor else None)
+                                errors.append(f"⚠️ Fila {row_num}: " + ("es menor de 18 años: no se guardó su rostro (solo cédula o QR)." if row_minor else "tiene foto pero no fecha de nacimiento: no se guardó su rostro (solo se capta el rostro de mayores de 18 años)."))
                             if birth_used and row_minor:
                                 privacy.erase_minor(db, event.tenant_id, f"{identificador}")          # I1: un menor no conserva biometría en NINGÚN espacio del cliente
-                                errors.append(f"⚠️ Fila {row_num}: " + ("es menor de 18 años: no se guardó su rostro (solo cédula o QR)." if row_minor else "tiene foto pero no fecha de nacimiento: no se guardó su rostro (solo se capta el rostro de mayores de 18 años)."))
 
                             # SAVEPOINT por fila (no solo un try/except de Python): con autoflush=False, una sola
                             # fila con un problema real de base de datos (ej. una violación de llave) dejaba la
