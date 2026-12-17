@@ -1,0 +1,37 @@
+/* Compactación de escritorio de CRM - Oportunidades (17-dic-2026): filtros en una fila, pasos junto al título, tablero más arriba. */
+@media (min-width: 901px) {
+  #oppRoot { gap: var(--gw-sp-2); }
+  #oppRoot .gw-page-head { margin: 0; flex-wrap: nowrap; gap: var(--gw-sp-3); }
+  #oppRoot .gw-page-head__text { flex: 0 0 auto; display: flex; align-items: baseline; gap: var(--gw-sp-3); }
+  #oppRoot .gw-eyebrow, #oppRoot .gw-page-head__sub { display: none; }
+  #oppRoot .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  #oppRoot .gw-steps { margin: 0; flex: 1 1 auto; grid-auto-columns: max-content; }
+  #oppRoot .gw-steps > li { min-height: 0; padding: 0 var(--gw-sp-3) 0 var(--gw-sp-1); }
+  #oppRoot .gw-steps__n { width: 1.25rem; height: 1.25rem; font-size: var(--gw-fs-xs, var(--gw-fs-sm)); }
+  #oppRoot .gw-steps__text { display: block; white-space: nowrap; -webkit-line-clamp: unset; }
+  #oppRoot .gw-page-head__actions { flex: 0 0 auto; flex-wrap: nowrap; }
+  #oppRoot .crm-filters--opp { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gw-sp-2) var(--gw-sp-3); }
+  #oppRoot .crm-filters--opp .gw-field { flex: 0 1 9rem; }
+  #oppRoot .crm-filters--opp .crm-filters__wide { flex: 1 1 14rem; }
+  #oppRoot .crm-filters--opp .gw-label { margin-bottom: 0; font-size: var(--gw-fs-xs, var(--gw-fs-sm)); }
+  #oppRoot .crm-filters--opp .gw-check { white-space: nowrap; min-height: 0; }
+  #oppRoot .crm-filters--opp .crm-filters__actions { grid-column: auto; flex-wrap: nowrap; gap: var(--gw-sp-2); }
+  #oppRoot .crm-viewbar { gap: var(--gw-sp-2); flex-wrap: nowrap; }
+  #oppRoot .crm-viewbar .gw-segment__opt { min-width: 6rem; }
+  #oppRoot .crm-viewbar__pipe { display: flex; align-items: center; gap: var(--gw-sp-2); min-width: 0; }
+  #oppRoot .crm-viewbar__pipe[hidden] { display: none; }
+  #oppRoot .crm-viewbar__pipe .gw-label { margin: 0; }
+  #oppRoot .crm-viewbar__pipe .gw-select { min-width: 12rem; }
+}
+@media (max-width: 900px) {
+  #oppRoot .gw-page-head .gw-steps { flex: 1 1 100%; grid-auto-flow: row; grid-auto-columns: auto; min-width: 0; margin: 0; }
+}
+@media (min-width: 901px) {
+  #oppRoot .crm-viewbar .crm-viewbar__pipe { flex-direction: row; }
+  #oppRoot .crm-viewbar { align-items: center; }
+  #oppRoot .crm-filters--opp .gw-field { flex: 0 1 8rem; }
+  #oppRoot .crm-filters--opp .crm-filters__wide { flex: 1 1 12rem; }
+  #oppRoot .crm-filters--opp .gw-input, #oppRoot .crm-filters--opp .gw-select { padding-inline: var(--gw-sp-2); }
+  #oppRoot .crm-filters--opp { padding: 0; }
+  #oppClosedNote { margin: 0; font-size: var(--gw-fs-sm); }
+}

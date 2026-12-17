@@ -1,0 +1,30 @@
+/* Diseñar plantilla para eventos, escritorio compacto (17-dic-2026): el diseñador se ve sin bajar. Solo tokens --gw-* y clases .gw-*. */
+@media (min-width: 901px) {
+  .gw-tpl-tabs > .gw-tablist { margin-bottom: var(--gw-sp-2); flex-wrap: nowrap; }
+  .gw-tpl-tabs > .gw-tablist .gw-tab { flex: 0 1 auto; min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  .gw-tpl-tabs .gw-tab__sum { display: none; }
+  .gw-tpl-tabs .gw-tab__icon { grid-row: auto; }
+  .gw-tpl-tabs .gw-tabpanel { padding: var(--gw-sp-3); }
+  .gw-tpl-tabs .gw-tabpanel__head { display: none; }
+  .gw-tpl-grid { gap: var(--gw-sp-3); }
+  /* Paleta y propiedades con su propio desplazamiento: no alargan la página */
+  .gw-tpl-col { position: sticky; top: var(--gw-sp-2); max-height: calc(100vh - 11rem); overflow: auto; }
+  .gw-tpl-props { top: var(--gw-sp-2); max-height: calc(100vh - 11rem); padding: var(--gw-sp-3); }
+  .gw-tpl-side { padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-tpl-side .gw-hint { display: none; }
+  .gw-tpl-h { margin-bottom: var(--gw-sp-1); font-size: var(--gw-fs-sm); }
+  .gw-tpl-pal { gap: var(--gw-sp-1); }
+  .gw-tpl-pal__btn { min-height: 0; padding: var(--gw-sp-1) var(--gw-sp-2); border-width: 1px; }
+  .gw-tpl-pal__sub { display: inline; margin-left: var(--gw-sp-1); }
+  /* Pasos y campos: tarjetas de una línea, en dos columnas */
+  .gw-tpl-sec { padding: var(--gw-sp-2); margin-bottom: var(--gw-sp-2); }
+  .gw-tpl-sec__head { margin-bottom: var(--gw-sp-1); }
+  .gw-tpl-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gw-sp-1); min-height: 0; padding: var(--gw-sp-1); }
+  .gw-tpl-card { padding: var(--gw-sp-1) var(--gw-sp-2); border-width: 1px; }
+  .gw-tpl-card__body { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gw-sp-1) var(--gw-sp-2); }
+  .gw-tpl-card__label, .gw-tpl-card__type { white-space: nowrap; }
+  .gw-tpl-card__tags { flex-wrap: nowrap; }
+  .gw-tpl-card__tools .gw-btn { min-height: 0; min-width: 0; }
+  .gw-tpl-calgrid { gap: var(--gw-sp-2); }
+  .gw-tpl-preview { margin-top: var(--gw-sp-2); padding: var(--gw-sp-2); }
+}

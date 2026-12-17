@@ -1,6 +1,6 @@
 {# CRM - Ficha de oportunidad (C2): etapa, datos, actividades e historial. Solo tokens --gw-* y clases .gw-*. JS: static/js/crm_oportunidad.js; API: /api/crm/opportunities y /api/crm/activities. #}
 {% from "_crm_macros.html" import ic, ayuda with context %}
-{% set page_title = "CRM - Oportunidad" %}{% set page_css = ["css/p-crm-c2.css"] %}{% set page_js = ["js/params-save.js", "js/crm_oportunidad.js"] %}{% set crm_section = 'oportunidades' %}
+{% set page_title = "CRM - Oportunidad" %}{% set page_css = ["css/p-crm-c2.css", "css/gw-compacto-crm-oportunidad.css"] %}{% set page_js = ["js/params-save.js", "js/crm_oportunidad.js"] %}{% set crm_section = 'oportunidades' %}
 {% include "_crm_shell_top.html" %}
   <div class="gw-container gw-stack-lg" id="oppDetail" data-opportunity-id="{{ opportunity_id }}" data-can-admin="{{ '1' if can_admin else '0' }}">
     <a class="crm-back" href="/crm/oportunidades">{{ ic('chevron', 'crm-back__icon gw-icon--sm') }} Volver a las oportunidades</a>
@@ -28,7 +28,7 @@
         <p class="gw-hint" id="opStageHint"></p>
       </section>
 
-      <section aria-labelledby="opQuotesTitle" class="gw-card gw-stack">
+      <section aria-labelledby="opQuotesTitle" class="gw-card gw-stack" title="Una oportunidad puede tener varias cotizaciones; cada una tiene su estado. El inventario del evento toma la aprobada (o, si ninguna lo está, la más reciente).">
         <div class="crm-panel__bar"><h2 class="crm-panel__title" id="opQuotesTitle">Cotizaciones</h2>
           <button type="button" class="gw-btn gw-btn--primary gw-btn--sm" id="opNewQuote">{{ ic('plus', 'gw-icon--sm') }} Nueva cotización</button></div>
         <p class="gw-hint">Una oportunidad puede tener varias cotizaciones (por ejemplo «con computadores» y «sin computadores»); cada una tiene su propio estado. El inventario del evento toma la <strong>aprobada</strong> (o, si ninguna lo está, la más reciente).</p>
@@ -65,7 +65,7 @@
       </div>
 
 
-      <section aria-labelledby="opActsTitle" class="gw-card gw-stack">
+      <section aria-labelledby="opActsTitle" class="gw-card gw-stack" title="Cada tarea queda ligada a esta oportunidad; puedes elegir además el contacto. Toca el asunto para ver todo.">
         <div class="crm-panel__bar"><h2 class="crm-panel__title" id="opActsTitle">Tareas</h2>
           <button type="button" class="gw-btn gw-btn--primary gw-btn--sm" id="opSchedule2">{{ ic('plus', 'gw-icon--sm') }} Nueva tarea</button></div>
         <p class="gw-hint">Cada tarea queda ligada a esta oportunidad; puedes elegir además el contacto. Toca el asunto para ver todo.</p>

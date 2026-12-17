@@ -1,0 +1,44 @@
+/* CRM - Ficha de oportunidad, compacto en escritorio: encabezado en una fila, etapa baja, y Datos a la izquierda con Cotizaciones / Tareas / Historial a la derecha, para ver todo sin bajar. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #oppDetail { position: relative; gap: var(--gw-sp-2); }
+  #oppDetail .crm-back { min-height: 0; }
+  /* «Plegar todo / Desplegar todo» sube a la fila del «Volver» */
+  #oppDetail > .gw-fold__bar { position: absolute; top: 0; right: var(--gw-sp-4); width: auto; flex: 0 0 auto; margin: 0; z-index: 1; }
+  #oppDetail > .gw-fold__bar .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  #oppDetail > .gw-page-head { margin: 0; gap: var(--gw-sp-2) var(--gw-sp-4); }
+  #oppDetail .gw-page-head__text { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-1) var(--gw-sp-3); }
+  #oppDetail .gw-page-head .gw-eyebrow { display: none; }
+  #oppDetail .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #oppDetail .gw-page-head__sub { margin: 0; }
+  #oppDetail .crm-badges { margin: 0; }
+  #opMain:not([hidden]) > * { margin: 0; }
+  #opMain:not([hidden]) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--gw-sp-2) var(--gw-sp-3); align-items: start; }
+  #opMain > .gw-card, #opMain .gw-card { padding: var(--gw-sp-3); }
+  #opMain > section[aria-labelledby="opStageTitle"] { grid-column: 1 / -1; grid-row: 1; }
+  #opMain > #paramsRoot { grid-column: 1; grid-row: 2 / span 3; min-width: 0; }
+  #opMain > section[aria-labelledby="opQuotesTitle"] { grid-column: 2; grid-row: 2; }
+  #opMain > section[aria-labelledby="opActsTitle"] { grid-column: 2; grid-row: 3; }
+  #opMain > section[aria-labelledby="opHistTitle"] { grid-column: 2; grid-row: 4; }
+  #opMain > .gw-savebar { grid-column: 1 / -1; }
+  /* Etapa: la barra de pasos más baja, sin título aparte (la pista queda en una línea) */
+  #opMain .gw-stagebar { gap: var(--gw-sp-1); flex-wrap: nowrap; }
+  #opMain .gw-stagebar__step { flex: 1 1 0; min-height: 0; padding: var(--gw-sp-1) var(--gw-sp-2); }
+  #opMain .gw-stagebar__step button { min-height: 0; padding: var(--gw-sp-1) var(--gw-sp-2); width: calc(100% + 2 * var(--gw-sp-2)); margin: calc(-1 * var(--gw-sp-1)) calc(-1 * var(--gw-sp-2)); }
+  #opMain #opStageHint { margin: 0; }
+  /* Datos: malla de 6 columnas; todos los campos en pocas filas */
+  #opForm .gw-card > .gw-stack, #opForm > .gw-card { gap: var(--gw-sp-2); }
+  #opForm > .gw-card { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gw-sp-2) var(--gw-sp-3); align-items: start; }
+  #opForm > .gw-card > * { grid-column: span 6; margin: 0; }
+  #opForm > .gw-card > .gw-fields-row { display: contents; }
+  #opForm > .gw-card > .gw-fields-row > .gw-field { grid-column: span 2; margin: 0; }
+  #opForm > .gw-card > .gw-field:nth-of-type(1) { grid-column: span 6; }
+  #opForm > .gw-card > .gw-field:has(#f_primary_contact_id), #opForm > .gw-card > .gw-field:has(#f_next_step) { grid-column: span 3; }
+  #opForm .gw-field { gap: var(--gw-sp-1); }
+  #opForm textarea.gw-textarea { min-height: 0; height: calc(var(--gw-tap) * 1.5); }
+  #opForm .gw-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Títulos de las tarjetas más chicos y avisos largos como pista de una línea */
+  #opMain .crm-panel__title { font-size: var(--gw-fs-lg); margin: 0; }
+  #opMain .crm-panel__bar { margin: 0; align-items: center; }
+  #opMain section[aria-labelledby="opQuotesTitle"] > .gw-hint, #opMain section[aria-labelledby="opActsTitle"] > .gw-hint { display: none; }
+  #opMain .crm-quote-alt .crm-card-actions { flex-wrap: wrap; }
+}

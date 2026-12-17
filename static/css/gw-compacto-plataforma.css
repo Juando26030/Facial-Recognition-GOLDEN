@@ -1,0 +1,24 @@
+/* Plataforma (Empresas SaaS), compacto en escritorio: encabezado de una línea (título + «Nueva empresa»), sin eyebrow ni frase de ayuda, aviso de aislamiento en una línea,
+   tarjetas de empresa en rejilla de dos columnas con consumo en fila. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #platformRoot { gap: var(--gw-sp-3); }
+  #platformRoot .gw-page-head { margin: 0; padding: 0; gap: var(--gw-sp-2); align-items: center; }
+  #platformRoot .gw-eyebrow, #platformRoot .gw-page-head__sub { display: none; }
+  #platformRoot .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #platformRoot .gw-alert { padding: var(--gw-sp-2) var(--gw-sp-3); font-size: var(--gw-fs-sm); }
+  #platformRoot > .gw-card { padding: var(--gw-sp-3); gap: var(--gw-sp-2); }
+  #platformRoot > .gw-card > .gw-card__head { margin: 0; }
+  #orgs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gw-sp-2); align-items: start; }
+  #orgs > .gw-card { padding: var(--gw-sp-3); gap: var(--gw-sp-1); }
+  #orgs > .gw-card ul { display: flex; flex-wrap: wrap; gap: var(--gw-sp-1) var(--gw-sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--gw-fs-sm); }
+  #orgs > .gw-card .gw-hint { margin: 0; }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  #orgs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 901px) {
+  #platformRoot { padding-top: var(--gw-sp-2); }
+  #orgs > .gw-card ul > li { margin: 0; display: block; }
+  #orgs > .gw-card .gw-card__title { margin: 0; }
+  #orgs > .gw-card > .gw-row { gap: var(--gw-sp-2); }
+}

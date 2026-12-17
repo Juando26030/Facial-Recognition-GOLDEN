@@ -1,0 +1,15 @@
+/* Compacto escritorio: diseñador de plantillas de PDF (crm_plantilla.html). El lienzo gana alto visible. */
+@media (min-width: 901px) {
+  #plRoot, #plRoot #paramsRoot, #plEditor { gap: var(--gw-sp-3); }
+  #plRoot .crm-back { margin: 0; }
+  #plRoot .gw-page-head { margin: 0; padding: 0; }
+  #plRoot .gw-page-head .gw-eyebrow, #plRoot .gw-page-head__sub { display: none; }
+  #plRoot .gw-page-head__title { margin: 0; font-size: var(--gw-fs-lg); }
+  #plEditor > .gw-card { padding: var(--gw-sp-3); gap: var(--gw-sp-2); }
+  #plEditor #pdxTitle { font-size: var(--gw-fs-md); margin: 0; }
+  #plEditor .pdx-toolbar { padding: var(--gw-sp-1) var(--gw-sp-2); gap: var(--gw-sp-1); }
+  #plEditor .pdx-work { gap: var(--gw-sp-3); grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem); }
+  #plEditor .pdx-scroll { max-height: calc(100vh - 11rem); min-height: 28rem; padding: var(--gw-sp-2); }
+  #plEditor .pdx-props { top: var(--gw-sp-2); max-height: calc(100vh - 11rem); padding: var(--gw-sp-2); }
+  #plDocHint { display: none; }
+}

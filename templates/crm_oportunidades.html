@@ -1,6 +1,6 @@
 {# CRM - Oportunidades (C2): tablero Kanban y lista. Solo tokens --gw-* y clases .gw-* (docs/ux/ESTANDARES_VISUALES.md). JS: static/js/crm_kanban.js; API: /api/crm/opportunities. #}
 {% from "_crm_macros.html" import ic, ayuda with context %}
-{% set page_title = "CRM - Oportunidades" %}{% set page_css = ["css/p-crm-c2.css"] %}{% set page_js = ["js/crm_kanban.js"] %}{% set crm_section = 'oportunidades' %}
+{% set page_title = "CRM - Oportunidades" %}{% set page_css = ["css/p-crm-c2.css", "css/gw-compacto-crm-oportunidades.css"] %}{% set page_js = ["js/crm_kanban.js"] %}{% set crm_section = 'oportunidades' %}
 {% include "_crm_shell_top.html" %}
   <div class="gw-container gw-stack-lg" id="oppRoot" data-can-admin="{{ '1' if can_admin else '0' }}">
     <div class="gw-page-head">
@@ -9,13 +9,7 @@
         <h1 class="gw-page-head__title">Oportunidades</h1>
         <p class="gw-page-head__sub">Cada oportunidad es un posible evento. Muévela de columna a medida que avanza la venta.</p>
       </div>
-      <div class="gw-page-head__actions">
-        {% if can_export %}<a class="gw-btn gw-btn--secondary" href="/api/crm/export-xlsx/oportunidades" rel="nofollow" title="Todas las oportunidades con cuenta, etapa, responsable y contacto">{{ ic('download', 'gw-icon--sm') }} Excel de oportunidades</a>{% endif %}
-        <button type="button" class="gw-btn gw-btn--primary" id="oppNew">{{ ic('plus', 'gw-icon--sm') }} Nueva oportunidad</button>
-      </div>
-    </div>
-
-    <ol class="gw-steps" aria-label="Cómo se usa esta pantalla">
+      <ol class="gw-steps" aria-label="Cómo se usa esta pantalla">
       <li><span class="gw-steps__n" aria-hidden="true">1</span><span class="gw-steps__text">Mira el tablero</span>
         {% call ayuda('ay_opp1', 'Mira el tablero') %}Cada columna es una etapa de la venta. Arriba de la columna ves cuántas oportunidades hay y cuánto suman (el valor ponderado ya tiene en cuenta la probabilidad). Las sumas van por moneda: pesos y dólares no se mezclan.{% endcall %}</li>
       <li><span class="gw-steps__n" aria-hidden="true">2</span><span class="gw-steps__text">Mueve la tarjeta</span>
@@ -23,6 +17,12 @@
       <li><span class="gw-steps__n" aria-hidden="true">3</span><span class="gw-steps__text">Programa el siguiente paso</span>
         {% call ayuda('ay_opp3', 'Programa el siguiente paso') %}Una tarjeta con el aviso «Sin próxima actividad» no tiene nada agendado. Ábrela y programa una llamada, tarea o reunión.{% endcall %}</li>
     </ol>
+      <div class="gw-page-head__actions">
+        {% if can_export %}<a class="gw-btn gw-btn--secondary" href="/api/crm/export-xlsx/oportunidades" rel="nofollow" title="Todas las oportunidades con cuenta, etapa, responsable y contacto">{{ ic('download', 'gw-icon--sm') }} Excel de oportunidades</a>{% endif %}
+        <button type="button" class="gw-btn gw-btn--primary" id="oppNew">{{ ic('plus', 'gw-icon--sm') }} Nueva oportunidad</button>
+      </div>
+    </div>
+
 
     <form class="crm-filters crm-filters--opp" id="oppFilters" role="search">
       <div class="gw-field crm-filters__wide"><label class="gw-label" for="oppQ">Buscar</label><input type="search" class="gw-input" id="oppQ" maxlength="200" placeholder="Nombre, código o cuenta" autocomplete="off"></div>

@@ -1,0 +1,11 @@
+/* Nuevo evento: compacto de escritorio (≥ 901 px). El título «Crear evento» y el contador pasan a una sola fila fina; menos relleno; botones del pie más bajos. */
+@media (min-width: 901px) {
+  .gw-nuevo .gw-wizard { padding: var(--gw-sp-4) var(--gw-sp-5); }
+  .gw-nuevo .gw-wizard__head { margin-bottom: var(--gw-sp-2); }
+  .gw-nuevo .gw-wizard__head .gw-card__title { font-size: var(--gw-fs-lg); margin: 0; }
+  .gw-nuevo .gw-progress { margin-bottom: var(--gw-sp-2); }
+  .gw-nuevo__panel-title { font-size: var(--gw-fs-lg); margin-bottom: var(--gw-sp-2); }
+  .gw-nuevo__section { margin: var(--gw-sp-3) 0 var(--gw-sp-1); font-size: var(--gw-fs-md, var(--gw-fs-lg)); }
+  .gw-nuevo .gw-wizard__foot { margin-top: var(--gw-sp-3); padding-top: 0; }
+  .gw-nuevo .gw-wizard__foot .gw-btn--xl { min-height: var(--gw-tap); padding-block: var(--gw-sp-2); font-size: var(--gw-fs-md, 1rem); }
+}

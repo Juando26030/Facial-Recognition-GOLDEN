@@ -1,0 +1,27 @@
+/* CRM - Mi día: compactación de la primera pantalla en escritorio (título + resumen + botones en una fila, chips en una línea, tarjetas más bajas, sin frases de ayuda). */
+@media (min-width: 901px) {
+  #dayRoot { gap: var(--gw-sp-2); }
+  #dayRoot .gw-page-head { margin: 0; align-items: center; }
+  #dayRoot .gw-eyebrow { display: none; }
+  #dayRoot .gw-page-head__text { display: flex; align-items: baseline; gap: var(--gw-sp-3); flex-wrap: wrap; }
+  #dayRoot .gw-page-head__title { margin: 0; }
+  #dayRoot .gw-page-head__sub { margin: 0; }
+  #dayRoot .gw-page-head__actions { gap: var(--gw-sp-2); flex-wrap: nowrap; }
+  #dayRoot .gw-page-head__actions .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); white-space: nowrap; }
+  #dayRoot .gw-fold__bar { margin: 0; }
+  #dayMain { gap: var(--gw-sp-3); }
+  #dayMain .crm-cats { gap: var(--gw-sp-1) var(--gw-sp-2); }
+  #dayMain .crm-cats .gw-chip { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  #dayMain > section.gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  #dayMain .crm-card-head + .gw-hint { display: none; }
+  #dayMain .crm-day-group { padding-top: var(--gw-sp-1); }
+  #dayMain .crm-day-group__sum { min-height: 0; }
+  #dayMain .crm-day-list { gap: var(--gw-sp-2); }
+  #dayMain .crm-day-list li { padding-bottom: var(--gw-sp-2); }
+  #dayMain .crm-act { padding-top: var(--gw-sp-2); padding-bottom: var(--gw-sp-2); }
+}
+@media (min-width: 901px) {
+  #dayRoot .gw-fold__bar .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  #dayRoot .gw-fold__bar { gap: var(--gw-sp-2); }
+  #dayMain .crm-cats .gw-chip { font-size: var(--gw-fs-sm); }
+}

@@ -2,7 +2,7 @@
    certificados) + el recuadro «Contenido» (tabla de productos, totales…) que se arma con bloques. Vista previa del PDF real. Solo tokens --gw-* y clases .gw-*.
    JS: static/js/crm_plantilla_hoja.js (la hoja) y static/js/crm_plantilla.js (contenido, guardar, exportar/importar). API: /api/crm/doc-templates, /doc-layout/*. #}
 {% from "_crm_macros.html" import ic, ayuda with context %}
-{% set page_title = "CRM - Diseñar plantilla del PDF" %}{% set page_css = ["css/p-crm-c2.css", "css/p-crm-c3.css", "css/p-crm-c5.css"] %}{% set page_js = ["js/params-save.js", "js/crm_plantilla_hoja.js", "js/crm_plantilla.js"] %}{% set crm_section = 'cotizaciones' %}
+{% set page_title = "CRM - Diseñar plantilla del PDF" %}{% set page_css = ["css/p-crm-c2.css", "css/p-crm-c3.css", "css/p-crm-c5.css", "css/gw-compacto-crm-plantilla.css"] %}{% set page_js = ["js/params-save.js", "js/crm_plantilla_hoja.js", "js/crm_plantilla.js"] %}{% set crm_section = 'cotizaciones' %}
 {% include "_crm_shell_top.html" %}
   <div class="gw-container pl-wide gw-stack-lg" id="plRoot" data-template-id="{{ template_id }}"><div id="paramsRoot" class="gw-stack-lg">
     <a class="crm-back" href="/crm/productos">{{ ic('chevron', 'crm-back__icon gw-icon--sm') }} Volver a productos y plantillas</a>

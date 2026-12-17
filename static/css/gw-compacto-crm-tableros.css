@@ -1,0 +1,21 @@
+/* CRM - Tableros: compacto en escritorio (cifras y embudo se ven sin bajar). Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #boardsRoot { gap: var(--gw-sp-2); }
+  #boardsRoot .gw-page-head { margin: 0; }
+  #boardsRoot .gw-page-head .gw-eyebrow { display: none; }
+  #boardsRoot .gw-page-head__title { font-size: var(--gw-fs-lg); }
+  #boardsRoot .gw-page-head__sub { display: none; }
+  #boardsFilters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gw-sp-3); padding: 0; margin: 0; }
+  #boardsFilters .gw-field { flex: 0 1 14rem; gap: 0; }
+  #boardsFilters .gw-label { font-size: var(--gw-fs-sm); margin: 0; }
+  #boardsFilters .gw-select, #boardsFilters .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  #boardsFilters .crm-filters__actions { grid-column: auto; }
+  #boardsMain { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gw-sp-3); align-items: start; }
+  #boardsMain > .crm-stats { grid-column: 1 / -1; gap: var(--gw-sp-2); }
+  #boardsMain > .crm-stats .crm-stat { padding: var(--gw-sp-2) var(--gw-sp-3); }
+  #boardsMain > .crm-stats .crm-stat__value { margin-top: 0; }
+  #boardsMain > .gw-card { padding: var(--gw-sp-3); gap: var(--gw-sp-2); }
+  #boardsMain > .gw-card .gw-card__title { font-size: var(--gw-fs-lg); margin: 0; }
+  #boardsMain > .gw-card > .gw-hint { display: none; }
+  #boardsMain .crm-bar { grid-template-columns: minmax(6rem, 10rem) 1fr 2.5rem; row-gap: 0; }
+}
