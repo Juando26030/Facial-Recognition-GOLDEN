@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -60,8 +60,8 @@ jobs:
           PY
       - name: Pruebas que se están limpiando
         run: |
-          F=$(for f in inventario_por_base inventario_por_base_puro registro_engranaje solo_agregar carga_flexible carga_por_pasos event_transfer inventario_elegir_una inventario_unificado event_inventory subcategorias base_archivada_guard csp_trinquete design_system cadena_migraciones parametros_visual parametros_agrupados roster_visual registro_visual stats_links privacy purge_data reporte_limpio reporte_portada_graficos reporte_portada_graficos_db reportes_inventario_zonas nodos_subida servidor_local_descarga evento_compartido decisiones_d7 codigo_campo persona_prueba alertas_borrado historial_personas roster_columns cambios_12_dic coordinador_temporal person_form personform_variants lastname preprint registration_timing publico_congelado trabajos_huerfanos seguridad_2026-11-22 seguridad_fase3b seguridad_f5_9_d; do echo tests/test_$f.py; done)
-          PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rf --tb=short $F
+          F=$(for f in auditoria_espacio calendario_acceso coordinador_crea_eventos coordinador_temporal crm_actividades crm_c1b_texto crm_c2_limites crm_c2_texto crm_c3_texto crm_c4_texto crm_c5_texto crm_codigos crm_contactos crm_convert crm_cotizaciones crm_cuentas_api crm_dic12 crm_dic12_puro crm_dump crm_enlace_plataforma crm_etapa_texto crm_ganada crm_historial crm_import_gz crm_import_job_cloudrun crm_importaciones crm_importar_permisos crm_importer crm_importer_mas crm_importer_mas_puro crm_importer_puro crm_inventario_puro crm_leads crm_limites crm_migracion crm_modelos crm_oportunidades crm_pantallas crm_pantallas_texto crm_pdf_disenador crm_pdf_hoja_libre crm_permisos crm_pipeline crm_plantillas_render crm_render_paginas crm_supresion crm_texto crm_ux_nov14_texto descargas_bases impresion_compartida impresion_parametros_fijos impresion_prefs_espejo publico_congelado reportes_excel roles_almacen_contabilidad seguridad_0c_altas seguridad_0c_lote2_a seguridad_0c_lote2_b seguridad_0c_lote2_c seguridad_2026-11-22 seguridad_cierre_archivos seguridad_cierre_permisos seguridad_cierre_publico seguridad_cierre_sesion seguridad_correcciones_2026-11-22 seguridad_correcciones_bd seguridad_f5_9_c seguridad_f5_9_d seguridad_fase3b seguridad_local_2026_11_22 visual_global; do echo tests/test_$f.py; done)
+          PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rfE --tb=short $F
       - name: Dependencias de las pruebas de JS
         if: always()          # aunque las pruebas de Python hayan fallado
         run: npm ci
