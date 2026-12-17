@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-docs-legal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-kiosk-documentos.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/direct-upload.js') }}"></script>
@@ -65,7 +66,7 @@
       <div class="gw-fields-row gw-fields-row--2">
         <div class="gw-field">
           <label class="gw-label" for="docFile">Archivo *</label>
-          <input class="gw-input" type="file" id="docFile" name="file" required aria-describedby="docFileHelp">
+          <input class="gw-input" type="file" id="docFile" name="file" required aria-describedby="docFileHelp" title="PDF, Word, Excel, PowerPoint, TXT o imágenes. Máximo 25 MB.">
           <p id="docFileHelp" class="gw-hint">PDF, Word, Excel, PowerPoint, TXT o imágenes. Máximo 25 MB.</p>
         </div>
         <div class="gw-field">

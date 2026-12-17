@@ -1,0 +1,20 @@
+/* Elegir tarea: en escritorio las tareas se ven sin bajar (título y pasos ocultos; el código ya está en la franja del evento). Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  .gw-page .gw-page-head { margin: var(--gw-sp-2) 0; }
+  .gw-page .gw-page-head .gw-eyebrow, .gw-page .gw-page-head__sub, #eventCodeLine, .gw-steps { display: none; }
+  .gw-page .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-tile-group__title { margin-bottom: var(--gw-sp-2); }
+  .gw-tile-group + .gw-group, .gw-tile-group + .gw-tile-group { margin-top: var(--gw-sp-3); }
+  .gw-tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--gw-sp-3); }
+  .gw-tile { display: grid; grid-template-columns: auto 1fr; column-gap: var(--gw-sp-3); row-gap: 0; align-items: center; min-height: 0; padding: var(--gw-sp-3); }
+  .gw-tile .gw-tile__icon { grid-row: 1 / span 2; }
+  .gw-tile .gw-tile__name { font-size: var(--gw-fs-md); }
+  .gw-tile .gw-tile__help { grid-column: 2; font-size: var(--gw-fs-xs); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .gw-tile--hero { grid-column: span 2; }
+  .gw-group__sum { padding-block: var(--gw-sp-2); }
+  .gw-group__body { padding: var(--gw-sp-3); }
+}
+@media (min-width: 901px) {
+  .gw-tile.gw-tile--hero { min-height: 0; align-content: center; padding-block: var(--gw-sp-3); }
+  .gw-tile--hero .gw-tile__help { -webkit-line-clamp: 1; }
+}

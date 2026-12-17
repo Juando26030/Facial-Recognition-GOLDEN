@@ -1,0 +1,25 @@
+/* Inventario del evento (alistamiento) · compacto en escritorio: el checklist arranca justo bajo la franja.
+   Quita rótulo de empresa, frase de bienvenida y el título de la tarjeta; el conteo pasa al encabezado. Solo ≥ 901 px. */
+@media (min-width: 901px) {
+  /* franja del evento: una sola fila */
+  .gw-page .golden-event-strip { padding: var(--gw-sp-1) var(--gw-sp-4); }
+  .gw-page .golden-event-strip-inner { gap: var(--gw-sp-1) var(--gw-sp-5); flex-wrap: nowrap; align-items: center; }
+  .gw-page .golden-event-strip-inner > span { display: flex; flex: 0 1 auto; gap: var(--gw-sp-2); align-items: baseline; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gw-page .golden-event-strip-inner > span:last-of-type { flex: none; }
+  .gw-page .golden-event-strip strong { display: inline; flex: none; }
+  .gw-page .golden-event-strip .gw-evstatus { flex: none; flex-wrap: nowrap; margin-left: auto; min-height: 0; padding: 0 var(--gw-sp-3); }
+  .gw-page .golden-event-strip .gw-evstatus__val { font-size: var(--gw-fs-md); }
+
+  .golden-main .gw-container.gw-stack-lg { gap: var(--gw-sp-2); }
+  .golden-main .gw-page-head { margin: var(--gw-sp-2) 0 0; gap: var(--gw-sp-2); }
+  .golden-main .gw-page-head .gw-eyebrow, .golden-main .gw-page-head__sub { display: none; }
+  .golden-main .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  .golden-main .gw-page-head__actions .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  .golden-main .gw-container.gw-stack-lg > .gw-card { padding: var(--gw-sp-2) var(--gw-sp-3); gap: var(--gw-sp-2); }
+  #alTitle { font-size: var(--gw-fs-md); margin: 0; }
+  #alList h3.gw-card__title { font-size: var(--gw-fs-md); margin: var(--gw-sp-2) 0 var(--gw-sp-1); }
+  #alList .gw-table th, #alList .gw-table td { padding-block: var(--gw-sp-1); }
+  #alList .gw-text-sm { font-size: var(--gw-fs-sm); }
+  #alNotice { padding: var(--gw-sp-2) var(--gw-sp-3); margin: 0; }
+  #alStamp { margin: 0; font-size: var(--gw-fs-sm); }
+}

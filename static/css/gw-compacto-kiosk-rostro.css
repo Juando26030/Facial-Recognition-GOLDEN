@@ -1,0 +1,7 @@
+/* Entrar con mi rostro: en pantallas bajas la cámara se limita por el alto para que título, cámara y mensaje quepan sin bajar. Solo espacio; la lógica no cambia. */
+@media (min-width: 901px) {
+  .gw-rostro__door { gap: var(--gw-sp-3); padding-top: var(--gw-sp-3); padding-bottom: var(--gw-sp-3); }
+  .gw-rostro__panel { gap: var(--gw-sp-2); }
+  .gw-rostro__cam { width: min(92vw, 32.5rem, calc((100vh - 12rem) * 0.75)); width: min(92vw, 32.5rem, calc((100dvh - 12rem) * 0.75)); border-width: 3px; }
+  .gw-rostro__hint { font-size: var(--gw-fs-md); }
+}

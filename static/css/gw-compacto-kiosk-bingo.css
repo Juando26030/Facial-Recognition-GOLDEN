@@ -1,0 +1,47 @@
+/* Bingo del operador · compacto en escritorio: franja del evento en una fila, título y botón en una línea, pestañas en fila, el juego en curso y el formulario sin relleno. Solo tokens --gw-*; solo ≥ 901 px. */
+@media (min-width: 901px) {
+  body.has-sidebar .golden-event-strip { padding: var(--gw-sp-1) var(--gw-sp-4); }
+  body.has-sidebar .golden-event-strip-inner { gap: var(--gw-sp-1) var(--gw-sp-5); flex-wrap: nowrap; }
+  body.has-sidebar .golden-event-strip-inner > span { display: flex; gap: var(--gw-sp-2); align-items: baseline; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.has-sidebar .golden-event-strip strong { display: inline; flex: none; }
+  body.has-sidebar .golden-event-strip-inner > span:nth-child(3) { flex: none; }
+  body.has-sidebar .golden-event-strip-inner > span:nth-child(1) { flex: 0 1 26rem; }
+  body.has-sidebar .golden-event-strip-inner > span:nth-child(2) { flex: 1 1 20rem; }
+  body.has-sidebar .gw-evstatus { flex: none; flex-wrap: nowrap; margin-left: auto; min-height: 0; padding: 0 var(--gw-sp-3); }
+  body.has-sidebar .gw-evstatus__val { font-size: var(--gw-fs-md); }
+
+  #bgRoot { gap: var(--gw-sp-3); }
+  #bgRoot.gw-stack-lg > * + * { margin-top: var(--gw-sp-2); }
+  #bgRoot .gw-page-head { margin-top: var(--gw-sp-2); align-items: center; gap: var(--gw-sp-2); }
+  #bgRoot .gw-page-head .gw-eyebrow, #bgRoot .gw-page-head__sub { display: none; }
+  #bgRoot .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #bgRoot .gw-page-head__actions .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+
+  #bgRoot .gw-tabs { flex-direction: column; align-items: stretch; gap: var(--gw-sp-3); }
+  #bgRoot .gw-tablist { flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; position: static; gap: var(--gw-sp-2); }
+  #bgRoot .gw-tab { min-height: 0; padding: var(--gw-sp-2) var(--gw-sp-4); }
+  #bgRoot .gw-tab__icon { grid-row: auto; }
+  #bgRoot .gw-tab__sum { display: none; }
+  #bgRoot .gw-tabpanel { padding: var(--gw-sp-3) var(--gw-sp-4); }
+
+  /* juego en curso: bola, controles y tablero a la vista */
+  .gw-bg__live { grid-template-columns: minmax(0, 16rem) minmax(0, 1fr); gap: var(--gw-sp-3); padding: var(--gw-sp-3); }
+  .gw-bg__now { gap: var(--gw-sp-2); }
+  .gw-bg__ball { width: 6rem; height: 6rem; border-width: 0.35rem; }
+  .gw-bg__ball strong { font-size: 2.25rem; }
+  .gw-bg__live .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-bg__verify .gw-input { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-bg__empty { padding: var(--gw-sp-3); }
+
+  /* preparar un juego: tres columnas, figura pequeña */
+  .gw-bg__h { margin: var(--gw-sp-3) 0 var(--gw-sp-2); font-size: var(--gw-fs-md); }
+  .gw-bg__form { gap: var(--gw-sp-2); padding: var(--gw-sp-3); margin-bottom: var(--gw-sp-3); }
+  .gw-bg__two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-bg__grid { grid-template-columns: repeat(5, 1.1rem); }
+  .gw-bg__grid button { width: 1.1rem; height: 1.1rem; }
+  .gw-bg__figure { gap: var(--gw-sp-3); }
+  .gw-bg__form .gw-input, .gw-bg__form .gw-select { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-bg__stats { margin-bottom: var(--gw-sp-3); gap: var(--gw-sp-2); }
+  .gw-bg__stat { padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-bg__stat strong { font-size: var(--gw-fs-lg); }
+}

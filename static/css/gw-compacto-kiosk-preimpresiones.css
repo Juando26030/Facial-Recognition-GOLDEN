@@ -1,0 +1,51 @@
+/* Preimpresiones, escritorio: sin eyebrow ni frase de bienvenida; modo, estado y buscador en UNA fila; la lista de personas sube y la barra
+   de impresión (siempre pegada abajo) queda baja. Solo visual: nada de parámetros de impresión. */
+@media (min-width: 901px) {
+  .gw-preprint .golden-event-strip { padding: var(--gw-sp-1) var(--gw-sp-5); }
+  .gw-preprint .golden-event-strip strong { display: inline; margin-right: var(--gw-sp-1); }
+  .gw-preprint .golden-event-strip-inner { gap: var(--gw-sp-1) var(--gw-sp-5); }
+
+  .gw-preprint__wrap { gap: var(--gw-sp-3); }
+  .gw-preprint .gw-page-head { margin: var(--gw-sp-2) 0; }
+  .gw-preprint .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-preprint .gw-page-head__text > .gw-eyebrow,
+  .gw-preprint .gw-page-head__text > .gw-page-head__sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-preprint__wrap > .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .gw-preprint__wrap > .gw-card > .gw-card__title { font-size: var(--gw-fs-md); margin: 0; }
+
+  /* Paso 1: modo + estado de registro + buscador en una fila; las tres acciones de selección también */
+  #ppSelTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] { display: grid; grid-template-columns: auto minmax(14rem, 22rem) minmax(0, 1fr); align-items: end; gap: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] > * { margin: 0; }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] > #ppFilterBox,
+  .gw-preprint section[aria-labelledby="ppSelTitle"] > #ppSummary,
+  .gw-preprint section[aria-labelledby="ppSelTitle"] > .gw-actions { grid-column: 1 / -1; }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] > #ppSummary { order: 5; }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] > .gw-actions { order: 6; margin-top: 0; gap: var(--gw-sp-2); }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] > #ppFilterBox { order: 4; }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] .gw-field > .gw-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] .gw-segment { align-self: end; display: inline-flex; flex-wrap: nowrap; width: auto; }
+  .gw-preprint section[aria-labelledby="ppSelTitle"] .gw-segment__opt { flex: 0 0 auto; }
+
+  /* Paso 2: la lista no repite su título y llena lo que queda de pantalla */
+  #ppListTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-preprint .gw-table-wrap { max-height: calc(100vh - 22rem); }
+
+  /* Paso 3: barra de impresión baja, en una fila (selector, aviso, botón) */
+  .gw-preprint__print { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-1) var(--gw-sp-4); padding: var(--gw-sp-2) var(--gw-sp-4); }
+  .gw-preprint__print > * { margin: 0; }
+  #ppPrintTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-preprint__print > #ppPrintHint { flex: 1 1 14rem; order: 1; }
+  .gw-preprint__print > .gw-check { order: 3; }
+  .gw-preprint__print > .gw-actions { order: 2; }
+  .gw-preprint__print > #ppRegisterHint { order: 4; }
+  .gw-preprint__print > #ppRegisterHint,
+  .gw-preprint__print > .gw-hint:last-child { flex: 1 0 100%; font-size: var(--gw-fs-sm); }
+  .gw-preprint__print > .gw-hint:last-child { display: none; }
+  .gw-preprint__print > .gw-actions { margin: 0; }
+}
+/* Botones más bajos solo con puntero fino (en tableta táctil se conserva el tamaño de toque) */
+@media (min-width: 901px) and (pointer: fine) {
+  .gw-preprint__wrap .gw-btn, .gw-preprint__wrap .gw-segment__opt { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  .gw-preprint__wrap .gw-input, .gw-preprint__wrap .gw-select { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+}

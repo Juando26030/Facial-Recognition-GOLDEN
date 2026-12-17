@@ -1,0 +1,41 @@
+/* Acta de novedades · compacto en escritorio: formulario a la izquierda y lista de actas a la derecha, visibles sin bajar.
+   Quita rótulo de empresa, frase de bienvenida, títulos de bloque y pistas fijas (siguen en el DOM para el JS). Solo ≥ 901 px. */
+@media (min-width: 901px) {
+  /* franja del evento: una sola fila */
+  .gw-page .golden-event-strip { padding: var(--gw-sp-1) var(--gw-sp-4); }
+  .gw-page .golden-event-strip-inner { gap: var(--gw-sp-1) var(--gw-sp-5); flex-wrap: nowrap; align-items: center; }
+  .gw-page .golden-event-strip-inner > span { display: flex; flex: 0 1 auto; gap: var(--gw-sp-2); align-items: baseline; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gw-page .golden-event-strip-inner > span:last-of-type { flex: none; }
+  .gw-page .golden-event-strip strong { display: inline; flex: none; }
+  .gw-page .golden-event-strip .gw-evstatus { flex: none; flex-wrap: nowrap; margin-left: auto; min-height: 0; padding: 0 var(--gw-sp-3); }
+  .gw-page .golden-event-strip .gw-evstatus__val { font-size: var(--gw-fs-md); }
+
+  .golden-main .gw-container.gw-stack-lg { gap: var(--gw-sp-3); }
+  .golden-main .gw-page-head { margin: var(--gw-sp-2) 0 0; }
+  .golden-main .gw-page-head .gw-eyebrow, .golden-main .gw-page-head__sub { display: none; }
+  .golden-main .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  .golden-main .gw-container.gw-stack-lg > .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+
+  /* formulario, detalle y lista */
+  #actForm > .gw-card__title { font-size: var(--gw-fs-lg); margin: 0; }
+  #actForm .gw-fields-row { gap: var(--gw-sp-3); }
+  .gw-acta-body { min-height: 7rem; }
+  #actBodyHint, #actSignBox > .gw-hint { font-size: var(--gw-fs-sm); line-height: var(--gw-lh-tight); margin: 0; }
+  #actSignBox { gap: var(--gw-sp-2); }
+  #actSignBox > .gw-card__title { font-size: var(--gw-fs-md); margin: 0; }
+  .gw-acta-sigs { gap: var(--gw-sp-3); }
+  .gw-acta-sig { padding: var(--gw-sp-2); display: flex; flex-direction: column; gap: var(--gw-sp-1); }
+  .gw-acta-pad, .gw-acta-img, .gw-acta-pending { height: 6.5rem; }
+  #actForm .gw-actions .gw-btn, .gw-acta-sig .gw-actions .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  #actListTitle { font-size: var(--gw-fs-lg); margin: 0; }
+  #actList { max-height: none; }
+
+  /* dos columnas: escribir a la izquierda, actas a la derecha */
+  @media (min-width: 1200px) {
+    .golden-main .gw-container.gw-stack-lg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem); align-items: start; }
+    .golden-main .gw-container.gw-stack-lg > .gw-page-head { grid-column: 1 / -1; }
+    .golden-main .gw-container.gw-stack-lg > #actForm, .golden-main .gw-container.gw-stack-lg > #actDetail { grid-column: 1; }
+    .golden-main .gw-container.gw-stack-lg > section[aria-labelledby="actListTitle"] { grid-column: 2; grid-row: 2 / span 2; }
+    #actList.gw-cards { grid-template-columns: minmax(0, 1fr); }
+  }
+}

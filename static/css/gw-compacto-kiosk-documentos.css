@@ -1,0 +1,25 @@
+/* Documentos del evento: compacto en escritorio (subir en una sola fila y lista visible sin bajar). Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  main[data-gw-fold] .gw-fold__bar { margin: var(--gw-sp-1) 0 0; }
+  main[data-gw-fold] .gw-fold__bar .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  main[data-gw-fold] .gw-container.gw-stack-lg > * + * { margin-top: var(--gw-sp-3); }
+  main[data-gw-fold] .gw-page-head { margin: var(--gw-sp-2) 0; }
+  main[data-gw-fold] .gw-page-head__sub, main[data-gw-fold] .gw-eyebrow { display: none; }
+  #docForm.gw-card, #docForm ~ .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); }
+  /* Subir: archivo · nombre · botón en una fila; la descripción queda plegada debajo */
+  #docForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: var(--gw-sp-2) var(--gw-sp-3); }
+  #docForm > * + * { margin-top: 0; }
+  #docForm > .gw-card__title { grid-column: 1 / -1; font-size: var(--gw-fs-lg); }
+  #docForm > .gw-fields-row { display: contents; }
+  #docForm > details { grid-column: 1 / -1; grid-row: 3; }
+  #docForm > .gw-actions { margin: 0; }
+  #docForm .gw-docs-main { min-height: var(--gw-tap); font-size: var(--gw-fs-md); white-space: nowrap; }
+  #docFileHelp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* sigue describiendo el campo (aria-describedby) y se lee en el title */
+  #docForm .gw-form-group__summary { min-height: var(--gw-tap); }
+  #docForm ~ .gw-form-group .gw-form-group__summary { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  /* Cifras y descarga en una franja delgada */
+  #docForm ~ .gw-card > .gw-stats-row.gw-stats-row--2 > .gw-stat { padding: var(--gw-sp-1) var(--gw-sp-3); gap: var(--gw-sp-2); }
+  #docForm ~ .gw-card > .gw-stats-row.gw-stats-row--2 .gw-stat__value { font-size: var(--gw-fs-lg); }
+  #docForm ~ .gw-card.gw-stack > * + * { margin-top: var(--gw-sp-2); }
+  #docForm ~ .gw-card .gw-card__title { font-size: var(--gw-fs-lg); }
+}

@@ -1,0 +1,49 @@
+/* Legalizaciones, escritorio: sin eyebrow ni frase de bienvenida, franja del evento en una línea, encabezado y resumen más bajos,
+   rubros en una fila horizontal y el formulario/tabla del gasto sube. Solo visual. */
+@media (min-width: 901px) {
+  .gw-leg-compact .golden-event-strip { padding: var(--gw-sp-1) var(--gw-sp-5); }
+  .gw-leg-compact .golden-event-strip strong { display: inline; margin-right: var(--gw-sp-1); }
+  .gw-leg-compact .golden-event-strip-inner { gap: var(--gw-sp-1) var(--gw-sp-5); }
+
+  .gw-leg-compact .gw-page-head { margin: var(--gw-sp-2) 0; }
+  .gw-leg-compact .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-leg-compact .gw-page-head__text > .gw-eyebrow,
+  .gw-leg-compact .gw-page-head__text > .gw-page-head__sub { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-leg-compact #paramsRoot { gap: var(--gw-sp-3); }
+  .gw-leg-compact .gw-fold__bar { margin: 0; gap: var(--gw-sp-1); }
+  .gw-leg-compact .gw-fold__bar .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+
+  .gw-leg-compact #paramsRoot > .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .gw-leg-compact #paramsRoot > .gw-card > .gw-card__title { font-size: var(--gw-fs-lg); margin: 0; }
+  .gw-leg-compact #legHeadForm { gap: var(--gw-sp-1); }
+  .gw-leg-compact #legEventLine { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* Resumen: cuatro cifras en una franja baja (cifra y rótulo en línea) */
+  .gw-leg-compact .gw-leg-stats { gap: var(--gw-sp-2); }
+  .gw-leg-compact .gw-leg-stats .gw-stat { flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: var(--gw-sp-2); padding: var(--gw-sp-1) var(--gw-sp-3); }
+  .gw-leg-compact .gw-leg-stats .gw-stat__icon { display: none; }
+  .gw-leg-compact .gw-leg-stats .gw-stat__value { font-size: var(--gw-fs-xl); }
+  .gw-leg-compact .gw-leg-stats .gw-stat__label { font-size: var(--gw-fs-sm); }
+
+  /* Rubros: una fila de pestañas arriba; el panel ocupa todo el ancho */
+  .gw-leg-compact #legTabs { flex-direction: column; gap: var(--gw-sp-2); }
+  .gw-leg-compact #legTabs > .gw-tablist { flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; position: static; gap: var(--gw-sp-2); width: 100%; }
+  .gw-leg-compact #legTabs .gw-tab { flex: 1 1 0; min-width: 0; min-height: 0; padding: var(--gw-sp-1) var(--gw-sp-3); column-gap: var(--gw-sp-2); }
+  .gw-leg-compact #legTabs .gw-tab__sum { font-size: var(--gw-fs-xs, var(--gw-fs-sm)); }
+  .gw-leg-compact .gw-tabpanel { padding: var(--gw-sp-1) var(--gw-sp-4) var(--gw-sp-3); }
+  .gw-leg-compact .gw-tabpanel__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gw-sp-1) var(--gw-sp-3); padding: var(--gw-sp-2) 0; }
+  .gw-leg-compact .gw-tabpanel__title { font-size: var(--gw-fs-lg); }
+  .gw-leg-compact .gw-tabpanel__lead { margin: 0; font-size: var(--gw-fs-sm); }
+  .gw-leg-compact .gw-tabpanel > form.gw-stack { gap: var(--gw-sp-2); }
+  .gw-leg-compact .gw-tabpanel .gw-section-title { margin: 0; font-size: var(--gw-fs-md); }
+  .gw-leg-compact .gw-tabpanel .gw-form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--gw-sp-2) var(--gw-sp-4); }
+  .gw-leg-compact .gw-tabpanel .gw-field { gap: var(--gw-sp-1); }
+}
+/* Botones y campos más bajos solo con puntero fino (en tableta táctil se conserva el tamaño de toque) */
+@media (min-width: 901px) and (pointer: fine) {
+  .gw-leg-compact .gw-leg-cell .gw-btn { min-height: 0; min-width: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  .gw-leg-compact .gw-leg-cell--actions { flex-wrap: nowrap; }
+  .gw-leg-compact .gw-page-head .gw-btn, .gw-leg-compact .gw-card .gw-btn, .gw-leg-compact .gw-tabpanel .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  .gw-leg-compact #paramsRoot .gw-input { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  .gw-leg-compact .gw-tabpanel .gw-input { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+}

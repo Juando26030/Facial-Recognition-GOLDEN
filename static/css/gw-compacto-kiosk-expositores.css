@@ -1,0 +1,17 @@
+/* Expositores, escritorio: título y frase en una línea, formulario en una sola fila con el botón al lado, tabla más baja. Solo visual. */
+@media (min-width: 901px) {
+  .golden-main .gw-container { gap: var(--gw-sp-3); }
+  .golden-main .gw-page-head { margin: var(--gw-sp-2) 0 0; }
+  .golden-main .gw-page-head__text { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gw-sp-1) var(--gw-sp-3); }
+  .golden-main .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .golden-main .gw-page-head__text .gw-eyebrow { display: none; }
+  .golden-main .gw-page-head__sub { margin: 0; font-size: var(--gw-fs-sm); }
+  #exForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--gw-sp-2) var(--gw-sp-3); padding: var(--gw-sp-3) var(--gw-sp-4); }
+  #exForm .ex-form-title { grid-column: 1 / -1; font-size: var(--gw-fs-lg); margin: 0; }
+  #exForm .gw-fields-row { display: grid; grid-template-columns: 1.3fr 1.1fr 1fr 0.9fr 1.2fr; gap: var(--gw-sp-2); }
+  .golden-main .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .golden-main .gw-card > .gw-card__title { font-size: var(--gw-fs-lg); margin: 0; }
+  .ex-table td, .ex-table th { padding-block: var(--gw-sp-2); }
+  .ex-table .gw-row-actions { flex-wrap: nowrap; gap: var(--gw-sp-1); }
+  .ex-table .gw-row-actions .gw-btn { padding-inline: var(--gw-sp-2); }
+}

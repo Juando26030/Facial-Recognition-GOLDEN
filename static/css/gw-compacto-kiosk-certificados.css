@@ -1,0 +1,22 @@
+/* Certificados del evento: compacto en escritorio (el asistente y el enlace se ven completos sin bajar). Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  main[data-gw-fold] .gw-fold__bar { margin: var(--gw-sp-1) 0 0; }
+  main[data-gw-fold] .gw-fold__bar .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  .gw-cert .gw-page-head { margin: var(--gw-sp-2) 0; }
+  .gw-cert .gw-page-head__sub, .gw-cert .gw-eyebrow { display: none; }
+  .gw-cert.gw-stack-lg { gap: var(--gw-sp-3); }
+  .gw-cert > .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); }
+  .gw-cert .gw-wizard__head { margin-bottom: var(--gw-sp-2); }
+  .gw-cert .gw-wizard__head .gw-card__title, .gw-cert__head .gw-card__title { font-size: var(--gw-fs-lg); }
+  .gw-cert .gw-progress { margin-bottom: var(--gw-sp-3); height: var(--gw-sp-2); }
+  .gw-cert__nav { margin-top: var(--gw-sp-3); }
+  .gw-cert__dl { gap: var(--gw-sp-1) var(--gw-sp-4); }
+  .gw-cert #tplInfo > * + * { margin-top: var(--gw-sp-2); }
+  .gw-cert #linkCard.gw-stack > * + * { margin-top: var(--gw-sp-2); }
+  .gw-cert #linkCard .gw-stack > * + * { margin-top: var(--gw-sp-2); }
+  .gw-cert .gw-cert__head.gw-fold__head { flex-wrap: nowrap; align-items: center; }
+  .gw-cert .gw-cert__head .gw-card__title { flex: 1 1 0; }
+  .gw-cert #linkCard .gw-help { align-self: center; }
+  .gw-cert__link .gw-input { flex-basis: 100%; }
+  .gw-cert__count { font-size: var(--gw-fs-xl); }
+}

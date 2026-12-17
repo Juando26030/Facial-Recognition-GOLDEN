@@ -1,0 +1,24 @@
+/* Ruleta (configuración): compacto en escritorio. Título y cambio de pantalla en una sola fila, pestañas más bajas, modos en 3 columnas; lo de arriba ocupa menos y el tablero se ve sin bajar. */
+@media (min-width: 901px) {
+  .gw-ruleta .gw-ruleta__wrap { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-3); padding-top: var(--gw-sp-2); padding-bottom: var(--gw-sp-4); }
+  .gw-ruleta .gw-ruleta__wrap > * { flex: 0 0 100%; min-width: 0; }
+  .gw-ruleta .gw-ruleta__wrap > .gw-page-head { flex: 1 1 auto; width: auto; }
+  .gw-ruleta .gw-ruleta__wrap > .gw-ruleta-nav { flex: 0 0 auto; flex-wrap: nowrap; }
+  .gw-ruleta .gw-ruleta-nav .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); font-size: var(--gw-fs-sm); }
+  .gw-ruleta .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-ruleta .gw-tabs { gap: var(--gw-sp-3); }
+  .gw-ruleta .gw-tablist { flex-basis: 15rem; gap: var(--gw-sp-1); }
+  .gw-ruleta .gw-tab { padding: var(--gw-sp-2) var(--gw-sp-3); min-height: 0; column-gap: var(--gw-sp-2); }
+  .gw-ruleta .gw-tabpanel { padding-top: 0; padding-bottom: var(--gw-sp-3); }
+  .gw-ruleta .gw-tabpanel__head { display: flex; align-items: baseline; gap: var(--gw-sp-3); padding: var(--gw-sp-2) 0; }
+  .gw-ruleta .gw-tabpanel__title { font-size: var(--gw-fs-lg); flex: none; }
+  .gw-ruleta .gw-tabpanel__lead { margin: 0; font-size: var(--gw-fs-sm); }
+  .gw-ruleta .gw-group__item { padding-top: var(--gw-sp-2); padding-bottom: var(--gw-sp-2); }
+  .gw-ruleta .gw-item-head { margin-bottom: var(--gw-sp-1); }
+  .gw-ruleta .gw-item-head h4 { font-size: var(--gw-fs-md); }
+  .gw-ruleta .gw-ruleta-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gw-sp-2); }
+  .gw-ruleta .gw-ruleta-mode { padding: var(--gw-sp-2) var(--gw-sp-3); min-height: 0; gap: 0; }
+  .gw-ruleta .gw-ruleta-mode__text { font-size: var(--gw-fs-xs, var(--gw-fs-sm)); line-height: var(--gw-lh-tight); }
+  .gw-ruleta .gw-ruleta-list { max-height: 14rem; }
+  .gw-ruleta .gw-actions { margin-top: var(--gw-sp-2); }
+}

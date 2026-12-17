@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-inicio.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-kiosk-select.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -46,7 +47,7 @@
 </div>
 
 {% macro tile(href, icon, name, help, external=false, hero=false) %}
-<a href="{{ href }}" class="gw-tile{% if hero %} gw-tile--hero{% endif %}"{% if external %} target="_blank" rel="noopener"{% endif %}>
+<a href="{{ href }}" title="{{ help }}" class="gw-tile{% if hero %} gw-tile--hero{% endif %}"{% if external %} target="_blank" rel="noopener"{% endif %}>
   <span class="gw-tile__icon"><svg class="gw-icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-{{ icon }}"/></svg></span>
   <span class="gw-tile__name">{{ name }}</span>
   <span class="gw-tile__help">{{ help }}</span>

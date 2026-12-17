@@ -1,0 +1,58 @@
+/* Compactar Control de áreas en escritorio: zona, movimiento, búsqueda y la tabla se ven sin bajar. */
+@media (min-width: 901px) {
+  /* Título + acciones + «Plegar todo» en una sola fila */
+  .gw-ar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--gw-sp-2) var(--gw-sp-3); align-items: center; }
+  .gw-ar > * { margin-top: 0; }
+  .gw-ar > .gw-page-head { grid-column: 1; margin: var(--gw-sp-1) 0 0; }
+  .gw-ar > .gw-fold__bar { grid-column: 2; grid-row: 1; width: auto; flex: 0 0 auto; margin: 0; }
+  .gw-ar > .gw-fold__bar .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-ar > :not(.gw-page-head):not(.gw-fold__bar) { grid-column: 1 / -1; }
+  .gw-ar .gw-page-head .gw-eyebrow, .gw-ar .gw-page-head__sub { display: none; }
+  .gw-ar .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-ar .gw-page-head__actions .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  #mainArea { display: grid; gap: var(--gw-sp-2); }
+  #mainArea > * { margin-top: 0; }
+  #mainArea > details.gw-form-group { display: none; }
+  /* Zona y cifras: una franja baja */
+  .gw-ar .gw-hero { padding: var(--gw-sp-2) var(--gw-sp-4); gap: 0; }
+  .gw-ar .gw-hero__kicker { display: none; }
+  .gw-ar .gw-hero__row { padding-top: 0; border-top: 0; }
+  .gw-ar .gw-hero__title { font-size: var(--gw-fs-xl); }
+  .gw-ar .gw-hero__stats { font-size: var(--gw-fs-md, 1rem); }
+  /* Las tres cifras ya están en la franja de la zona */
+  .gw-ar .gw-stats-row { display: none; }
+  /* Registrar: zona + movimiento en una fila, búsqueda + botón en otra */
+  .gw-ar section[aria-labelledby="areasMovTitle"] { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--gw-sp-2) var(--gw-sp-4); padding: var(--gw-sp-3) var(--gw-sp-4); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > * { margin-top: 0; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > .gw-fold__head { flex: 0 0 100%; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-card__title { font-size: var(--gw-fs-md, 1rem); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-fold__btn { min-height: 0; min-width: 0; padding: 0 var(--gw-sp-2); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > #lockBar, .gw-ar section[aria-labelledby="areasMovTitle"] > #suggest,
+  .gw-ar section[aria-labelledby="areasMovTitle"] > #personBanner, .gw-ar section[aria-labelledby="areasMovTitle"] > #banner,
+  .gw-ar section[aria-labelledby="areasMovTitle"] > .gw-hint { flex: 0 0 100%; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > .gw-field { flex: 1 1 24rem; min-width: 0; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-segment { flex-wrap: wrap; gap: var(--gw-sp-2); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-segment__opt { flex: 1 1 8rem; min-width: 0; font-size: var(--gw-fs-md, 1rem); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-ai__dir .gw-segment__opt { white-space: nowrap; flex-basis: 6rem; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > .gw-field:first-of-type { flex: 3 1 30rem; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > .gw-field + .gw-field { flex: 2 1 22rem; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-segment__opt .gw-icon { flex: none; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > .gw-field .gw-label { margin-bottom: 0; font-size: var(--gw-fs-sm); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-segment--lg .gw-segment__opt { min-height: 0; padding-block: var(--gw-sp-2); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-search--hero { flex: 1 1 30rem; min-width: 14rem; padding: 0; }
+  .gw-ar section[aria-labelledby="areasMovTitle"] .gw-search--hero .gw-input { min-height: var(--gw-tap); font-size: var(--gw-fs-lg); }
+  .gw-ar .gw-ai__actions { flex: 0 0 auto; flex-wrap: nowrap; gap: var(--gw-sp-2); }
+  .gw-ar .gw-ai__actions > .gw-btn { flex: 0 0 auto; min-height: var(--gw-tap); padding-block: var(--gw-sp-2); font-size: var(--gw-fs-lg); }
+  .gw-ar section[aria-labelledby="areasMovTitle"] > .gw-hint { font-size: var(--gw-fs-sm); }
+  /* Personas en la zona */
+  .gw-ar section[aria-labelledby="presTitle"] { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .gw-ar section[aria-labelledby="presTitle"] > * { margin-top: 0; }
+  .gw-ar section[aria-labelledby="presTitle"] .gw-card__title { font-size: var(--gw-fs-md, 1rem); }
+  .gw-ar section[aria-labelledby="presTitle"] .gw-fold__btn { min-height: 0; }
+  .gw-ar #reportBtn { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-ar .gw-inv-hist { padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-ar .gw-inv-hist .gw-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .gw-ar .gw-inv-hist .gw-search { padding: 0; }
+  .gw-ar .gw-inv-hist .gw-input, .gw-ar .gw-inv-hist .gw-search__scan { min-height: var(--gw-tap); }
+  .gw-ar .gw-table td, .gw-ar .gw-table th { padding-block: var(--gw-sp-2); }
+}

@@ -1,0 +1,11 @@
+/* Autorregistro · compacto en escritorio: título más pequeño, sin la frase de bienvenida, menos relleno; el formulario cabe sin bajar. Solo tokens --gw-*; solo ≥ 901 px. */
+@media (min-width: 901px) {
+  .gw-autoreg { border-top-width: var(--gw-sp-2); }
+  .gw-autoreg__box { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .gw-autoreg__title { font-size: var(--gw-fs-xl); }
+  .gw-autoreg__sub { display: none; }
+  .gw-autoreg__form { gap: var(--gw-sp-3); }
+  .gw-autoreg__fields { gap: var(--gw-sp-2); }
+  .gw-autoreg .gw-input, .gw-autoreg .gw-select { min-height: 2.75rem; font-size: var(--gw-fs-md); }
+  .gw-autoreg__send { min-height: 3.25rem; font-size: var(--gw-fs-lg); }
+}

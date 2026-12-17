@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-areas-inv.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-kiosk-areas.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -132,7 +133,7 @@
           <button type="button" id="faceBtn" class="gw-btn gw-btn--secondary gw-btn--xl" hidden>{{ ic('face') }} Facial</button>
         </div>
 
-        <p class="gw-hint">Registro automático: <strong id="autoregLabel"></strong>. Si dice «OFF», después de encontrar a la persona el sistema te muestra su nombre y debes pulsar «Acreditar» para confirmar la entrada o la salida; si dice «ON», se registra de una vez.{% if event.areas_autoscan %} <strong>Escaneo automático activo</strong>: escanear o dar Enter registra la entrada o salida sin pulsar «Acreditar».{% endif %}</p>
+        <p class="gw-hint">Registro automático: <strong id="autoregLabel"></strong> · con OFF, tras encontrar a la persona pulsa «Acreditar»; con ON se registra de una vez.{% if event.areas_autoscan %} <strong>Escaneo automático activo</strong>: escanear o dar Enter registra sin pulsar «Acreditar».{% endif %}</p>
       </section>
 
       <div class="gw-stats-row" aria-label="Resumen de la zona"{% if staff_role in ["digitador", "cliente"] %} hidden{% endif %}>

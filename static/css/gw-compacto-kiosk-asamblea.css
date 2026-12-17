@@ -1,0 +1,29 @@
+/* Compactar Asamblea en escritorio: quórum y preguntas se ven sin bajar. */
+@media (min-width: 901px) {
+  #asRoot { display: grid; gap: var(--gw-sp-2); }
+  #asRoot > * { margin-top: 0; }
+  #asRoot > .gw-page-head { margin: var(--gw-sp-1) 0 0; }
+  #asRoot .gw-page-head .gw-eyebrow, #asRoot .gw-page-head__sub { display: none; }
+  #asRoot .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  #asRoot .gw-page-head__actions .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  /* Quórum: franja baja de cuatro cifras */
+  #asRoot .gw-as__stats { gap: var(--gw-sp-2); margin-bottom: 0; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+  #asRoot .gw-as__stat { padding: var(--gw-sp-1) var(--gw-sp-3); }
+  #asRoot .gw-as__stat span { font-size: var(--gw-fs-sm); line-height: var(--gw-lh-tight); }
+  #asRoot .gw-as__stat strong { font-size: var(--gw-fs-lg); }
+  /* Pestañas y panel */
+  #paramsRoot .gw-tab { padding-block: var(--gw-sp-2); }
+  #paramsRoot .gw-tab__sum { font-size: var(--gw-fs-sm); line-height: var(--gw-lh-tight); }
+  #paramsRoot .gw-tabpanel { padding: var(--gw-sp-3); }
+  /* Preguntas */
+  #asRoot .gw-as__q { padding: var(--gw-sp-2) var(--gw-sp-3); margin-bottom: var(--gw-sp-2); }
+  #asRoot .gw-as__qhead h3 { font-size: var(--gw-fs-md, 1rem); }
+  #asRoot .gw-as__bars { margin: var(--gw-sp-2) 0; gap: var(--gw-sp-1); }
+  #asRoot .gw-as__q .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  #asRoot .gw-as__q p { margin: var(--gw-sp-1) 0; }
+  #asRoot .gw-as__h { margin: var(--gw-sp-3) 0 var(--gw-sp-2); font-size: var(--gw-fs-md, 1rem); }
+  #asRoot .gw-as__form { padding: var(--gw-sp-3); gap: var(--gw-sp-2); margin-bottom: var(--gw-sp-2); }
+  #asRoot .gw-as__form .gw-label { margin-bottom: 0; font-size: var(--gw-fs-sm); }
+  #asRoot .gw-as__form .gw-btn { min-height: 0; padding-block: var(--gw-sp-2); }
+  #asRoot .gw-as__bar { margin-bottom: var(--gw-sp-2); }
+}

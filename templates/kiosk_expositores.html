@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-expositores.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-kiosk-expositores.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -50,7 +51,7 @@
     </div>
 
     <form id="exForm" class="gw-card gw-stack">
-      <h2 class="gw-card__title">Agregar expositor</h2>
+      <h2 class="gw-card__title ex-form-title">Agregar expositor</h2>
       <div class="gw-fields-row gw-fields-row--3">
         <div class="gw-field"><label class="gw-label" for="exName">Empresa o stand *</label><input class="gw-input" id="exName" required maxlength="120"></div>
         <div class="gw-field"><label class="gw-label" for="exContact">Persona de contacto</label><input class="gw-input" id="exContact" maxlength="120"></div>

@@ -12,6 +12,7 @@
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-ruleta.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-preprint.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-kiosk-preimpresiones.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -111,7 +112,7 @@
       <div class="gw-actions">
         <button type="button" class="gw-btn gw-btn--primary" id="ppPrint" disabled>{{ ic('printer', 'gw-icon--sm') }} <span id="ppPrintLabel">Preimprimir</span></button>
       </div>
-      <p class="gw-hint">Se abre la ventana de impresión de siempre, con una hoja por escarapela (hasta 300 en una sola impresión). Al terminar, confirma que salieron bien para dejarlas marcadas como preimpresas.</p>
+      <p class="gw-hint" title="Se abre la ventana de impresión de siempre, con una hoja por escarapela (hasta 300 en una sola impresión). Al terminar, confirma que salieron bien para dejarlas marcadas como preimpresas.">Se abre la ventana de impresión de siempre, con una hoja por escarapela (hasta 300 en una sola impresión). Al terminar, confirma que salieron bien para dejarlas marcadas como preimpresas.</p>
     </section>
   </div>
 </main>

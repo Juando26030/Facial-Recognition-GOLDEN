@@ -1,0 +1,29 @@
+/* Turnos y filas: en escritorio las filas, «Dar turnos» y el QR caben juntos sin bajar. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  .tq { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--gw-sp-3) var(--gw-sp-4); align-items: start; }
+  .tq > .gw-page-head, .tq > .gw-fold__bar, .tq > section[aria-labelledby="tqLanesT"] { grid-column: 1 / -1; }
+  .tq > * { margin-top: 0; }
+  .tq .gw-page-head { margin: var(--gw-sp-2) 0 0; }
+  .tq .gw-page-head .gw-eyebrow, .tq .gw-page-head__sub { display: none; }
+  .tq .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .tq .gw-fold__bar { margin: 0; }
+  .tq .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .tq .gw-card__title { font-size: var(--gw-fs-md); }
+  .tq #tqLanesT + .gw-field { display: flex; align-items: center; gap: var(--gw-sp-2); }
+  .tq #tqLanesT + .gw-field .gw-input { max-width: 16rem; }
+  .tq .tq-lanes { gap: var(--gw-sp-3); }
+  .tq .tq-lane { padding: var(--gw-sp-3); }
+  .tq .tq-lane__now { font-size: var(--gw-fs-2xl); }
+  .tq .tq-list { max-height: 11rem; }
+  .tq .tq-qr svg, .tq .tq-qr img { width: 7.5rem; height: 7.5rem; }
+}
+@media (min-width: 901px) {
+  .tq #tqLanesT + .gw-field { justify-content: flex-start; text-align: left; }
+  .tq #tqLanesT + .gw-field .gw-label { margin: 0; white-space: nowrap; }
+  .tq .tq-list { max-height: 14rem; }
+}
+@media (min-width: 901px) {
+  .tq .gw-field:has(#tqDesk) { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--gw-sp-2); width: auto; justify-self: start; }
+  .tq .gw-field:has(#tqDesk) .gw-input { flex: 0 1 16rem; width: 16rem; }
+  .tq .tq-list { max-height: 9rem; }
+}

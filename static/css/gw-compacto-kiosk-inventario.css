@@ -1,0 +1,28 @@
+/* Control de inventario, escritorio: sin eyebrow ni frase, «Plegar/Desplegar todo» junto a la guía, «Estás entregando» y cifras en una franja baja, tarjetas con menos relleno. Solo visual. */
+@media (min-width: 901px) {
+  .gw-inv { position: relative; gap: var(--gw-sp-2); }
+  .gw-inv .gw-page-head { margin: var(--gw-sp-1) 0 0; }
+  .gw-inv .gw-page-head .gw-eyebrow, .gw-inv .gw-page-head__sub { display: none; }
+  .gw-inv .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-inv > .gw-fold__bar { position: absolute; top: 0; right: 9rem; width: auto; flex: 0 0 auto; margin: 0; gap: var(--gw-sp-1); }
+  .gw-inv #mainArea { gap: var(--gw-sp-2); }
+  .gw-inv #invHero { padding: var(--gw-sp-2) var(--gw-sp-4); }
+  .gw-inv #invHero .gw-hero__kicker { margin: 0; font-size: var(--gw-fs-xs); }
+  .gw-inv #invHero .gw-hero__title { font-size: var(--gw-fs-lg); }
+  .gw-inv #mainArea > .gw-form-group { margin-top: 0; }
+  .gw-inv #mainArea > .gw-form-group > .gw-form-group__summary { padding-block: var(--gw-sp-1); font-size: var(--gw-fs-sm); }
+  .gw-inv .gw-stats-row { gap: var(--gw-sp-2); }
+  .gw-inv .gw-stat { flex-direction: row; align-items: center; gap: var(--gw-sp-2); padding: var(--gw-sp-1) var(--gw-sp-3); }
+  .gw-inv .gw-stat__icon { width: 1.25rem; height: 1.25rem; flex: 0 0 auto; }
+  .gw-inv .gw-stat__value, .gw-ai__wrap .gw-stat__value { font-size: var(--gw-fs-xl); }
+  .gw-inv .gw-stat__label { font-size: var(--gw-fs-sm); }
+  .gw-inv .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .gw-inv .gw-card > .gw-card__title, .gw-inv .gw-card .gw-row > .gw-card__title { font-size: var(--gw-fs-lg); margin: 0; }
+  .gw-inv .gw-search--hero { padding: var(--gw-sp-2); }
+  .gw-inv .gw-ai__foot { margin: 0; }
+  .gw-inv #delState.gw-empty--hero { padding: var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .gw-inv #delState.gw-empty--hero .gw-state__icon { width: 3rem; height: 3rem; }
+  .gw-inv #delState.gw-empty--hero .gw-state__icon .gw-icon { width: 1.5rem; height: 1.5rem; }
+  .gw-inv #delState.gw-empty--hero .gw-state__title { font-size: var(--gw-fs-lg); }
+  .gw-inv .gw-inv-hist { padding: var(--gw-sp-2); }
+}
