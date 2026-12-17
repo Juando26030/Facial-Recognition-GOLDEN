@@ -1315,3 +1315,15 @@
 .gw-orum__title { margin: 0; line-height: 0; }
 .gw-orum__logo { width: 10.5rem; max-width: 70vw; height: auto; }
 .gw-orum__by { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-muted); }
+
+/* ---------- Escritorio: menos encabezado, más información (17-dic-2026) ----------
+   La etiqueta «Panel», la frase de ayuda y la guía de pasos ya están en «Ver la guía» (recorrido); en escritorio no ocupan la pantalla. Solo donde la página trae su recorrido (data-gw-tour). */
+@media (min-width: 901px) {
+  .gw-page .gw-page-head { margin: var(--gw-sp-2) 0 var(--gw-sp-2); align-items: center; }
+  .gw-page .gw-page-head .gw-eyebrow { display: none; }
+  .gw-page:has([data-gw-tour]) .gw-page-head__sub { display: none; }
+  .gw-page:has([data-gw-tour]) .gw-steps { display: none; }
+  .gw-page .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-page .gw-page-head__actions .gw-btn--xl { min-height: var(--gw-tap); font-size: var(--gw-fs-md); }
+  .gw-page .gw-stack-lg { gap: var(--gw-sp-3); }
+}
