@@ -2,7 +2,8 @@
 nunca a quien hizo la acción. Los avisos de edición dicen QUÉ campos cambiaron, nunca sus valores. Un aviso que falla no tumba la acción."""
 import pytest
 
-from app import notifications, notify_hooks
+
+from app import jobs, notifications, notify_hooks
 from app.models import CrmAccount, Notification, NotificationPref
 from tests.crm_helpers import crm_on, new_account, new_contact, staff_client  # noqa: F401
 
@@ -79,6 +80,7 @@ def test_account_contact_and_note_notify_admins_and_owner_by_bell_and_mail_but_n
         rows = _notes(db, who, "crm_account")
         assert len(rows) == 1 and "Cámara de Comercio" in rows[0].title and rows[0].url == f"/crm/cuentas/{acc['id']}"
     assert _notes(db, liz) == []
+    jobs.drain()          # el correo va por la cola: en la prueba se vacía aquí (la cola se despierta al confirmar; no depender del orden del oyente)
     assert "adm@ejemplo.com" in [m["to"] for m in mails] and "liz@ejemplo.com" not in [m["to"] for m in mails]          # correo por defecto en el grupo «crm»
 
     r = client.put(f"/api/crm/accounts/{acc['id']}", json={"nit": "900123456", "phone": "3001234567", "updated_at": acc["updated_at"]})
@@ -171,6 +173,7 @@ def test_a_person_who_turned_crm_mail_off_keeps_the_bell_only(client, factory, d
     db.commit()
     staff_client(client, factory, "comercial", "liz_p")
     new_account(client, "Sin correo")
+    jobs.drain()
     assert len(_notes(db, p["adm"], "crm_account")) == 1 and "adm@ejemplo.com" not in [m["to"] for m in mails]
 
 
