@@ -45,3 +45,7 @@
   .crm-btn-row { min-width: 0; }
   .crm-btn-row .gw-btn { flex: 1 1 auto; }          /* en tarjeta (celular) los botones reparten el ancho y no se parten */
 }
+/* Productos con nombres largos: el nombre se dobla en su columna (antes quedaba en una sola línea y empujaba Código, Precio y Acciones fuera de la pantalla). */
+@media (min-width: 769px) {
+  #prodResults .crm-table td:nth-child(1) { white-space: normal; min-width: 12rem; overflow-wrap: anywhere; }
+}

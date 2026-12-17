@@ -52,7 +52,7 @@ def c3_contacts(v, q, aid):
 def c3_products(v, q):
     if v == 'empty':
         return {'items': [], 'total': 0, 'page': 1, 'size': 20}
-    items = [{'id': i, 'sku': f'EQ-{i:03d}', 'name': 'Escarapela impresa a color con cordón' if i % 3 else LONG, 'description': 'Incluye diseño.', 'category': 'Equipos', 'cost': '8000.00', 'price': '15000.00', 'currency': 'COP', 'tax_percent': '19.00', 'active': i % 4 != 0, 'updated_at': '2026-11-10T15:00:00'} for i in range(1, 8)]
+    items = [{'inventory_n': i % 3, 'id': i, 'sku': f'EQ-{i:03d}', 'name': 'Escarapela impresa a color con cordón' if i % 3 else LONG, 'description': 'Incluye diseño.', 'category': 'Equipos', 'cost': '8000.00', 'price': '15000.00', 'currency': 'COP', 'tax_percent': '19.00', 'active': i % 4 != 0, 'updated_at': '2026-11-10T15:00:00'} for i in range(1, 8)]
     return {'items': items, 'total': len(items), 'page': 1, 'size': 20}
 
 
@@ -78,3 +78,10 @@ def c3_search(v, q):
         return {'accounts': [], 'contacts': [], 'opportunities': [], 'quotes': [], 'leads': []}
     return {'accounts': [{'id': 1, 'code': 1001, 'name': 'Asociación Colombiana de Ingenieros', 'status': 'cliente'}], 'contacts': [{'id': 11, 'account_id': 1, 'name': 'Camila Torres Quintero', 'job_title': 'Directora'}],
             'opportunities': [{'id': 1, 'code': 4001, 'name': 'Congreso 2027', 'outcome': 'open'}], 'quotes': [{'id': 1, 'number': 3001, 'version': 1, 'title': 'Cotización evento ejemplo', 'stage': 'enviada'}], 'leads': []}
+
+
+@route('GET', r'/api/crm/products/(\d+)/inventory')
+def c3_product_inventory(v, q, pid):
+    """Categorías de Almacén que implica el producto (datos ficticios): sirve para ver la fila de «Asignar inventario» en todos los anchos."""
+    options = [{'key': 'portatiles', 'label': 'Portátiles'}, {'key': 'lectores', 'label': 'Lectores de código de barras y de cédula colombiana'}, {'key': 'radios', 'label': 'Radios'}]
+    return {'options': options, 'items': [{'key': 'portatiles', 'qty_per_unit': 2}, {'key': 'lectores', 'qty_per_unit': 1}]}
