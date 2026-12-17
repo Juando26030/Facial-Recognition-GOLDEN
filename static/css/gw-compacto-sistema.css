@@ -1,0 +1,19 @@
+/* Estado del sistema, escritorio compacto: cabecera y semáforo general en una franja, tarjetas en 4 columnas con valor junto al título, grupos con títulos pequeños. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  .gw-page-head { margin-bottom: 0; }
+  .gw-page-head__sub, .gw-eyebrow, .gw-steps { display: none; }
+  .gw-sistema__overall { padding: var(--gw-sp-2) var(--gw-sp-4); gap: var(--gw-sp-3); }
+  .gw-sistema__overall .gw-icon { width: 1.75rem; height: 1.75rem; }
+  .gw-sistema__overall-title { font-size: var(--gw-fs-lg); }
+  .gw-sistema__overall .gw-alert__body { margin: 0; }
+  .gw-sistema__meta { margin-top: calc(-1 * var(--gw-sp-2)); font-size: var(--gw-fs-xs, var(--gw-fs-sm)); }
+  .gw-sistema__grid { gap: var(--gw-sp-3); }
+  .gw-sistema__group { gap: var(--gw-sp-1); }
+  .gw-sistema__group-title { font-size: var(--gw-fs-md); }
+  .gw-sistema__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gw-sp-2); }
+  .gw-sistema__card { padding: var(--gw-sp-2) var(--gw-sp-3); gap: var(--gw-sp-1); }
+  summary.gw-sistema__sum { min-height: 0; }
+  .gw-sistema__sum { gap: 0; }
+  .gw-sistema__body { padding-top: var(--gw-sp-1); gap: var(--gw-sp-1); }
+  .gw-sistema__action { padding: var(--gw-sp-1) var(--gw-sp-2); }
+}

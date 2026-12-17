@@ -1,0 +1,46 @@
+/* Usuarios del evento, compacto en escritorio (17-dic-2026): sin eyebrow/frase/pasos (la ayuda sigue en «Ver la guía» y en los «?»), pestañas de una línea, sin encabezado repetido dentro de la pestaña,
+   los tres bloques «Crear / Asignar / Cargar» en una sola fila (se abren a todo el ancho) y la lista de cuentas arriba. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #paramsRoot { gap: var(--gw-sp-3); position: relative; }
+  #paramsRoot .gw-page-head { margin: 0; padding: 0; gap: var(--gw-sp-2); }
+  #paramsRoot .gw-eyebrow, #paramsRoot .gw-page-head__sub, #paramsRoot > .gw-steps { display: none; }
+  #paramsRoot .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #paramsRoot .gw-page-head__actions { align-items: center; }
+  #paramsRoot .gw-tabs { gap: var(--gw-sp-2); }
+  #paramsRoot .gw-tablist { padding: 0 var(--gw-sp-1); }
+  #paramsRoot .gw-tab { min-width: 0; padding: var(--gw-sp-1) var(--gw-sp-4); }
+  #paramsRoot .gw-tab__sum { display: none; }
+  #paramsRoot .gw-tab__icon { grid-row: auto; }
+  #paramsRoot .gw-tabpanel { padding: var(--gw-sp-2) var(--gw-sp-4) var(--gw-sp-3); }
+  #paramsRoot .gw-tabpanel__head { display: none; }
+  #paramsRoot .gw-tabpanel .gw-fold__bar { position: absolute; top: calc(-1 * var(--gw-tap) - var(--gw-sp-1)); right: 0; width: auto; flex: 0 0 auto; margin: 0; z-index: 1; }
+  #paramsRoot .gw-tabpanel { position: relative; }
+  #paramsRoot .gw-tabpanel .gw-fold__bar .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  #paramsRoot .gw-stack { gap: var(--gw-sp-2); }
+
+  /* Cuentas: los tres bloques plegados en una fila de tres; el abierto ocupa todo el ancho */
+  #grp_cuentas > .gw-stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--gw-sp-2); }
+  #grp_cuentas > .gw-stack > * { grid-column: 1 / -1; }
+  #grp_cuentas > .gw-stack > details.gw-group { grid-column: auto; }
+  #grp_cuentas > .gw-stack > details.gw-group[open] { grid-column: 1 / -1; }
+  #grp_cuentas > .gw-stack > details.gw-group[hidden] { display: none; }
+  #grp_cuentas .gw-group__sum { padding-block: var(--gw-sp-1); min-height: var(--gw-tap); }
+  #grp_cuentas .gw-group__sum { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gw-sp-2); }
+  #grp_cuentas .gw-check--top { margin: 0; padding: 0; }
+  #grp_cuentas .gw-group__hint { display: none; }
+  #grp_cuentas .gw-group__title { font-size: var(--gw-fs-md); min-width: 0; }
+  #grp_cuentas .gw-usr__listhead { gap: var(--gw-sp-2) var(--gw-sp-3); }
+  #grp_cuentas .gw-usr__listhead .gw-btn--xl { min-height: var(--gw-tap); font-size: var(--gw-fs-md); padding-block: var(--gw-sp-1); }
+  #grp_cuentas .gw-usr__find .gw-field { flex-direction: row; align-items: center; gap: var(--gw-sp-3); max-width: 36rem; }
+  #grp_cuentas .gw-usr__find .gw-field .gw-label { white-space: nowrap; margin: 0; }
+  #grp_cuentas .gw-usr__count { padding-bottom: 0; align-self: center; }
+  #grp_cuentas .gw-usr__find { align-items: center; }
+  #grp_cuentas #tempUsersStatus:empty { display: none; }
+  #grp_cuentas #purgeTempZone { padding: var(--gw-sp-2) var(--gw-sp-3); }
+  #grp_cuentas #purgeTempZone h4 { margin: 0; }
+  #grp_cuentas #purgeTempZone .gw-hint { margin: var(--gw-sp-1) 0; }
+
+  /* Llamado de asistencia y Jornadas: filtros en una fila, sin las pistas debajo de la tabla */
+  #attRoot .gw-att__bar, #shRoot .gw-sh__bar { gap: var(--gw-sp-3); align-items: end; }
+  #attRoot > .gw-hint, #shRoot > .gw-hint { margin: var(--gw-sp-1) 0 0; }
+}

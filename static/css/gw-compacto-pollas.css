@@ -1,0 +1,18 @@
+/* Pollas compactas en escritorio: sin encabezado ni frases de ayuda, pestañas en una fila y el contenido a la vista. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #plRoot { gap: var(--gw-sp-3); }
+  #plList > .gw-page-head { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #plDetail > .gw-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gw-sp-2) var(--gw-sp-4); margin: 0 0 var(--gw-sp-3); padding: 0; }
+  #plDetail .gw-page-head__text { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-1) var(--gw-sp-3); }
+  #plDetail .gw-page-head__title { margin: 0; font-size: var(--gw-fs-xl); }
+  #plDetail .gw-page-head__sub { margin: 0; font-size: var(--gw-fs-sm); }
+  #plRoot .gw-pl__bar { margin-bottom: var(--gw-sp-3); }
+  #plRoot .gw-tabs { flex-direction: column; align-items: stretch; gap: var(--gw-sp-3); }
+  #plRoot .gw-tablist { flex: 0 0 auto; flex-direction: row; flex-wrap: wrap; position: static; gap: var(--gw-sp-2); }
+  #plRoot .gw-tab { min-height: 0; padding: var(--gw-sp-2) var(--gw-sp-4); }
+  #plRoot .gw-tab__sum { display: none; }
+  #plRoot .gw-tabpanel { padding: var(--gw-sp-3) var(--gw-sp-4); }
+  .gw-pl__h { margin: var(--gw-sp-3) 0 var(--gw-sp-2); }
+  .gw-pl__form { padding: var(--gw-sp-3); margin-bottom: var(--gw-sp-3); gap: var(--gw-sp-2); }
+  #plMatchNew .gw-hint, #plSettings .gw-hint:not(#plEventHint) { display: none; }
+}

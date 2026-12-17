@@ -1,0 +1,9 @@
+/* Registro de la puerta, escritorio: título y aviso de autorregistro comparten fila con la conexión y el engranaje; la lista sube. Solo visual. */
+@media (min-width: 901px) {
+  .gw-registro .golden-section > .golden-container { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--gw-sp-3); }
+  .gw-registro .golden-section > .golden-container > * { order: 3; flex: 0 0 100%; min-width: 0; }
+  .gw-registro .golden-section > .golden-container > .gw-registro__head { order: 2; flex: 0 0 auto; margin: 0 0 var(--gw-sp-1) auto; min-height: 0; }
+  .gw-registro .golden-section > .golden-container > p.gw-hint { order: 1; flex: 1 1 0; margin: 0 0 var(--gw-sp-1); font-size: var(--gw-fs-sm); }
+  .gw-registro .gw-registro__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-registro .gw-registro__head > .gw-registro__title + .gw-registro__headside { margin-left: auto; }
+}

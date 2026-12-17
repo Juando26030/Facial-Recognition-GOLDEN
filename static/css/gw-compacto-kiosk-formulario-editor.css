@@ -1,0 +1,32 @@
+/* Editor de formulario, compacto en escritorio (17-dic-2026): título + estado en una línea, nombre · dirección · acciones en una sola fila, pestañas de una línea y paneles del Diseño sin frases de ayuda,
+   para que el lienzo suba y se vea sin bajar. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  .gw-editor-form .gwe-wrap { gap: var(--gw-sp-2); padding-top: var(--gw-sp-2); padding-bottom: var(--gw-sp-4); }
+  .gw-editor-form .gwe-wrap > .gw-page-head { padding: 0; gap: var(--gw-sp-2); }
+  .gw-editor-form .gwe-wrap .gw-eyebrow, .gw-editor-form .gwe-wrap .gw-steps { display: none; }
+  .gw-editor-form .gwe-wrap .gw-page-head__text { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gw-sp-1) var(--gw-sp-4); }
+  .gw-editor-form .gwe-wrap .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  .gw-editor-form .gwe-wrap .gw-page-head__sub { margin: 0; }
+
+  /* Datos: nombre · dirección · acciones en una fila */
+  .gw-editor-form .gwe-meta { flex-direction: row; align-items: flex-end; flex-wrap: wrap; gap: var(--gw-sp-2) var(--gw-sp-3); padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-editor-form .gwe-meta .gwe-bar { flex: 1 1 24rem; min-width: 0; flex-wrap: nowrap; gap: var(--gw-sp-3); }
+  .gw-editor-form .gwe-meta .gwe-bar .gw-field { margin: 0; }
+  .gw-editor-form .gwe-meta .gwe-bar .gw-field--grow { flex: 2 1 0; min-width: 0; }
+  .gw-editor-form .gwe-meta .gwe-bar .gw-field--inline { flex: 1 1 0; min-width: 0; }
+  .gw-editor-form .gwe-meta .gwe-tools { flex: 0 0 auto; flex-wrap: nowrap; }
+
+  /* Pestañas de una línea */
+  .gwe-tabs { gap: var(--gw-sp-2); }
+  .gw-editor-form .gwe-tablist { padding: 0 var(--gw-sp-1); }
+  .gw-editor-form .gwe-tablist .gw-tab { padding: var(--gw-sp-1) var(--gw-sp-4); }
+  .gw-editor-form .gwe-tablist .gw-tab__sum { display: none; }
+  .gw-editor-form .gwe-tablist .gw-tab__icon { grid-row: auto; }
+
+  /* Diseño: sin frases de ayuda en los paneles laterales ni bajo el lienzo; columnas más juntas */
+  .grid3 { gap: var(--gw-sp-3); }
+  .gwe-side { padding: var(--gw-sp-3); }
+  .gwe-side > .hint, .gwe-canvas-hint { display: none; }
+  .gwe-col { gap: var(--gw-sp-2); }
+  .gwe-side .gwe-h { margin-bottom: var(--gw-sp-2); }
+}

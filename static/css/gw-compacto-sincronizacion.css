@@ -1,0 +1,7 @@
+/* Compacto de escritorio: Sincronización. */
+@media (min-width: 901px) {
+  .gw-compacto-sy .gw-stack-lg  > * + * { margin-top: var(--gw-sp-2); }
+  .gw-compacto-sy .gw-page-head { margin: 0; padding: var(--gw-sp-2) 0 0; }
+  .gw-compacto-sy .gw-page-head__title { font-size: var(--gw-fs-lg); margin: 0; }
+  .gw-compacto-sy .gw-page-head__sub { margin: 0; font-size: var(--gw-fs-sm); }
+}

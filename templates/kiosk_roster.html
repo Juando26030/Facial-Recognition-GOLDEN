@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-roster.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-kiosk-roster.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/direct-upload.js') }}"></script>
@@ -202,11 +203,13 @@
     <form id="depForm" class="gw-step" data-event="{{ event.id }}">
       <div class="gw-step__head"><h2 class="gw-step__title">Base de dependientes (opcional)</h2></div>
       <div class="gw-step__body gw-stack">
+        <details class="gw-form-group gw-roster__depinfo"><summary class="gw-form-group__summary">¿Qué es la base de dependientes y para qué sirve?</summary><div class="gw-form-group__body">
         <div class="gw-alert gw-alert--info"><div class="gw-stack">
           <div><b>Qué es:</b> un segundo archivo con las personas que vienen asociadas a un titular (hijos, acompañantes…). El titular es quien está en la base de registro; cada fila de este archivo se une a él por su cédula.</div>
           <div><b>Para qué sirve:</b> saber cuántas personas entran de verdad con cada titular (aparece el campo «Dependientes», con su estadística) y, si el inventario lo define la base, entregarle a cada dependiente lo que le toca.</div>
           <div><b>Qué NO hace:</b> no crea personas registradas ni les toma foto; no cambia la base de registro. Cada titular sigue contando como una persona en las estadísticas de siempre.</div>
         </div></div>
+        </div></details>
         {% if not dependents_available %}
         <div class="gw-alert gw-alert--warn" role="note"><div>Primero carga la <b>base de registro</b> (arriba). La base de dependientes se carga después, porque cada dependiente se une a una persona que ya esté en el evento.</div></div>
         {% else %}

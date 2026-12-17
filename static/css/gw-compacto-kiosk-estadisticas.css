@@ -1,0 +1,44 @@
+/* Estadísticas · compacto en escritorio: las cifras y gráficos aparecen en la primera pantalla.
+   Quita la guía de 3 pasos (queda «Ver la guía»), el rótulo de empresa y las frases de apoyo bajo cada título. Solo ≥ 901 px. */
+@media (min-width: 901px) {
+  .gw-stats-embed .gw-stats, .gw-stats { padding-bottom: var(--gw-sp-4); }
+  .gw-stats > * + * { margin-top: var(--gw-sp-3); }
+
+  /* franja del evento: una sola fila */
+  body.has-sidebar .golden-event-strip { padding: var(--gw-sp-1) var(--gw-sp-4); }
+  body.has-sidebar .golden-event-strip-inner { gap: var(--gw-sp-1) var(--gw-sp-5); flex-wrap: nowrap; }
+  body.has-sidebar .golden-event-strip-inner > span { display: flex; gap: var(--gw-sp-2); align-items: baseline; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.has-sidebar .golden-event-strip strong { display: inline; flex: none; }
+
+  /* encabezado de página: título y botones en una línea */
+  .gw-stats .gw-page-head { margin-top: var(--gw-sp-2); align-items: center; gap: var(--gw-sp-2); }
+  .gw-stats .gw-page-head .gw-eyebrow, .gw-stats .gw-page-head__sub { display: none; }
+  .gw-stats .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  .gw-stats .gw-page-head__actions .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-stats > .gw-steps { display: none; }
+
+  /* títulos de sección más pequeños, sin la frase de ayuda */
+  .gw-stats__section-title { font-size: var(--gw-fs-lg); }
+  .gw-stats__section-sub { display: none; }
+  .gw-stats .gw-card { padding: var(--gw-sp-3); }
+
+  /* «Gráficos por variable»: selector y botón en una fila compacta */
+  .gw-stats-filter { margin-top: var(--gw-sp-2); padding: var(--gw-sp-2) var(--gw-sp-3); gap: var(--gw-sp-2); }
+  .gw-stats-filter .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-stats-empty { padding: var(--gw-sp-2); }
+  .gw-kpi { padding: var(--gw-sp-2) var(--gw-sp-3); }
+}
+
+@media (min-width: 901px) {
+  /* chip «Estado del evento»: dentro de la misma fila de la franja, sin crecer */
+  body.has-sidebar .golden-event-strip-inner > span { flex: 0 1 auto; }
+  body.has-sidebar .gw-evstatus { flex: none; flex-wrap: nowrap; margin-left: auto; min-height: 0; padding: 0 var(--gw-sp-3); }
+  body.has-sidebar .gw-evstatus__val { font-size: var(--gw-fs-md); }
+  /* «Plegar todo / Desplegar todo»: botones bajos */
+  body.has-sidebar .gw-fold__bar { margin: 0; }
+  body.has-sidebar .gw-fold__bar .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+}
+@media (min-width: 901px) {
+  body.has-sidebar .golden-event-strip-inner > span:last-of-type { flex: none; }
+  body.has-sidebar .gw-fold__bar { margin: var(--gw-sp-1) 0; }
+}

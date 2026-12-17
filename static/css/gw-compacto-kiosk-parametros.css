@@ -1,0 +1,45 @@
+/* Parámetros del evento · compacto en escritorio: la lista de secciones y los ajustes se ven sin bajar.
+   Quita de la primera pantalla el rótulo de empresa, la guía de 3 pasos (la guía sigue en «Ver la guía») y la frase de ayuda de cada pestaña. Solo ≥ 901 px. */
+@media (min-width: 901px) {
+  /* franja del evento: una sola fila, rótulo y valor en línea */
+  .gw-parametros .golden-event-strip { padding: var(--gw-sp-1) var(--gw-sp-4); }
+  .gw-parametros .golden-event-strip-inner { gap: var(--gw-sp-1) var(--gw-sp-5); flex-wrap: nowrap; }
+  .gw-parametros .golden-event-strip-inner > span { display: flex; gap: var(--gw-sp-2); align-items: baseline; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gw-parametros .golden-event-strip strong { display: inline; flex: none; }
+
+  /* encabezado: título + «Ver la guía» en una sola línea delgada */
+  .gw-parametros__wrap { gap: var(--gw-sp-2); padding-top: var(--gw-sp-2); padding-bottom: var(--gw-sp-4); }
+  .gw-parametros__kicker { display: none; }
+  .gw-parametros__wrap > .gw-row { align-items: center; }
+  .gw-parametros .gw-title { font-size: var(--gw-fs-xl); line-height: var(--gw-lh-tight); margin: 0; }
+  .gw-parametros__wrap > .gw-steps { display: none; }
+  .gw-parametros .gw-navbar { margin-bottom: 0; }
+  .gw-parametros .gw-navbar .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+
+  /* lista de secciones: pestañas más bajas, el resumen en una línea */
+  .gw-parametros .gw-tablist { gap: var(--gw-sp-1); }
+  .gw-parametros .gw-tab { padding-block: var(--gw-sp-1); min-height: 0; }
+  .gw-parametros .gw-tab__sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+  /* cada pestaña: sin la frase de apoyo y con el título más discreto */
+  .gw-parametros .gw-tabpanel__head { padding: var(--gw-sp-1) 0 var(--gw-sp-2); }
+  .gw-parametros .gw-tabpanel__title { font-size: var(--gw-fs-lg); }
+  .gw-parametros .gw-tabpanel__lead { display: none; }
+  .gw-parametros .gw-tabpanel > .gw-group__item { padding: var(--gw-sp-3); margin-top: var(--gw-sp-2); }
+  .gw-parametros .gw-group__item > * + * { margin-top: var(--gw-sp-2); }
+  .gw-parametros .gw-quiz__q { padding: var(--gw-sp-2) 0; }
+}
+
+@media (min-width: 901px) {
+  /* chip «Estado del evento»: dentro de la misma fila de la franja, sin crecer */
+  .gw-parametros .golden-event-strip-inner > span { flex: 0 1 auto; }
+  .gw-parametros .gw-evstatus { flex: none; flex-wrap: nowrap; margin-left: auto; min-height: 0; padding: 0 var(--gw-sp-3); }
+  .gw-parametros .gw-evstatus__val { font-size: var(--gw-fs-md); }
+  /* «Plegar todo / Desplegar todo»: botones bajos */
+  .gw-parametros .gw-fold__bar { margin: 0; }
+  .gw-parametros .gw-fold__bar .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+}
+@media (min-width: 901px) {
+  .gw-parametros .golden-event-strip-inner > span:last-of-type { flex: none; }
+  .gw-parametros .gw-fold__bar { margin: var(--gw-sp-1) 0; }
+}

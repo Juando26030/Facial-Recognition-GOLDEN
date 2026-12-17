@@ -1,0 +1,15 @@
+/* Etiquetas del almacén: compactación de escritorio (solo pantalla; la hoja impresa no cambia). Editor a la izquierda, vista previa a la derecha, todo sin bajar. */
+@media screen and (min-width: 901px) {
+  .gw-almlbl { display: grid; grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .gw-almlbl__bar { grid-column: 1 / -1; flex-wrap: nowrap; align-items: center; gap: var(--gw-sp-2); padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-almlbl__bar .gw-hint { flex: 1 1 auto; }
+  .gw-almlbl__editor { grid-column: 1; margin: var(--gw-sp-2); padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-almlbl__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gw-sp-2) var(--gw-sp-3); margin-top: var(--gw-sp-2); }
+  .gw-almlbl__editor .gw-field { gap: 0; }
+  .gw-almlbl__editor .gw-field > .gw-hint { display: none; }
+  .gw-almlbl__editor .gw-label { font-size: var(--gw-fs-sm); }
+  .gw-almlbl__editor .gw-input, .gw-almlbl__editor .gw-select { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  .gw-almlbl__editor .gw-check { font-size: var(--gw-fs-sm); }
+  .gw-almlbl__tplbtns { gap: var(--gw-sp-2); margin-top: var(--gw-sp-2); }
+  .gw-almlbl__sheet { grid-column: 2; grid-row: 2; padding: var(--gw-sp-3); gap: var(--gw-sp-2); position: sticky; top: 0; }
+}

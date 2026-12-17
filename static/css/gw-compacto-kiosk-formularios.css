@@ -1,0 +1,38 @@
+/* Formularios web (lista), compacto en escritorio (17-dic-2026): sin eyebrow, frase ni pasos (la ayuda sigue en «Ver la guía»); «Crear» en una sola fila delgada, «Plegar/Desplegar todo» al lado del título y tarjetas de unas 3 líneas. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #formsRoot { gap: var(--gw-sp-3); position: relative; }
+  #formsRoot .gw-stack, #formsRoot > section { gap: var(--gw-sp-2); }
+  #formsRoot .gw-check { margin: 0; }
+  #formsRoot > .gw-fold__bar { position: absolute; top: 0; right: 10rem; width: auto; flex: 0 0 auto; margin: 0; }
+  #formsRoot > .gw-fold__bar .gw-btn { min-height: 0; padding-block: var(--gw-sp-1); }
+  #formsRoot .gw-page-head { margin: 0; padding: 0; gap: var(--gw-sp-2); }
+  #formsRoot .gw-eyebrow, #formsRoot .gw-page-head__sub, #formsRoot .gw-steps { display: none; }
+  #formsRoot .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+
+  /* Crear: nombre + plantilla + botón en una fila, sin título propio */
+  #formsRoot #newForm { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: var(--gw-sp-3); padding: var(--gw-sp-2) var(--gw-sp-3); }
+  #formsRoot #newForm .gw-card-row__title { display: none; }
+  #formsRoot #newForm .gw-field { margin: 0; }
+  #formsRoot #newForm > details { grid-column: 2; min-width: 16rem; position: relative; }
+  #formsRoot #newForm > details[open] { grid-column: 1 / -1; grid-row: 2; }
+  #formsRoot #newForm > details .gw-form-group__summary { min-height: var(--gw-tap); padding-block: var(--gw-sp-1); }
+  #formsRoot #newForm .gw-forms-main { grid-column: 3; grid-row: 1; min-height: var(--gw-tap); font-size: var(--gw-fs-md); min-width: 0; align-self: end; }
+  #formsRoot #importCard .gw-form-group__summary { min-height: 0; padding-block: var(--gw-sp-1); }
+
+  /* Lista: título + «Ver archivados» en una línea */
+  #formsRoot #formsListTitle { display: inline-block; margin: 0; font-size: var(--gw-fs-lg); }
+  #formsRoot [aria-labelledby="formsListTitle"] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-4); }
+  #formsRoot [aria-labelledby="formsListTitle"] > #body { flex: 0 0 100%; }
+  #formsRoot [aria-labelledby="formsListTitle"] .gw-fold__btn { margin-left: 0; }
+
+  /* Tarjeta de formulario compacta: [nombre + enlace | cifras] y debajo las acciones */
+  #body .gw-card-row[data-form] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--gw-sp-4); row-gap: var(--gw-sp-1); padding: var(--gw-sp-2) var(--gw-sp-4); }
+  #body .gw-card-row[data-form] > .gw-card-row__head { grid-column: 1; grid-row: 1; margin: 0; }
+  #body .gw-card-row[data-form] > .gw-card-row__meta { grid-column: 1; grid-row: 2; margin: 0; }
+  #body .gw-card-row[data-form] > .gw-stats-row { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: var(--gw-sp-2); margin: 0; }
+  #body .gw-card-row[data-form] > .gw-card-row__actions { grid-column: 1 / -1; grid-row: 3; margin: 0; gap: var(--gw-sp-2); }
+  #body .gw-card-row[data-form] .gw-stat { display: flex; align-items: baseline; gap: var(--gw-sp-2); padding: var(--gw-sp-1) var(--gw-sp-3); white-space: nowrap; }
+  #body .gw-card-row[data-form] .gw-stat__value { font-size: var(--gw-fs-lg); }
+  #body .gw-card-row[data-form] .gw-stat__hint { display: none; }
+  #body .gw-card-row[data-form] .gw-card-row__actions > .gw-btn:not(.gw-forms-kebab__btn) { flex: 1 1 6rem; min-height: var(--gw-tap); }
+}

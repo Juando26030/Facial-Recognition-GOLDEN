@@ -16,6 +16,7 @@
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-admin-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-usuarios.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-staff.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', path='css/password-ui.css') }}">
@@ -113,11 +114,13 @@
       </div>
     </details>
 
+    <div class="gw-staff__bar">
     <div class="gw-field gw-staff__search"><label class="gw-label" for="staffSearch">Buscar una cuenta</label>
       <input class="gw-input" type="search" id="staffSearch" maxlength="100" placeholder="Escribe el usuario, el nombre, el correo o el rol…" autocomplete="off" aria-controls="staffBody"></div>
     {% if staff_role in ("admin", "super_admin") %}
     <label class="gw-check"><input type="checkbox" id="showArchivedStaff"> Ver archivados</label>
     {% endif %}
+    </div>
 
     <section aria-labelledby="staffListTitle" data-gw-tour-step="3" data-gw-tour-title="3. Revisa los accesos" data-gw-tour-text="Cada cuenta es una tarjeta con su rol y su estado. Desde ahí cambias el rol, restableces la contraseña o desactivas el acceso.">
       <h2 class="gw-sr-only" id="staffListTitle">Cuentas del personal</h2>

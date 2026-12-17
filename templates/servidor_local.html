@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-eventos.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-admin-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-clientes.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-servidor-local.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -22,7 +23,7 @@
 </head>
 {# Revisión visual F5-9: el menú lateral (como en el resto del panel) para coordinador en adelante; las cuentas solo de almacén o contabilidad siguen sin él (sus enlaces no les sirven). #}
 {% set gw_side = staff_role in ["coordinador", "comercial", "admin", "super_admin"] %}
-<body class="gw-page gw-shell{% if gw_side %} has-sidebar{% endif %}">
+<body class="gw-page gw-shell gw-compacto-sl{% if gw_side %} has-sidebar{% endif %}">
 <a class="gw-skip" href="#contenido">Ir al contenido</a>
 {% if gw_side %}{% include "_sidebar.html" %}{% endif %}
 <header class="golden-header">

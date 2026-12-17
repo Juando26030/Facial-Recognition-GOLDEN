@@ -1,0 +1,11 @@
+/* Compacto de escritorio: Servidor local. */
+@media (min-width: 901px) {
+  .gw-compacto-sl .gw-stack-lg  > * + * { margin-top: var(--gw-sp-2); }
+  .gw-compacto-sl .gw-page-head { margin: 0; padding: var(--gw-sp-2) 0 0; }
+  .gw-compacto-sl .gw-page-head__title { font-size: var(--gw-fs-lg); margin: 0; }
+  .gw-compacto-sl .gw-page-head__sub { margin: 0; font-size: var(--gw-fs-sm); }
+  .gw-compacto-sl .sl-filters { padding: var(--gw-sp-2) var(--gw-sp-3); align-items: flex-end; gap: var(--gw-sp-3); margin: 0; }
+  .gw-compacto-sl .sl-filters .gw-field { margin: 0; }
+  .gw-compacto-sl .sl-filters .gw-btn { min-height: 0; padding-block: var(--gw-sp-2); }
+  .gw-compacto-sl > .gw-hint, .gw-compacto-sl .gw-hint { margin: 0; font-size: var(--gw-fs-sm); }
+}

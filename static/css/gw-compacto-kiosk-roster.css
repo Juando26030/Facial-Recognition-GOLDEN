@@ -1,0 +1,21 @@
+/* Adjuntar base de datos, escritorio: sin eyebrow ni frase de bienvenida, avisos y pasos más bajos; el formulario sube. Solo visual. */
+@media (min-width: 901px) {
+  .gw-roster-wide { gap: var(--gw-sp-3); }
+  .gw-roster-wide > .gw-stack:first-child { gap: 0; }
+  .gw-roster-wide > .gw-stack:first-child > .gw-eyebrow,
+  .gw-roster-wide > .gw-stack:first-child > .gw-lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gw-roster-wide > .gw-stack:first-child > .gw-title { font-size: var(--gw-fs-xl); margin: 0; }
+  .gw-roster-wide #rosterForm .gw-fieldset { gap: var(--gw-sp-3); }
+  .gw-roster-wide #rosterForm .gw-fieldset > .gw-alert { padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-roster-wide #rosterForm .gw-fieldset > .gw-alert .gw-alert__title,
+  .gw-roster-wide #rosterForm .gw-fieldset > .gw-alert .gw-alert__body { display: inline; font-size: var(--gw-fs-sm); }
+  .gw-roster-wide #rosterForm .gw-fieldset > .gw-alert .gw-alert__title::after { content: ". "; }
+  .gw-roster-wide .gw-fold__bar { margin: 0; }
+  .gw-roster-wide .gw-step { padding: var(--gw-sp-3) var(--gw-sp-4); }
+  .gw-roster-wide .gw-step__head { margin-bottom: var(--gw-sp-2); }
+  .gw-roster-wide .gw-step__title { font-size: var(--gw-fs-lg); }
+  .gw-roster-wide .gw-step__body > * + * { margin-top: var(--gw-sp-2); }
+  .gw-roster-wide .gw-step__body .gw-hint { font-size: var(--gw-fs-sm); line-height: var(--gw-lh-tight); margin: 0; }
+  .gw-roster-wide .gw-roster__depinfo { border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); }
+  .gw-roster-wide .gw-roster__depinfo .gw-form-group__body { padding: 0 var(--gw-sp-3) var(--gw-sp-3); }
+}
