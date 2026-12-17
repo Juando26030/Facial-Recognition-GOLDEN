@@ -12,6 +12,7 @@
     <script src="{{ url_for('static', path='vendor/qrcode-generator-1.4.4.min.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-admin-pages.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-cuentas-cobro.css') }}">
     <script src="{{ url_for('static', path='js/params-save.js') }}"></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-notifications.css') }}">
@@ -46,20 +47,21 @@
 <div class="golden-content-spacer"></div>
 <main class="golden-main" id="contenido">
   <div class="gw-container gw-stack-lg" id="paramsRoot" data-tabs-key="cuentas-cobro">
-    <div class="gw-page-head">
+    <div class="gw-page-head gw-cc-head">
       <div class="gw-page-head__text">
         <p class="gw-eyebrow">Cobros</p>
         <h1 class="gw-page-head__title">Cuentas de cobro</h1>
-        <p class="gw-page-head__sub">Agrega las cuentas de cobro que necesites, sin límite: cada una puede ser de un evento, de un formulario o de un panelista (y puede haber varias por evento). Tú decides si un formulario cobra con una; si no tiene ninguna, cobra con la cuenta de Golden. El dinero entra a la cuenta de su titular.</p>
+        <p class="gw-page-head__sub" title="Cada cuenta puede ser de un evento, de un formulario o de un panelista (puede haber varias por evento). Un formulario sin cuenta cobra con la de Golden. El dinero entra a la cuenta de su titular.">Sin límite de cuentas; un formulario sin cuenta cobra con la de Golden. El dinero entra a la cuenta de su titular.</p>
       </div>
+      <div class="gw-page-head__actions"><button type="button" class="gw-btn gw-btn--primary gw-btn--sm" data-new>Agregar cuenta de cobro</button></div>
     </div>
-    <section class="gw-card" aria-labelledby="accTitle">
-      <div class="gw-card__head"><h2 class="gw-card__title" id="accTitle">Cuentas</h2><button type="button" class="gw-btn gw-btn--primary gw-btn--sm" data-new>Agregar cuenta de cobro</button></div>
+    <section class="gw-card gw-cc-cuentas" aria-labelledby="accTitle">
+      <div class="gw-card__head"><h2 class="gw-card__title" id="accTitle">Cuentas</h2></div>
       <div id="accounts" aria-busy="true">{{ skeleton('list', rows=3, label='Cargando cuentas de cobro…') }}</div>
     </section>
     <section class="gw-card" aria-labelledby="frmTitle">
       <div class="gw-card__head"><h2 class="gw-card__title" id="frmTitle">Formularios y QR</h2></div>
-      <p class="gw-hint">Elige con qué cuenta cobra cada formulario (solo si aún no tiene pagos reales) y baja su QR. La elección se guarda con «Guardar cambios».</p>
+      <p class="gw-hint" title="Solo si el formulario aún no tiene pagos reales. La elección se guarda con «Guardar cambios».">Cuenta con la que cobra cada formulario, y su QR.</p>
       <div id="forms" data-psave="formularios" aria-busy="true">{{ skeleton('list', rows=3, label='Cargando formularios…') }}</div>
     </section>
   </div>

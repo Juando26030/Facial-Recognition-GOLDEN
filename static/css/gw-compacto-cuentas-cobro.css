@@ -1,0 +1,17 @@
+/* Compactación de escritorio: Cuentas de cobro (el contenido útil se ve sin bajar). */
+@media (min-width: 901px) {
+  #paramsRoot.gw-stack-lg { gap: var(--gw-sp-3); }
+  .gw-cc-head { margin: var(--gw-sp-2) 0 0; flex-wrap: nowrap; }
+  .gw-cc-head .gw-eyebrow { display: none; }
+  .gw-cc-head .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-cc-head .gw-page-head__actions { width: auto; flex: 0 0 auto; }
+  .gw-cc-head .gw-page-head__actions .gw-btn { flex: 0 0 auto; }
+  .gw-cc-cuentas > .gw-card__head { display: none; }
+  #paramsRoot > .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); }
+  #paramsRoot .gw-card__head { margin-bottom: var(--gw-sp-2); }
+  #paramsRoot .gw-hint { margin: 0; }
+  #accounts .gw-list__item, #forms .gw-list__item { padding: var(--gw-sp-2) var(--gw-sp-3); gap: var(--gw-sp-2) var(--gw-sp-3); }
+  #accounts .gw-list__item > div:first-child { flex: 1 1 22rem; min-width: 0; line-height: var(--gw-lh-tight); }
+  #accounts .gw-list__item code { overflow-wrap: anywhere; }
+  #accounts .gw-card-row__actions { flex-wrap: wrap; gap: var(--gw-sp-1); }
+}

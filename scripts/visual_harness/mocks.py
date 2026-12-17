@@ -401,7 +401,13 @@ def evtpl2(v, q):
 
 @route('GET', r'/api/tenants')
 def tenants(v, q):
-    return [{'id': 'acme', 'name': 'Acme'}, {'id': 'acis', 'name': 'Asociación Colombiana de Ingenieros de Sistemas y Telecomunicaciones'}]
+    return [{'id': 'acme', 'name': 'Acme', 'client_code': '0001', 'contact_name': 'Laura Gómez', 'contact_phone': '3001112233', 'contact_email': 'l@x.co', 'archived': False},
+            {'id': 'acis', 'name': 'Asociación Colombiana de Ingenieros de Sistemas y Telecomunicaciones', 'client_code': '0002', 'contact_name': None, 'contact_phone': None, 'contact_email': None, 'archived': False}]
+
+
+@route('GET', r'/api/events')
+def evs_list(v, q):
+    return [{'id': i + 1, 'name': n, 'event_code': c, 'status': s, 'start_date': d, 'end_date': d, 'tenant_name': t, 'tenant_id': 'acme'} for i, (n, c, s, d, t) in enumerate(EVS)]
 
 
 @route('GET', r'/api/cities')

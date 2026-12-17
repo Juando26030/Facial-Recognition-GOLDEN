@@ -1,0 +1,10 @@
+/* Inicio del digitador/cliente: compacto en escritorio (la lista de eventos se ve sin bajar). */
+@media (min-width: 901px) {
+  #contenido .gw-stack-lg > * + * { margin-top: var(--gw-sp-3); }
+  #contenido .gw-page-head { margin: 0; padding: 0; }
+  #contenido .gw-page-head__text { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--gw-sp-1) var(--gw-sp-3); }
+  #contenido .gw-page-head .gw-eyebrow { display: none; }
+  #contenido .gw-page-head__sub { margin: 0; }
+  /* La guía de 3 pasos es redundante con el subtítulo: se oculta en escritorio (sigue en el HTML). */
+  #contenido .gw-steps { display: none; }
+}

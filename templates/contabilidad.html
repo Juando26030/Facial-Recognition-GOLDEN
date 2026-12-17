@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-contabilidad.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-contabilidad.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -38,7 +39,7 @@
 <div class="golden-content-spacer"></div>
 <main class="golden-main" id="contenido">
   <div class="gw-container gw-stack-lg" id="ctRoot">
-    <div class="gw-page-head">
+    <div class="gw-page-head gw-ct-head">
       <div class="gw-page-head__text">
         <p class="gw-eyebrow">Contabilidad</p>
         <h1 class="gw-page-head__title">Contabilidad</h1>
@@ -47,11 +48,11 @@
     </div>
     <div class="gw-tabs" id="paramsRoot" data-tabs-key="contabilidad">
       <div class="gw-tablist" role="tablist" aria-orientation="vertical" aria-label="Secciones de contabilidad">
-        <button type="button" class="gw-tab" role="tab" id="ctTabEventos" data-tab="eventos" aria-controls="ctEventos" aria-selected="true"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-calendar"/></svg><span class="gw-tab__name">Eventos</span><span class="gw-tab__sum">Facturas y cobros</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabRes" data-tab="resultado" aria-controls="ctRes" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-chart"/></svg><span class="gw-tab__name">Resultado</span><span class="gw-tab__sum">Lo que entra frente a lo que cuesta</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabLiq" data-tab="liquidacion" aria-controls="ctLiq" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-sheet"/></svg><span class="gw-tab__name">Liquidación</span><span class="gw-tab__sum">Qué se le debe a cada uno</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabDir" data-tab="digitadores" aria-controls="ctDir" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-users"/></svg><span class="gw-tab__name">Digitadores</span><span class="gw-tab__sum">Tarifas y datos de pago</span></button>
-        <button type="button" class="gw-tab" role="tab" id="ctTabTipos" data-tab="tipos" aria-controls="ctTipos" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-settings"/></svg><span class="gw-tab__name">Tipos de jornada</span><span class="gw-tab__sum">Cuánto vale cada una</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabEventos" title="Abre un evento para registrar sus facturas y sus cobros, y para definir cómo se les paga a sus digitadores." data-tab="eventos" aria-controls="ctEventos" aria-selected="true"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-calendar"/></svg><span class="gw-tab__name">Eventos</span><span class="gw-tab__sum">Facturas y cobros</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabRes" title="Lo cotizado, facturado y cobrado de cada evento frente a lo que costó. La utilidad se calcula sobre lo facturado; si aún no hay factura, sobre lo cotizado. Los digitadores no se cuentan dos veces: si el evento tiene jornadas, el rubro «Digitadores» de su legalización no se suma." data-tab="resultado" aria-controls="ctRes" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-chart"/></svg><span class="gw-tab__name">Resultado</span><span class="gw-tab__sum">Lo que entra frente a lo que cuesta</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabLiq" title="Las jornadas que marcó el coordinador y todavía no se han pagado. Elige las que pagas, márcalas como pagadas y descarga la cuenta de cobro." data-tab="liquidacion" aria-controls="ctLiq" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-sheet"/></svg><span class="gw-tab__name">Liquidación</span><span class="gw-tab__sum">Qué se le debe a cada uno</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabDir" title="La tarifa propia de cada persona y a dónde se le paga. El número de cuenta se guarda cifrado: aquí solo se ven los últimos 4 dígitos." data-tab="digitadores" aria-controls="ctDir" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-users"/></svg><span class="gw-tab__name">Digitadores</span><span class="gw-tab__sum">Tarifas y datos de pago</span></button>
+        <button type="button" class="gw-tab" role="tab" id="ctTabTipos" title="Lo que se paga por cada tipo de jornada cuando no hay tarifa propia ni valor acordado. La «parte» es la fracción que le toca (media jornada = 0,5)." data-tab="tipos" aria-controls="ctTipos" aria-selected="false" tabindex="-1"><svg class="gw-icon gw-tab__icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-settings"/></svg><span class="gw-tab__name">Tipos de jornada</span><span class="gw-tab__sum">Cuánto vale cada una</span></button>
       </div>
 
       <section class="gw-tabpanel" role="tabpanel" id="ctEventos" aria-labelledby="ctTabEventos">

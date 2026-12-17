@@ -1,0 +1,26 @@
+/* Compactar Inventario en escritorio: lo útil (catálogo / calendario) se ve sin bajar. */
+@media (min-width: 901px) {
+  .gw-invpg__panel ~ .gw-invpg__panel { margin-top: 0; }
+  .golden-main .gw-container.gw-stack-lg { gap: var(--gw-sp-3); }
+  .gw-page-head { margin: var(--gw-sp-2) 0 0; }
+  .gw-page-head .gw-eyebrow, .gw-page-head__sub { display: none; }
+  .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-invpg__tabs .gw-segment__opt { padding-block: var(--gw-sp-1); min-height: 0; }
+  .gw-invpg__toolbar { gap: var(--gw-sp-2); }
+  .gw-invpg__toolbar .gw-label, .gw-invcal__nav .gw-label { font-size: var(--gw-fs-sm); margin-bottom: 0; }
+  .gw-invpg__toolbar .gw-input, .gw-invpg__toolbar .gw-select, .gw-invpg__toolbar .gw-btn,
+  .gw-invcal__nav .gw-btn, .gw-invcal__nav .gw-select, .gw-invcal__nav .gw-segment__opt { min-height: 0; padding-block: var(--gw-sp-1); }
+  .gw-invcatday { display: contents; }
+  .gw-invcatday .gw-field { flex: 0 0 auto; }
+  .gw-invcatday .gw-btn { padding-block: var(--gw-sp-1); min-height: 0; }
+  .gw-invcatday__text { flex: 1 1 12rem; }
+  #invCatHint { display: none; }
+  .gw-invcal__help { display: none; }
+  .gw-invpg__prod { padding: var(--gw-sp-2) var(--gw-sp-3); }
+  #invCatalog { gap: var(--gw-sp-2); }
+  .gw-invpg__cat { font-size: var(--gw-fs-md, 1rem); }
+}
+@media (min-width: 901px) {
+  .gw-invpg__toolbar .gw-field--grow { flex: 1 1 14rem; min-width: 12rem; }
+  .gw-invpg__toolbar .gw-field--grow .gw-input { width: 100%; }
+}

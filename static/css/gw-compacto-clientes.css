@@ -1,0 +1,18 @@
+/* Clientes - Cuentas, compacto en escritorio: buscador + «Ver archivados» en una fila, guía/encabezado mínimos y tarjetas de cuenta de una línea. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #clientesRoot { gap: var(--gw-sp-3); }
+  #clientesRoot .gw-page-head { margin: 0; padding: 0; gap: var(--gw-sp-2); }
+  #clientesRoot .gw-eyebrow, #clientesRoot .gw-page-head__sub, #clientesRoot .gw-steps { display: none; }
+  #clientesRoot .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #clientesRoot .gw-search--hero { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: stretch; gap: var(--gw-sp-4); padding: var(--gw-sp-2) var(--gw-sp-3); }
+  #clientesRoot .gw-search--hero .gw-search__row { flex: 1 1 auto; min-width: 0; width: auto; max-width: none; }
+  #clientesRoot .gw-search--hero .gw-search__field { max-width: none; width: 100%; }
+  #clientesRoot .gw-search--hero .gw-input { min-height: var(--gw-tap); font-size: var(--gw-fs-md); }
+  #clientesRoot .gw-search--hero .gw-check { flex: 0 0 auto; white-space: nowrap; margin: 0; }
+  #clientesRoot .p-cli__sum { min-height: var(--gw-tap); padding-block: var(--gw-sp-1); }
+  .gw-cards--tenants { gap: var(--gw-sp-2); }
+  .gw-cards--tenants .gw-card-row { padding: var(--gw-sp-2) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  .gw-cards--tenants .gw-card-row__title { font-size: var(--gw-fs-lg); }
+  .gw-cards--tenants .gw-tenant__head { min-height: var(--gw-tap); }
+  .gw-cards--tenants .p-cli__new.gw-btn--xl { min-height: var(--gw-tap); padding-block: var(--gw-sp-1); font-size: var(--gw-fs-md); }
+}

@@ -1,0 +1,12 @@
+/* Eventos, compacto en escritorio (17-dic-2026): el panel «Descargar Excel» vive en la fila del encabezado y se abre como ventanita; menos aire entre encabezado, filtros y lista. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  .gw-ev-shell { gap: var(--gw-sp-3); }
+  .gw-ev-shell .gw-page-head { margin: var(--gw-sp-2) 0 0; }
+  .gw-ev-shell .gw-page-head__actions { align-items: center; }
+  .gw-ev-shell .gw-export { position: relative; }
+  .gw-ev-shell .gw-export__panel { position: absolute; top: 100%; right: 0; z-index: 20; width: min(34rem, 80vw); margin-top: var(--gw-sp-2); padding: var(--gw-sp-3); box-shadow: var(--gw-shadow-md, var(--gw-shadow-sm)); }
+  .gw-ev-shell .gw-export__panel .gw-hint { margin: 0 0 var(--gw-sp-2); }
+  .gw-ev-shell .gw-export__actions { margin-top: var(--gw-sp-3); }
+  .gw-ev-shell .ev-filters { margin-bottom: 0; }
+  .ev-wrap > .gw-hint { display: none; }
+}

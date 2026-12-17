@@ -15,6 +15,7 @@
     {% include "_gw_head.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-admin-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-clientes.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-clientes.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/gw-textrank.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
@@ -72,11 +73,11 @@
     <div class="gw-search gw-search--hero" data-gw-tour-step="1" data-gw-tour-title="1. Busca la cuenta" data-gw-tour-text="Escribe parte del nombre del cliente o de la cuenta; la lista se filtra mientras escribes.">
       <label class="gw-sr-only" for="searchBox">Buscar por nombre de cliente/cuenta</label>
       <div class="gw-search__row"><div class="gw-search__field">{{ ic('search', 'gw-search__icon') }}<input type="search" id="searchBox" class="gw-input" placeholder="Buscar cliente o cuenta..." autocomplete="off"></div></div>
+      {% if staff_role in ("admin", "super_admin") %}
+      <label class="gw-check"><input type="checkbox" id="showArchived"> Ver archivados</label>
+      {% endif %}
     </div>
 
-    {% if staff_role in ("admin", "super_admin") %}
-    <label class="gw-check"><input type="checkbox" id="showArchived"> Ver archivados</label>
-    {% endif %}
 
     {% if staff_role not in ("coordinador", "digitador", "cliente") and not local_server %}
     <details class="gw-group" id="newTenantGroup">

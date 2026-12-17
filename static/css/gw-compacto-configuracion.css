@@ -1,0 +1,21 @@
+/* Configuración compacta (escritorio): la primera pantalla enseña los ajustes, no títulos ni frases. Celular y tableta (<= 900 px) no cambian. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  .gw-config__wrap .gw-page-head { margin-bottom: var(--gw-sp-2); }
+  /* Pestañas: nombre en una línea; el resumen de cada una sigue en el DOM, oculto en escritorio */
+  .gw-config__wrap .gw-tablist { gap: var(--gw-sp-1); }
+  .gw-config__wrap .gw-tab { min-height: 0; padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-config__wrap .gw-tab__sum { display: none; }
+  /* Panel: encabezado en una línea con la frase de apoyo pequeña */
+  .gw-config__wrap .gw-tabpanel { padding-top: 0; padding-bottom: var(--gw-sp-3); }
+  .gw-config__wrap .gw-tabpanel__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gw-sp-1) var(--gw-sp-3); padding: var(--gw-sp-2) 0; }
+  .gw-config__wrap .gw-tabpanel__title { margin: 0; font-size: var(--gw-fs-lg); }
+  .gw-config__wrap .gw-tabpanel__lead { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-muted); }
+  .gw-config__wrap .gw-fold__bar { margin: var(--gw-sp-2) 0 0; }
+  .gw-config__wrap .gw-fold__bar .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  /* Apariencia: las tarjetas de ajustes en dos columnas */
+  .gw-config__wrap #apariencia { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gw-sp-3); align-items: start; }
+  .gw-config__wrap #apariencia > :not(.gw-group__item) { grid-column: 1 / -1; }
+  .gw-config__wrap #apariencia > .gw-group__item { margin-top: var(--gw-sp-2); padding: var(--gw-sp-3); }
+  .gw-config__wrap .gw-tabpanel > .gw-group__item { margin-top: var(--gw-sp-2); padding: var(--gw-sp-3); }
+  .gw-config__wrap #apariencia .gw-actions { margin-top: var(--gw-sp-2); }
+}

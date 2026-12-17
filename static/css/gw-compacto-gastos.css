@@ -1,0 +1,22 @@
+/* Gastos: compactación de escritorio. La primera pantalla debe mostrar controles, cifras y gráficos, no títulos ni frases de ayuda. */
+@media (min-width: 901px) {
+  .gw-page .gw-page-head { margin: var(--gw-sp-2) 0; }
+  .gw-page .gw-page-head .gw-eyebrow, .gw-page .gw-page-head__sub { display: none; }
+  .gw-page .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  .gw-tab { min-height: 0; padding: var(--gw-sp-2) var(--gw-sp-3); }
+  .gw-tab__sum { display: none; }
+  #gastos-infra > .gw-tabpanel__head { display: none; }
+  .gw-gx { gap: var(--gw-sp-3); padding-top: var(--gw-sp-2); }
+  .gw-gx__bar { flex-wrap: nowrap; gap: var(--gw-sp-2); }
+  .gw-gx__bar .gw-field { flex-direction: row; align-items: center; gap: var(--gw-sp-2); }
+  .gw-gx__bar .gw-input { min-width: 0; }
+  .gw-gx__bar .gw-btn { white-space: nowrap; }
+  #gxBody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gw-sp-3); align-items: start; }
+  #gxBody > .gw-gx__kpis, #gxBody > .gw-alert, #gxBody > .gw-state, #gxBody > .gw-gx__panel:nth-last-child(-n+2) { grid-column: 1 / -1; }
+  .gw-gx__kpis { gap: var(--gw-sp-2); }
+  .gw-gx__kpi { padding: var(--gw-sp-2) var(--gw-sp-3); gap: 0; }
+  .gw-gx__kpi-value { font-size: var(--gw-fs-xl); }
+  .gw-gx__panel { padding: var(--gw-sp-3); gap: var(--gw-sp-2); }
+  .gw-gx__panel-title { font-size: var(--gw-fs-md, var(--gw-fs-lg)); }
+  .gw-gx__chip { min-height: 0; padding: 0 var(--gw-sp-2); }
+}
