@@ -1,0 +1,12 @@
+/* CRM > Buscar: título y caja de búsqueda en una sola fila (solo escritorio). */
+@media (min-width: 901px) {
+  #searchRoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-4); }
+  #searchRoot > .gw-page-head { margin: 0; padding: 0; flex: 0 0 auto; }
+  #searchRoot .gw-page-head .gw-eyebrow, #searchRoot .gw-page-head__sub { display: none; }
+  #searchRoot .gw-page-head__title { margin: 0; }
+  #searchRoot > #searchForm { flex: 1 1 28rem; display: flex; align-items: center; gap: var(--gw-sp-3); margin: 0; }
+  #searchRoot > #searchForm .crm-filters__wide { flex: 1 1 auto; margin: 0; }
+  #searchRoot > #searchForm .gw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #searchRoot > #searchForm .crm-filters__actions { flex: 0 0 auto; }
+  #searchRoot > #searchResults { flex: 1 0 100%; }
+}

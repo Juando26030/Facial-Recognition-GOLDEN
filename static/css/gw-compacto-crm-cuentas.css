@@ -1,0 +1,16 @@
+/* CRM - Cuentas, compacto en escritorio: buscador + filtros + «Ver archivadas» en una sola fila, encabezado mínimo. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #crmRoot { gap: var(--gw-sp-3); }
+  #crmRoot .gw-page-head { margin: 0; padding: 0; gap: var(--gw-sp-2); align-items: center; }
+  #crmRoot .gw-eyebrow, #crmRoot .gw-page-head__sub, #crmRoot .gw-steps { display: none; }
+  #crmRoot .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #crmRoot .gw-page-head__actions { gap: var(--gw-sp-2); flex-wrap: wrap; }
+  #crmRoot .crm-toolbar { display: flex; flex-wrap: nowrap; align-items: end; gap: var(--gw-sp-3); }
+  #crmRoot .crm-toolbar .gw-search--hero { flex: 2 1 0; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; margin: 0; }
+  #crmRoot .crm-toolbar .gw-search--hero .gw-search__row, #crmRoot .crm-toolbar .gw-search--hero .gw-search__field { width: 100%; max-width: none; }
+  #crmRoot .crm-toolbar .gw-search--hero .gw-input { min-height: var(--gw-tap); font-size: var(--gw-fs-md); }
+  #crmRoot .crm-toolbar .crm-filters { flex: 3 1 0; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--gw-sp-3); }
+  #crmRoot .crm-toolbar .crm-filters .gw-field { gap: 0; }
+  #crmRoot .crm-toolbar .gw-search--hero { align-self: end; }
+  #crmRoot .crm-toolbar .crm-filters__check { grid-column: auto; white-space: nowrap; margin: 0; min-height: var(--gw-tap); display: flex; align-items: center; }
+}

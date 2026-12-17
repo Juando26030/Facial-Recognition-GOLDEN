@@ -1,0 +1,20 @@
+/* CRM - Embudos: compacto en escritorio (la tabla de etapas se ve sin bajar). Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #pipeRoot { gap: var(--gw-sp-2); }
+  #pipeRoot .gw-page-head { margin: var(--gw-sp-1) 0; }
+  #pipeRoot .gw-page-head .gw-eyebrow { display: none; }
+  #pipeRoot .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  #pipeRoot .gw-page-head__sub { margin-top: 0; }
+  /* Los 3 pasos ya están dichos en la frase y en los botones: se ocultan en escritorio. */
+  #pipeRoot > .gw-steps { display: none; }
+  #pipeList { gap: var(--gw-sp-3); }
+  #pipeList > .gw-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-3); padding: var(--gw-sp-3); }
+  #pipeList > .gw-card > .crm-panel__bar { flex: 1 1 auto; margin: 0; align-items: center; justify-content: flex-start; }
+  #pipeList > .gw-card > .crm-panel__bar .crm-panel__title { font-size: var(--gw-fs-lg); }
+  #pipeList > .gw-card > .crm-actions { flex: 0 1 auto; gap: var(--gw-sp-2); }
+  #pipeList > .gw-card > .gw-table-wrap { flex: 1 1 100%; }
+  #pipeList .crm-table td { padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  #pipeList .crm-table .gw-input, #pipeList .crm-table input { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  #pipeList .crm-table .crm-card__actions { margin-top: 0; }
+  #pipeList .crm-table .gw-btn { min-height: 0; padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+}

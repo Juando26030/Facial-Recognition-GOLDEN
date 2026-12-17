@@ -1,0 +1,19 @@
+/* CRM - Leads: compactación de la primera pantalla en escritorio (título, pasos y botón en una fila; filtros en una fila). */
+@media (min-width: 901px) {
+  #leadsRoot { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--gw-sp-4); row-gap: var(--gw-sp-2); align-items: center; }
+  #leadsRoot > * { grid-column: 1 / -1; margin: 0; }
+  #leadsRoot > .gw-page-head { display: contents; }
+  #leadsRoot .gw-page-head__text { grid-column: 1; grid-row: 1; }
+  #leadsRoot .gw-page-head__actions { grid-column: 3; grid-row: 1; }
+  #leadsRoot > .gw-steps { grid-column: 2; grid-row: 1; }
+  #leadsRoot .gw-eyebrow, #leadsRoot .gw-page-head__sub { display: none; }
+  #leadsRoot .gw-page-head__title { margin: 0; }
+  #leadsRoot .gw-steps > li { min-height: 0; }
+  #leadsRoot .gw-steps .gw-help__btn { min-height: 0; }
+  #leadsRoot .crm-filters { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto auto; gap: var(--gw-sp-2) var(--gw-sp-3); }
+  #leadsRoot .crm-filters__wide { grid-column: auto; }
+  #leadsRoot .crm-filters__actions { grid-column: auto; flex-wrap: nowrap; gap: var(--gw-sp-2); }
+  #leadsRoot .crm-filters .gw-check { white-space: nowrap; padding-bottom: var(--gw-sp-2); }
+  #leadsRoot .crm-table td { padding-top: var(--gw-sp-2); padding-bottom: var(--gw-sp-2); }
+  #leadsRoot .crm-table td:last-child .gw-btn, #leadsRoot .crm-table td:last-child button { white-space: nowrap; }
+}

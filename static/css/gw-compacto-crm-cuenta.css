@@ -1,0 +1,31 @@
+/* CRM - Ficha de cuenta, compacto en escritorio: encabezado en pocas líneas, formulario en 4 columnas y grupos de dirección lado a lado, para ver los datos sin bajar. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #crmCuenta { gap: var(--gw-sp-2); }
+  #crmCuenta .crm-back { min-height: 0; }
+  #crmCuenta .gw-page-head { margin: 0; gap: var(--gw-sp-2) var(--gw-sp-4); }
+  #crmCuenta .gw-page-head__text { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-1) var(--gw-sp-3); }
+  #crmCuenta .gw-page-head .gw-eyebrow { display: none; }
+  #crmCuenta .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #crmCuenta #crmTabs { gap: var(--gw-sp-2); }
+  #crmCuenta .crm-tablist .gw-tab { min-height: var(--gw-tap); padding-block: var(--gw-sp-1); }
+  #crmCuenta .crm-panel { position: relative; }
+  /* «Plegar todo / Desplegar todo» sube a la esquina de la primera fila, junto al contacto principal */
+  #crmCuenta .crm-panel .gw-fold__bar { position: absolute; top: 0; right: 0; width: auto; flex: 0 0 auto; margin: 0; z-index: 1; }
+  #crmCuenta #crmPrimary { margin-right: 15rem; padding: var(--gw-sp-1) var(--gw-sp-3); min-height: var(--gw-tap); display: flex; align-items: center; }
+  #crmCuenta #crmForm { max-width: none; }
+  #crmCuenta #crmForm:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gw-sp-2) var(--gw-sp-3); align-items: start; }
+  #crmCuenta #crmForm > #crmPrimary, #crmCuenta #crmForm > .crm-meta, #crmCuenta #crmForm > .crm-actions, #crmCuenta #crmForm > details:first-of-type { grid-column: 1 / -1; }
+  #crmCuenta .gw-form-group { margin: 0; }
+  #crmCuenta .gw-form-group__summary { min-height: calc(var(--gw-tap) - var(--gw-sp-2)); }
+  #crmCuenta .gw-form-group__body { padding-bottom: var(--gw-sp-3); }
+  /* Datos principales: todos los campos en una malla de 4 columnas (el nombre ocupa 2) */
+  #crmCuenta #crmForm > details:first-of-type > .gw-form-group__body { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gw-sp-2) var(--gw-sp-4); }
+  #crmCuenta #crmForm > details:first-of-type .gw-fields-row { display: contents; }
+  #crmCuenta #crmForm > details:first-of-type .gw-field--wide { grid-column: span 2; }
+  #crmCuenta .crm-form .gw-fields-row, #crmCuenta .crm-form .gw-form-group__body > .gw-field { margin-bottom: var(--gw-sp-2); }
+  #crmCuenta .crm-form .gw-form-group__body > :last-child { margin-bottom: 0; }
+  /* Pestañas: el título repetido de cada panel sobra (ya está en la pestaña); queda la pista corta y el botón */
+  #crmCuenta .crm-panel__bar { margin-bottom: var(--gw-sp-2); align-items: center; }
+  #crmCuenta .crm-panel__title { display: none; }
+  #crmCuenta .crm-panel__bar .gw-hint { margin: 0; }
+}

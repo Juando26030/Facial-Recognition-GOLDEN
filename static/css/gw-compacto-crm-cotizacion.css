@@ -1,0 +1,23 @@
+/* Compactación de escritorio: CRM - Cotización. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #quoteRoot, #quoteMain, #paramsRoot { gap: var(--gw-sp-3); }
+  #quoteRoot .crm-back { margin: 0; }
+  #quoteMain .gw-page-head { margin: 0; padding: 0; gap: var(--gw-sp-2); }
+  #quoteMain .gw-page-head__title { font-size: var(--gw-fs-xl); margin: 0; }
+  #quoteMain .gw-page-head__sub { margin: 0; }
+  #quoteMain .gw-card { padding: var(--gw-sp-3) var(--gw-sp-4); gap: var(--gw-sp-2); }
+  #quoteMain .gw-card__title { font-size: var(--gw-fs-md); margin: 0; }
+  #quoteMain .crm-quote-grid { gap: var(--gw-sp-2) var(--gw-sp-3); grid-template-columns: repeat(12, 1fr); }
+  #quoteMain .crm-quote-grid .gw-field { grid-column: span 3; }
+  #quoteMain .crm-quote-grid .gw-field:nth-child(1) { grid-column: span 6; }
+  #quoteMain .crm-quote-grid .gw-field:nth-child(2) { grid-column: span 3; }
+  #quoteMain .crm-quote-grid .gw-field:nth-child(3) { grid-column: span 3; }
+  #quoteMain .crm-quote-grid .gw-field:nth-child(4), #quoteMain .crm-quote-grid .gw-field:nth-child(5) { grid-column: span 3; }
+  #quoteMain .crm-quote-grid .gw-field:nth-child(6), #quoteMain .crm-quote-grid .gw-field:nth-child(7) { grid-column: span 3; }
+  #quoteMain .crm-quote-grid .gw-field:nth-child(8), #quoteMain .crm-quote-grid .gw-field:nth-child(9) { grid-column: span 6; }
+  #quoteMain .crm-quote-grid .crm-textarea { min-height: 3.5rem; height: 3.5rem; }
+  #quoteMain .crm-quote-grid .gw-hint { margin: 0; }
+  #quoteMain .crm-lines td[data-label="Concepto"] textarea { min-height: 2.25rem; height: 2.25rem; }
+  #quoteMain .crm-lines td, #quoteMain .crm-lines th { padding-top: var(--gw-sp-1); padding-bottom: var(--gw-sp-1); }
+  #quoteMain .crm-totals { max-width: 20rem; }
+}

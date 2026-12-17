@@ -1,0 +1,13 @@
+/* Cotizaciones (CRM): compactación en escritorio. Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #quotesRoot { gap: var(--gw-sp-3); }
+  #quotesRoot .gw-eyebrow, #quotesRoot .gw-page-head__sub, #quotesRoot .gw-steps { display: none; }
+  #quotesRoot .gw-page-head { align-items: center; gap: var(--gw-sp-3); }
+  #quotesRoot .gw-page-head__title { margin: 0; }
+  #quotesRoot .crm-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-3); }
+  #quotesRoot .crm-filters .gw-field { margin: 0; }
+  #quotesRoot .crm-filters .gw-field.crm-filters__wide { flex: 1 1 8rem; }
+  #quotesRoot .crm-filters .gw-field:not(.crm-filters__wide) { flex: 0 1 8rem; }
+  #quotesRoot .crm-filters .gw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #quotesRoot .crm-filters__actions { grid-column: auto; flex-wrap: nowrap; gap: var(--gw-sp-2); }
+}

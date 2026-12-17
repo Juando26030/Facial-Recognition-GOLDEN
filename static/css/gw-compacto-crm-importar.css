@@ -1,0 +1,20 @@
+/* CRM · Importar: primera pantalla compacta en escritorio (17-dic-2026). Solo tokens --gw-*. */
+@media (min-width: 901px) {
+  #impRoot { gap: var(--gw-sp-2); }
+  #impRoot .gw-page-head { margin: var(--gw-sp-1) 0; }
+  #impRoot .gw-eyebrow, #impRoot .gw-page-head__sub { display: none; }
+  #impRoot .gw-page-head__title { font-size: var(--gw-fs-xl); }
+  #impRoot > .gw-alert { padding: var(--gw-sp-1) var(--gw-sp-3); font-size: var(--gw-fs-sm); }
+  #impRoot > .gw-alert br { display: none; }
+  #impRoot > .gw-alert strong::after { content: ": "; }
+  #impRoot > .gw-alert .gw-icon { width: 1.1rem; height: 1.1rem; }
+  #impRoot .gw-steps { margin: 0; }
+  #impRoot .gw-steps > li { min-height: 0; padding-block: 0; }
+  #impRoot > .gw-card { padding: var(--gw-sp-3); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gw-sp-2) var(--gw-sp-4); align-items: start; align-content: start; }
+  #impRoot > .gw-card .gw-field { gap: 0; margin: 0; min-height: 0; }
+  #impRoot > .gw-card .gw-label { font-size: var(--gw-fs-sm); margin: 0; }
+  #impRoot > .gw-card .gw-input[type=file] { min-height: 0; padding: var(--gw-sp-1) var(--gw-sp-2); }
+  #impRoot > .gw-card .crm-actions, #impRoot > .gw-card .gw-hint { grid-column: 1 / -1; }
+  #impRoot > .gw-card .crm-actions { gap: var(--gw-sp-2); }
+  #impRoot > .gw-card .gw-hint:empty { display: none; }
+}

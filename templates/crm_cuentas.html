@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-admin-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-crm.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-crm-nav.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-crm-cuentas.css') }}">
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
@@ -52,8 +53,8 @@
       </div>
       <div class="gw-page-head__actions">
         <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" data-gw-tour-restart="crm_cuentas">{{ ic('help', 'gw-icon--sm') }} Ver la guía</button>
-        {% if can_export %}<a class="gw-btn gw-btn--secondary" href="/api/crm/export-xlsx/cuentas" rel="nofollow" title="Cuentas con su contacto principal y totales, más una hoja con todos sus contactos">{{ ic('download', 'gw-icon--sm') }} Excel de cuentas</a>{% endif %}
-        {% if can_export %}<a class="gw-btn gw-btn--secondary" href="/api/crm/export-xlsx/contactos" rel="nofollow" title="Todos los contactos, uno por fila, con los datos de su cuenta">{{ ic('download', 'gw-icon--sm') }} Excel de contactos</a>{% endif %}
+        {% if can_export %}<a class="gw-btn gw-btn--secondary gw-btn--sm" href="/api/crm/export-xlsx/cuentas" rel="nofollow" title="Cuentas con su contacto principal y totales, más una hoja con todos sus contactos">{{ ic('download', 'gw-icon--sm') }} Excel de cuentas</a>{% endif %}
+        {% if can_export %}<a class="gw-btn gw-btn--secondary gw-btn--sm" href="/api/crm/export-xlsx/contactos" rel="nofollow" title="Todos los contactos, uno por fila, con los datos de su cuenta">{{ ic('download', 'gw-icon--sm') }} Excel de contactos</a>{% endif %}
         {% if not local_server %}<a class="gw-btn gw-btn--primary" href="/crm/cuentas/nueva">{{ ic('plus', 'gw-icon--sm') }} Nueva cuenta</a>{% endif %}
       </div>
     </div>
@@ -67,6 +68,7 @@
         {% call ayuda('ay_crm3', 'Abre la ficha') %}Pulsa el nombre de la cuenta para ver y editar sus datos. «Nueva cuenta» crea una cuenta con el siguiente código disponible.{% endcall %}</li>
     </ol>
 
+    <div class="crm-toolbar">
     <div class="gw-search gw-search--hero" data-gw-tour-step="1" data-gw-tour-title="1. Busca la cuenta" data-gw-tour-text="Escribe parte del nombre, el código, el NIT, el correo o un contacto; la lista se filtra mientras escribes.">
       <label class="gw-sr-only" for="crmSearch">Buscar cuenta</label>
       <div class="gw-search__row"><div class="gw-search__field">{{ ic('search', 'gw-search__icon') }}<input type="search" id="crmSearch" class="gw-input" placeholder="Buscar cuenta, código, NIT..." autocomplete="off"></div></div>
@@ -77,6 +79,7 @@
       <div class="gw-field"><label class="gw-label" for="crmOwner">Responsable</label><select class="gw-select" id="crmOwner"><option value="">Todos</option></select></div>
       <div class="gw-field"><label class="gw-label" for="crmCity">Ciudad</label><select class="gw-select" id="crmCity"><option value="">Todas</option></select></div>
       {% if can_admin %}<label class="gw-check crm-filters__check"><input type="checkbox" id="crmArchived"> Ver archivadas</label>{% endif %}
+    </div>
     </div>
 
     <section aria-labelledby="crmListTitle" data-gw-tour-step="3" data-gw-tour-title="3. Abre la ficha" data-gw-tour-text="Pulsa el nombre de una cuenta para ver y editar sus datos.">
