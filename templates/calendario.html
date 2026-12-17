@@ -106,6 +106,7 @@
       <button type="button" class="gw-btn gw-btn--secondary gw-btn--xl cal-fold" id="foldBtn" aria-pressed="false" title="Pliega los eventos a una línea (color, nombre y código) o los despliega con toda su información">Plegar eventos</button>
     </div>
 
+    <div class="cal-filterbar">
     <div class="cal-cats" id="catBar" hidden></div>
 
     {% if crm_calendar %}
@@ -142,6 +143,8 @@
           <option value="en_proceso">En proceso</option>
           <option value="finalizado">Finalizado</option>
         </select></div>
+    </div>
+
     </div>
 
     <div id="calBody" aria-busy="false">{{ skeleton('block', label='Cargando el calendario…') }}</div>
@@ -562,7 +565,7 @@ function dayCellContent(d, iso, extraClass) {
   if (calMode === 'crm') {
     const its = crmForDay(iso), month = !extraClass.includes('cal-cell--week'), shown = month ? its.slice(0, 3) : its;          // en el mes caben 3; el resto se ve en «Día»
     return `<div class="cal-cell ${extraClass}${its.length ? '' : ' cal-cell--empty'}" data-date="${iso}">
-      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()}</div>
+      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()} <span class="cal-mon">${MONTH_NAMES[d.getMonth()].slice(0, 3)}</span></div>
       <div class="cal-cell__body">${shown.map(crmChip).join('')}${its.length > shown.length ? `<button type="button" class="cal-add" data-crm-day="${iso}">+ ${its.length - shown.length} más: ver el día</button>` : ''}</div>
       <button type="button" class="cal-add" data-crm-new="${iso}">+ tarea</button></div>`;
   }
@@ -571,7 +574,7 @@ function dayCellContent(d, iso, extraClass) {
   const empty = !evs.length && !notes.length ? ' cal-cell--empty' : '';
   return `
     <div class="cal-cell ${extraClass}${empty}" data-date="${iso}">
-      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()}</div>
+      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()} <span class="cal-mon">${MONTH_NAMES[d.getMonth()].slice(0, 3)}</span></div>
       <div class="cal-cell__body">${evs.map(e => eventChip(e, extraClass.includes('cal-cell--week') ? 'week' : 'month')).join('')}${notes.map(n => noteChip(n, false)).join('')}</div>
       <button type="button" class="cal-add" data-add-note="${iso}">+ recordatorio</button>
     </div>
@@ -583,7 +586,23 @@ function render() {
   else if (currentView === 'week') renderWeek();
   else renderDay();
   applyChipColors(calBody);
+  syncSticky();
 }
+
+// Barra del periodo y encabezado de días siempre a la vista al bajar: se mide lo que ocupa el encabezado fijo (solo en escritorio), la barra y los nombres de los días.
+function syncSticky() {
+  const root = document.documentElement.style;
+  const hdr = document.querySelector('.golden-header');
+  const top = hdr && getComputedStyle(hdr).position === 'fixed' ? hdr.offsetHeight : 0;
+  const bar = document.querySelector('.cal-toolbar');
+  const barH = bar ? bar.offsetHeight : 0;
+  const lbl = calBody.querySelector('.cal-daylabel');
+  root.setProperty('--cal-top', top + 'px');
+  root.setProperty('--cal-bar', (top + barH) + 'px');
+  root.setProperty('--cal-stick', (top + barH + (lbl ? lbl.offsetHeight : 0)) + 'px');
+}
+window.addEventListener('resize', syncSticky);
+if (window.ResizeObserver) { const t = document.querySelector('.cal-toolbar'); if (t) new ResizeObserver(syncSticky).observe(t); }
 
 function renderMonth() {
   rangeLabel.textContent = `${MONTH_NAMES[refDate.getMonth()]} ${refDate.getFullYear()}`;
@@ -628,14 +647,14 @@ function renderDay() {
   rangeLabel.textContent = `${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} ${refDate.getFullYear()}`;
   if (calMode === 'crm') {
     const its = crmForDay(iso);
-    calBody.innerHTML = `<div class="cal-day"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]}</h3>` +
+    calBody.innerHTML = `<div class="cal-day"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]} ${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} de ${refDate.getFullYear()}</h3>` +
       (its.length ? its.map(crmChip).join('') : `<div class="gw-empty" role="status">${icon('calendar', 'gw-icon--lg')}<p><strong>Nada del CRM para este día.</strong></p><p>Puedes crear una tarea para esta fecha.</p></div>`) +
       `<div><button type="button" class="gw-btn gw-btn--secondary" data-crm-new="${iso}">${icon('plus', 'gw-icon--sm')} Nueva tarea para este día</button></div></div>`;
     return;
   }
   const evs = eventsForDay(iso);
   const notes = notesForDay(iso);
-  let html = `<div class="cal-day"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]}</h3>`;
+  let html = `<div class="cal-day"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]} ${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} de ${refDate.getFullYear()}</h3>`;
   if (!evs.length && !notes.length) {
     html += `<div class="gw-empty" role="status">${icon('calendar', 'gw-icon--lg')}<p><strong>Sin eventos ni recordatorios este día.</strong></p><p>Puedes agregar un recordatorio para esta fecha.</p></div>`;
   }

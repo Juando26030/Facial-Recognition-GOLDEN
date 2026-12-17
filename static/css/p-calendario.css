@@ -178,3 +178,59 @@
 @media (min-width: 901px) {
   body.has-sidebar .gw-savebar { margin-left: calc(220px + var(--gw-sp-4)); margin-right: var(--gw-sp-4); }
 }
+
+/* ---------- Calendario: el periodo, los días y el número de cada día siempre a la vista; menos encabezado arriba ----------
+   --cal-top / --cal-bar / --cal-stick los mide calendario.html (syncSticky): encabezado fijo, + barra del periodo, + nombres de los días. En celular el encabezado no es fijo y valen 0. */
+.cal-toolbar { position: sticky; top: var(--cal-top, 0px); z-index: 20; background: var(--gw-bg); padding-block: var(--gw-sp-2); box-shadow: 0 1px 0 var(--gw-border); }
+.cal-toolbar .gw-btn--xl { min-height: var(--gw-tap); font-size: var(--gw-fs-md); }
+.cal-nav__label { font-size: var(--gw-fs-xl); white-space: nowrap; text-transform: capitalize; }
+#calBody .cal-daylabel { position: sticky; top: var(--cal-bar, 0px); z-index: 15; background: var(--gw-bg); }
+#calBody .cal-daynum { position: sticky; top: var(--cal-stick, 0px); z-index: 10; background: var(--gw-surface); padding-block: var(--gw-sp-1); }
+#calBody .cal-cell--today .cal-daynum { background: var(--gw-surface); }
+#calBody .cal-cell { overflow: clip; }          /* «clip» no crea zona de desplazamiento: así el número del día puede quedarse pegado dentro de su celda */
+.cal-mon { font-weight: var(--gw-fw-normal, 400); text-transform: capitalize; opacity: 0.85; }
+.cal-day__title { position: sticky; top: var(--cal-bar, 0px); z-index: 10; background: var(--gw-bg); padding-block: var(--gw-sp-1); text-transform: capitalize; }
+@media (min-width: 901px) {
+  .gw-page .cal-shell { gap: var(--gw-sp-2); }
+  .gw-page .cal-shell .gw-page-head { margin: var(--gw-sp-2) 0 0; }
+  .gw-page .cal-shell .gw-page-head .gw-eyebrow { display: none; }
+  .gw-page .cal-shell .gw-page-head__sub { display: none; }
+  .gw-page .cal-shell .gw-page-head__actions .gw-btn--xl { min-height: var(--gw-tap); font-size: var(--gw-fs-md); }
+  .cal-shell > .gw-steps { display: none; }          /* la guía de 3 pasos queda en «Ver la guía» */
+  .cal-mode { display: flex; gap: var(--gw-sp-2); }
+  .cal-mode .gw-btn--xl { min-height: var(--gw-tap); font-size: var(--gw-fs-md); }
+  .cal-mode__hint { margin: 0; }
+  .cal-toolbar { gap: var(--gw-sp-3); }
+  .cal-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-4); }
+  .cal-filters .gw-field { flex-direction: row; align-items: center; gap: var(--gw-sp-2); }
+  .cal-filters .gw-label { margin: 0; white-space: nowrap; }
+  .cal-filters .gw-select { min-height: var(--gw-tap); font-size: var(--gw-fs-md); min-width: 11rem; }
+  .cal-cats { margin: 0; }
+}
+@media (min-width: 901px) {
+  .gw-page .cal-shell.gw-stack-lg { gap: var(--gw-sp-1); }
+  .cal-toolbar { margin: 0; }
+  .cal-prev, .cal-next { padding: 0 var(--gw-sp-3); min-width: var(--gw-tap); }
+  .cal-filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-4); }
+  .cal-filterbar > * { margin: 0; }
+  .cal-filterbar .cal-cats { display: flex; align-items: center; flex: 0 1 auto; padding: 0; border: 0; background: transparent; box-shadow: none; }
+  .cal-filterbar .cal-cats[hidden] { display: none; }
+}
+@media (min-width: 901px) {
+  .cal-filterbar .cal-filters { display: flex; flex-flow: row nowrap; flex: 1 1 auto; margin: 0; justify-content: flex-end; }
+  .cal-filterbar .cal-filters .gw-select { min-width: 0; width: auto; }
+  .cal-filterbar .cal-cats { flex-direction: row; margin: 0; }
+  .cal-filterbar .cal-cats .cal-cats__title { white-space: nowrap; }
+}
+/* Celular: la barra pegajosa ocupa poco (flechas y periodo en una fila; Mes/Semana/Día y Plegar en otra) */
+@media (max-width: 900px) {
+  .cal-toolbar { gap: var(--gw-sp-1); padding-block: var(--gw-sp-1); }
+  .cal-toolbar .cal-nav { flex-wrap: nowrap; gap: var(--gw-sp-1); width: 100%; }
+  .cal-toolbar .cal-nav__label { flex: 1 1 auto; text-align: center; font-size: var(--gw-fs-lg); margin: 0; min-width: 0; }
+  .cal-toolbar .cal-prev, .cal-toolbar .cal-next { flex: 0 0 auto; min-width: var(--gw-tap); padding: 0 var(--gw-sp-2); }
+  .cal-toolbar .cal-views { flex: 1 1 auto; display: flex; gap: var(--gw-sp-1); }
+  .cal-toolbar .cal-views .gw-btn { flex: 1 1 0; padding-inline: var(--gw-sp-1); min-height: var(--gw-tap); font-size: var(--gw-fs-sm); }
+  .cal-toolbar .gw-btn--xl { min-height: var(--gw-tap); font-size: var(--gw-fs-sm); }
+  .cal-toolbar .cal-fold { flex: 0 0 auto; padding-inline: var(--gw-sp-2); }
+}
+@media (max-width: 900px) { body.has-sidebar .cal-toolbar { padding-left: 3.5rem; } }          /* el botón ☰ del menú queda fijo arriba a la izquierda */
