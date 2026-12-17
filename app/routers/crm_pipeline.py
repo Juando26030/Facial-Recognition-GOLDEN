@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app import audit_actions
+from app import audit_actions, notify_hooks
 from app.crm import activities as act_svc, lead_erase, leads as lead_svc, opportunities as opp_svc, pipeline as pipe_svc
 from app.crm.pipeline_rules import ACTIVITY_KINDS, CURRENCIES, LEAD_STATUSES, PRIORITIES, RESULTS
 from app.database import get_db
@@ -247,6 +247,7 @@ def list_opportunities(pipeline_id: Optional[int] = None, stage_id: Optional[int
 def create_opportunity(data: OpportunityIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         o = opp_svc.create_opportunity(db, staff, _fields(data, ("updated_at",)))
+        notify_hooks.crm_opportunity_saved(db, o, staff)          # 17-dic-2026: avisos de lo que se llena en el CRM
         return opp_svc.detail(db, o)
     return _run(db, work)
 
@@ -260,7 +261,9 @@ def get_opportunity(opportunity_id: int, db: Session = Depends(get_db), staff: S
 def update_opportunity(opportunity_id: int, data: OpportunityIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         o = opp_svc.get_opportunity(db, opportunity_id)
+        before = notify_hooks.crm_snapshot(o, "opportunity")
         opp_svc.update_opportunity(db, staff, o, _fields(data, ("updated_at",)), data.updated_at)
+        notify_hooks.crm_opportunity_saved(db, o, staff, notify_hooks.crm_changed(before, o, "opportunity"))
         return opp_svc.detail(db, o)
     return _run(db, work)
 
@@ -338,8 +341,20 @@ def convert_lead(lead_id: int, data: ConvertIn, db: Session = Depends(get_db), s
         lead = lead_svc.get_lead(db, lead_id)
         result = lead_svc.convert(db, staff, lead, _fields(data))
         audit_actions.record(db, staff, "convert", "crm_lead", lead.id, None, f"cuenta {result['account_id']}")
+        _notify_converted(db, staff, result)
         return result
     return _run(db, work)
+
+
+def _notify_converted(db: Session, staff: StaffUser, result: dict) -> None:
+    """Un solo aviso por conversión: la oportunidad nueva si se creó; si no, la cuenta nueva; si no, el contacto agregado a la cuenta existente."""
+    from app.models import CrmAccount, CrmContact, CrmOpportunity
+    if result.get("opportunity_id"):
+        notify_hooks.crm_opportunity_saved(db, db.get(CrmOpportunity, result["opportunity_id"]), staff)
+    elif result.get("account_created"):
+        notify_hooks.crm_account_saved(db, db.get(CrmAccount, result["account_id"]), staff)
+    elif result.get("contact_id"):
+        notify_hooks.crm_contact_saved(db, db.get(CrmContact, result["contact_id"]), db.get(CrmAccount, result["account_id"]), staff)
 
 
 @router.post("/leads/{lead_id}/discard")
@@ -390,25 +405,41 @@ def get_activity(activity_id: int, db: Session = Depends(get_db), staff: StaffUs
 
 @router.post("/activities")
 def create_activity(data: ActivityIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    return _run(db, lambda: act_svc.serialize(act_svc.create_activity(db, staff, _fields(data, ("updated_at",)))))
+    def work():
+        a = act_svc.create_activity(db, staff, _fields(data, ("updated_at",)))
+        notify_hooks.crm_activity_saved(db, a, "created", staff, assigned_to_other=a.status == "planned" and bool(a.owner_staff_id) and a.owner_staff_id != staff.id)
+        return act_svc.serialize(a)
+    return _run(db, work)
 
 
 @router.put("/activities/{activity_id}")
 def update_activity(activity_id: int, data: ActivityIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         a = act_svc.get_activity(db, activity_id)
-        return act_svc.serialize(act_svc.update_activity(db, staff, a, _fields(data, ("updated_at",)), data.updated_at))
+        before, owner_before = notify_hooks.crm_snapshot(a, "activity"), a.owner_staff_id
+        act_svc.update_activity(db, staff, a, _fields(data, ("updated_at",)), data.updated_at)
+        moved_to_other = bool(a.owner_staff_id) and a.owner_staff_id != owner_before and a.owner_staff_id != staff.id
+        notify_hooks.crm_activity_saved(db, a, "edited", staff, notify_hooks.crm_changed(before, a, "activity"), assigned_to_other=moved_to_other)
+        return act_svc.serialize(a)
     return _run(db, work)
 
 
 @router.post("/activities/{activity_id}/complete")
 def complete_activity(activity_id: int, data: CompleteIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    return _run(db, lambda: act_svc.serialize(act_svc.complete(db, staff, act_svc.get_activity(db, activity_id), data.result, data.note)))
+    def work():
+        a = act_svc.complete(db, staff, act_svc.get_activity(db, activity_id), data.result, data.note)
+        notify_hooks.crm_activity_saved(db, a, "done", staff)
+        return act_svc.serialize(a)
+    return _run(db, work)
 
 
 @router.post("/activities/{activity_id}/cancel")
 def cancel_activity(activity_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    return _run(db, lambda: act_svc.serialize(act_svc.cancel(db, staff, act_svc.get_activity(db, activity_id))))
+    def work():
+        a = act_svc.cancel(db, staff, act_svc.get_activity(db, activity_id))
+        notify_hooks.crm_activity_saved(db, a, "cancelled", staff)
+        return act_svc.serialize(a)
+    return _run(db, work)
 
 
 @router.delete("/activities/{activity_id}")

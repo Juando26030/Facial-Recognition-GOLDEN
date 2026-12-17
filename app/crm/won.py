@@ -106,7 +106,10 @@ def win(db: Session, staff: StaffUser, o: CrmOpportunity) -> Event:
     if o.archived_at is not None:
         raise CrmError("La oportunidad está archivada: restáurala primero.")
     if o.outcome == "won":
-        return create_event_for(db, staff, o)
+        event = create_event_for(db, staff, o)
+        from app import notify_hooks          # 17-dic-2026: ya estaba ganada (no se mueve de etapa): el aviso del evento creado va aparte
+        notify_hooks.crm_event_created(db, o, event, staff)
+        return event
     stage = (db.query(CrmStage.id).filter(CrmStage.pipeline_id == o.pipeline_id, CrmStage.kind == "won", CrmStage.archived_at.is_(None)).order_by(CrmStage.position).first())
     if stage is None:
         raise CrmError("El embudo de esta oportunidad no tiene una etapa «ganada».")

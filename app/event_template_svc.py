@@ -145,7 +145,7 @@ def prepare_creation(db: Session, payload: dict, extra, waive=()) -> dict:
     cols, extra_clean = et.split_clean(clean)
     if not et.extra_size_ok(extra_clean):
         raise HTTPException(status_code=400, detail="Los campos adicionales del evento son demasiado grandes")
-    base_cols = {k: v for k, v in cols.items() if k in ("bandana_color", "bandana_color_name") or k in et.SWITCH_KEYS}
+    base_cols = {k: v for k, v in cols.items() if k in ("bandana_color", "bandana_color_name", "uniform_kind", "uniform_note") or k in et.SWITCH_KEYS}
     return {"columns": base_cols, "extra": extra_clean, "template": tpl, "clean": clean}
 
 
@@ -154,6 +154,17 @@ def after_create(db: Session, event) -> None:
     if event.digital_badge_enabled:          # parametros.set_digital_badge_enabled: el campo del correo corporativo nace obligatorio
         if not db.query(EventFieldConfig).filter_by(event_id=event.id, field_key="digital_contact").first():
             db.add(EventFieldConfig(event_id=event.id, field_key="digital_contact", required=True, field_type="text_short"))
+
+
+def clean_uniform_edit(db: Session, kind, note) -> tuple:
+    """Edición del evento (0190): valida el uniforme que llega con el título y la obligatoriedad de la plantilla vigente. Devuelve (uniform_kind, uniform_note) para las columnas
+    (None, None = sin uniforme). Lanza 400 con el motivo en español."""
+    f = next((x for x in load(db)["fields"] if x["key"] == "uniform"), None) or et.BASE_BY_KEY["uniform"]
+    try:
+        clean = et.clean_uniform({"kind": kind, "note": note}, f["title"], bool(f.get("required")) and not f.get("retired"))
+    except et.TemplateError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return (clean["kind"], clean["note"] or None) if clean else (None, None)
 
 
 def merge_extra(db: Session, current: dict, patch: dict) -> dict:

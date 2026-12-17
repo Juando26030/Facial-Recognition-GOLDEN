@@ -1,6 +1,10 @@
 """Excel consolidado de EVENTOS (16-dic-2026, pedido de Juan David). Una fila por evento y una columna por dato configurado: nombre, código, cliente, comercial, tipo, estado, fechas y horarios,
-lugar, responsables, contactos del cliente, módulos encendidos (sí/no), campos personalizados de la plantilla de evento, cuántas personas hay y cuántas se registraron, y la oportunidad del CRM de la que salió.
-Se puede pedir un rango de fechas: entra todo evento cuyo tiempo (de inicio a fin) toque ese rango. Sin rango salen todos.
+lugar, responsables, contactos del cliente, uniforme, módulos encendidos (sí/no), campos personalizados de la plantilla de evento, cuántas personas hay y cuántas se registraron, y la oportunidad del CRM de la que salió.
+Se puede pedir un rango de fechas: entra todo evento cuyo tiempo (de inicio a fin) toque ese rango. Sin rango salen todos. O se eligen eventos concretos (`ids`): entonces el rango, el estado y los archivados no cuentan.
+
+17-dic-2026 (pedido de Juan David, con el «Reporte de eventos» del sistema viejo de ejemplo): solo la información GENERAL de los reportes de cada evento, no el detalle. En la hoja «Eventos»,
+un resumen por evento (escarapelas impresas y preimpresas, movimientos en zonas, unidades de inventario entregadas a personas, inscripciones por formulario web) y el uniforme; en la hoja «Recursos»,
+una fila por evento y producto con lo asignado del almacén (salió, volvió, consumido) y los productos del CRM que lleva. Todo agrupado por evento en consultas por trozos, nunca una por evento.
 
 Solo construye el libro; quién lo pide (administrador), qué eventos ve y la auditoría los decide el router. La persona de prueba (cédula PRUEBA) nunca cuenta. Sin commit propio."""
 from collections import defaultdict
@@ -12,12 +16,16 @@ from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from app import event_template as et, event_template_svc, testperson, workday
-from app.models import AccessLog, CrmOpportunity, Event, EventAttendee, EventContact, EventState, EventType, StaffUser, SuperEvent, Tenant
+from app.models import (AccessLog, AreaMovement, CrmOpportunity, Event, EventAttendee, EventContact, EventCrmProduct, EventInventoryItem, EventState, EventType, FormSubmission,
+                        InventoryDelivery, InventoryProduct, PrintLog, StaffUser, SuperEvent, Tenant, WebForm)
 from app.timeutil import utcnow
 from app.xlsx_table import add_summary, add_table, local_dt, yes_no
 
 STATUS = {"creado": "Creado", "en_proceso": "En proceso", "finalizado": "Finalizado"}
 CHUNK = 900          # ids por consulta «IN (…)»
+MAX_IDS = 500        # eventos elegidos a mano en un solo pedido
+UNIFORMS = {"traje_negro": "Traje negro", "informal": "Informal", "otra": "Otra"}
+CRM_ORIGIN = {"crm": "De la cotización", "manual": "Agregado a mano"}
 
 # Módulos y opciones que no están en la lista de interruptores de la plantilla pero también se configuran en Parámetros del evento: (título de la columna, columna de `events`).
 EXTRA_SWITCHES = [("Turnos y filas", "queue_enabled"), ("Autorregistro sin base de datos", "selfreg_enabled"), ("Compromiso digital del digitador", "pledge_enabled"),
@@ -30,13 +38,18 @@ BASE_COLS = [("Código", 12, "text"), ("Evento", 38, "text"), ("Cliente", 28, "t
              ("Fecha de montaje", 15, "date"), ("Hora inicio montaje", 12, "text"), ("Hora fin montaje", 12, "text"),
              ("Fecha de inicio", 15, "date"), ("Fecha de fin", 15, "date"), ("Días de duración", 10, "int"), ("Hora inicio evento", 12, "text"), ("Hora fin evento", 12, "text"),
              ("Jornada", 16, "text"), ("Horas de la jornada", 11, "text"),
-             ("Color de pañoleta", 16, "text"), ("Código del color", 11, "text"),
+             ("Color de pañoleta", 16, "text"), ("Código del color", 11, "text"), ("Uniforme", 14, "text"), ("Observaciones del uniforme", 32, "long"),
              ("Contacto principal del cliente", 26, "text"), ("Teléfono del contacto", 18, "text"), ("Correo del contacto", 30, "text"), ("Otros contactos del cliente", 44, "long"),
              ("Categorías de personas", 30, "text"), ("Personas en la base", 12, "int"), ("Personas registradas", 12, "int"), ("% registradas", 11, "pct"),
+             ("Escarapelas impresas", 12, "int"), ("Preimpresas", 12, "int"), ("Movimientos en zonas", 12, "int"), ("Unidades de inventario entregadas", 14, "int"),
+             ("Inscripciones por formulario", 13, "int"),
              ("Oportunidad del CRM", 14, "text"), ("Monto de la oportunidad", 18, "money"), ("Moneda", 9, "text"),
              ("Facturado", 10, "text"), ("Facturado el", 15, "date"), ("Base final cargada", 12, "text"),
              ("Servidor local", 18, "text"), ("Controlador de datos", 16, "text"), ("Organizador", 26, "text")]
 TAIL_COLS = [("Finalizado el", 17, "datetime"), ("Archivado", 11, "text"), ("Creado el", 17, "datetime"), ("Creado por", 22, "text"), ("Observaciones", 50, "long")]
+HAS_UPDATED = hasattr(Event, "updated_at")          # «Modificado el» solo si el modelo guarda cuándo se modificó
+RESOURCE_COLS = [("Código", 12, "text"), ("Evento", 38, "text"), ("Origen", 11, "text"), ("Producto", 34, "text"), ("Unidad", 11, "text"), ("Cantidad", 10, "int"),
+                 ("Salió", 9, "int"), ("Volvió", 9, "int"), ("Consumido", 10, "int"), ("Detalle", 18, "text"), ("Notas", 40, "long")]
 
 
 class ReportError(ValueError):
@@ -50,6 +63,23 @@ def parse_date(raw: Optional[str], what: str) -> Optional[date]:
         return date.fromisoformat(str(raw).strip()[:10])
     except ValueError as exc:
         raise ReportError(f"La fecha «{what}» no es válida. Usa el formato año-mes-día (2026-12-31).") from exc
+
+
+def parse_ids(raw: Optional[str]) -> list:
+    """«12, 15,20» → [12, 15, 20] (sin repetidos, en el orden dado). Vacío → []. Más de MAX_IDS o algo que no sea un número → ReportError."""
+    out: list = []
+    for part in str(raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if not part.isdigit():
+            raise ReportError("La lista de eventos elegidos no es válida.")
+        value = int(part)
+        if value not in out:
+            out.append(value)
+    if len(out) > MAX_IDS:
+        raise ReportError(f"Puedes elegir hasta {MAX_IDS} eventos a la vez.")
+    return out
 
 
 def _names(db: Session) -> dict:
@@ -72,6 +102,46 @@ def _people_counts(db: Session, ids: list) -> tuple:
                                                                                                               func.upper(AccessLog.user_id) != testperson.TEST_ID)
                                .group_by(AccessLog.event_id).all()))
     return total, registered
+
+
+def _not_test(column):
+    return func.upper(column) != testperson.TEST_ID
+
+
+def _report_counts(db: Session, ids: list) -> dict:
+    """Resumen GENERAL de los reportes de cada evento: {nombre: {evento: número}}. La persona de prueba nunca cuenta; las inscripciones son las reales (confirmadas, no de prueba) de
+    formularios de inscripción (el compromiso del digitador no es una inscripción)."""
+    out = {"prints": {}, "pre": {}, "moves": {}, "deliveries": {}, "forms": {}}
+    for part in _chunks(ids):
+        for ev, kind, n in (db.query(PrintLog.event_id, PrintLog.kind, func.count(PrintLog.id)).filter(PrintLog.event_id.in_(part), _not_test(PrintLog.user_id))
+                            .group_by(PrintLog.event_id, PrintLog.kind).all()):
+            key = "pre" if kind == "pre" else "prints"
+            out[key][ev] = out[key].get(ev, 0) + n
+        out["moves"].update(dict(db.query(AreaMovement.event_id, func.count(AreaMovement.id)).filter(AreaMovement.event_id.in_(part), _not_test(AreaMovement.user_id))
+                                 .group_by(AreaMovement.event_id).all()))
+        out["deliveries"].update(dict(db.query(InventoryDelivery.event_id, func.coalesce(func.sum(InventoryDelivery.qty), 0))
+                                      .filter(InventoryDelivery.event_id.in_(part), _not_test(InventoryDelivery.user_id)).group_by(InventoryDelivery.event_id).all()))
+        out["forms"].update(dict(db.query(FormSubmission.event_id, func.count(FormSubmission.id)).join(WebForm, WebForm.id == FormSubmission.form_id)
+                                 .filter(FormSubmission.event_id.in_(part), FormSubmission.is_test.is_(False), FormSubmission.status == "confirmed", WebForm.kind != "pledge",
+                                         FormSubmission.person_id.is_(None) | _not_test(FormSubmission.person_id))
+                                 .group_by(FormSubmission.event_id).all()))
+    return out
+
+
+def _resources(db: Session, ids: list) -> dict:
+    """{evento: [filas de la hoja «Recursos» sin código ni nombre]}: primero lo asignado del almacén, luego los productos del CRM; cada grupo por nombre."""
+    out = defaultdict(list)
+    for part in _chunks(ids):
+        for it, name, unit in (db.query(EventInventoryItem, InventoryProduct.name, InventoryProduct.unit).join(InventoryProduct, InventoryProduct.id == EventInventoryItem.product_id)
+                               .filter(EventInventoryItem.event_id.in_(part)).order_by(EventInventoryItem.event_id, InventoryProduct.name, EventInventoryItem.id).all()):
+            out[it.event_id].append(["Almacén", name, unit, it.qty_assigned, it.qty_out, it.qty_returned, it.qty_consumed, None, it.notes])
+    crm = defaultdict(list)
+    for part in _chunks(ids):
+        for p in db.query(EventCrmProduct).filter(EventCrmProduct.event_id.in_(part)).order_by(EventCrmProduct.event_id, EventCrmProduct.name, EventCrmProduct.id).all():
+            crm[p.event_id].append(["CRM", p.name, None, p.qty, None, None, None, CRM_ORIGIN.get(p.origin, p.origin), None])
+    for ev, rows in crm.items():
+        out[ev].extend(rows)
+    return out
 
 
 def _contacts(db: Session, ids: list) -> dict:
@@ -112,8 +182,14 @@ def _categories(e: Event) -> str:
     return ", ".join(str(c.get("name") or c.get("title") or "") if isinstance(c, dict) else str(c) for c in raw if c)
 
 
-def build(db: Session, query, who: str, *, desde: Optional[date] = None, hasta: Optional[date] = None, estado: str = "", include_archived: bool = False) -> tuple:
-    """(libro, número de eventos). `query` es la consulta de eventos que el usuario puede ver (`auth.scope_events_query`); aquí solo se filtra por fechas, estado y archivados."""
+def build(db: Session, query, who: str, *, desde: Optional[date] = None, hasta: Optional[date] = None, estado: str = "", include_archived: bool = False,
+          ids: Optional[list] = None) -> tuple:
+    """(libro, número de eventos). `query` es la consulta de eventos que el usuario puede ver (`auth.scope_events_query`); aquí solo se filtra por fechas, estado y archivados o,
+    con `ids` (eventos elegidos), solo por esos: el rango, el estado y los archivados no cuentan (un evento elegido sale aunque esté archivado)."""
+    if ids:
+        desde = hasta = None
+        estado, include_archived = "", True
+        query = query.filter(Event.id.in_(ids))
     if desde and hasta and desde > hasta:
         raise ReportError("La fecha «desde» no puede ser después de la fecha «hasta».")
     if estado and estado not in STATUS:
@@ -132,6 +208,7 @@ def build(db: Session, query, who: str, *, desde: Optional[date] = None, hasta: 
             conds.append(first <= hasta)
         query = query.filter(and_(*conds))
     events = query.order_by(Event.start_date.is_(None), Event.start_date, Event.event_code).all()
+    chosen = len(ids or [])
     ids = [e.id for e in events]
 
     staff = _names(db)
@@ -140,6 +217,8 @@ def build(db: Session, query, who: str, *, desde: Optional[date] = None, hasta: 
     states = dict(db.query(EventState.id, EventState.name).all())
     supers = dict(db.query(SuperEvent.id, SuperEvent.name).all())
     total, registered = _people_counts(db, ids)
+    counts = _report_counts(db, ids)
+    resources = _resources(db, ids)
     contacts = _contacts(db, ids)
     opps = {}
     for part in _chunks(ids):
@@ -167,7 +246,7 @@ def build(db: Session, query, who: str, *, desde: Optional[date] = None, hasta: 
         seen_titles.add(name)
         custom_cols.append(name)
         columns.append((name, 24, "money" if f.get("type") == "money" else ("int" if f.get("type") == "number" else ("long" if f.get("type") == "text_long" else "text"))))
-    columns += TAIL_COLS
+    columns += TAIL_COLS[:3] + ([("Modificado el", 17, "datetime")] if HAS_UPDATED else []) + TAIL_COLS[3:]
 
     def rows():
         for e in events:
@@ -182,22 +261,32 @@ def build(db: Session, query, who: str, *, desde: Optional[date] = None, hasta: 
                    states.get(e.state_id), supers.get(e.super_event_id), staff.get(e.coordinator_staff_id), staff.get(e.accounting_staff_id), staff.get(e.inventory_staff_id),
                    e.country, e.city, e.location, e.address, e.setup_date, e.setup_time_start, e.setup_time_end, e.start_date, e.end_date, days, e.event_time_start, e.event_time_end,
                    w["label"] if w else None, w["hours"] if w else None, e.bandana_color_name, e.bandana_color,
+                   UNIFORMS.get(getattr(e, "uniform_kind", None) or "", getattr(e, "uniform_kind", None) or None), getattr(e, "uniform_note", None) or None,
                    principal.name if principal else None, principal.phone if principal else None, principal.email if principal else None, others or None,
                    _categories(e) or None, base_n, reg_n, round(reg_n * 100 / base_n) if base_n else None,
+                   counts["prints"].get(e.id, 0), counts["pre"].get(e.id, 0), counts["moves"].get(e.id, 0), int(counts["deliveries"].get(e.id) or 0), counts["forms"].get(e.id, 0),
                    o.code if o else None, float(o.amount or 0) if o else None, o.currency if o else None,
                    yes_no(e.billed_at), e.billed_at.date() if e.billed_at else None, yes_no(e.final_db_key), e.local_node_name, "Golden" if e.controller_mode == "golden" else "Tercero", e.organizer_name]
             row += [yes_no(getattr(e, col, False)) for _title, col in switches]
             ex = extras[e.id]
             row += [_custom_value(f, ex.get(f.get("key"))) for f, _t, _l in custom]
-            row += [local_dt(e.finalized_at), yes_no(e.archived_at), local_dt(e.created_at), staff.get(e.created_by_id), e.notes]
+            row += [local_dt(e.finalized_at), yes_no(e.archived_at), local_dt(e.created_at)] + ([local_dt(e.updated_at)] if HAS_UPDATED else []) + [staff.get(e.created_by_id), e.notes]
             yield row
+
+    def resource_rows():
+        for e in events:
+            for r in resources.get(e.id, []):
+                yield [e.event_code, e.name] + r
 
     wb = Workbook()
     n = add_table(wb, "Eventos", columns, rows(), first=True, freeze_cols=2)
+    n_res = add_table(wb, "Recursos", RESOURCE_COLS, resource_rows(), freeze_cols=2)
     by_status = defaultdict(int)
     for e in events:
         by_status[STATUS.get(e.status, e.status)] += 1
-    if desde and hasta:
+    if chosen:
+        rango = "no aplica (eventos elegidos)"
+    elif desde and hasta:
         rango = f"del {desde.strftime('%d/%m/%Y')} al {hasta.strftime('%d/%m/%Y')}"
     elif desde:
         rango = f"desde el {desde.strftime('%d/%m/%Y')}"
@@ -205,11 +294,18 @@ def build(db: Session, query, who: str, *, desde: Optional[date] = None, hasta: 
         rango = f"hasta el {hasta.strftime('%d/%m/%Y')}"
     else:
         rango = "todas las fechas"
-    facts = [("Reporte", "Eventos"), ("Generado el", local_dt(utcnow())), ("Generado por", who), ("Fechas", rango), ("Estado", STATUS.get(estado, "todos")),
-             ("Archivados", "incluidos" if include_archived else "no incluidos"), ("Eventos", n)]
+    facts = [("Reporte", "Eventos"), ("Generado el", local_dt(utcnow())), ("Generado por", who)]
+    if chosen:
+        facts.append(("Eventos elegidos", chosen))
+    facts += [("Fechas", rango), ("Estado", STATUS.get(estado, "todos")), ("Archivados", "incluidos" if include_archived else "no incluidos"), ("Eventos", n)]
     facts += [(f"  {name}", count) for name, count in sorted(by_status.items())]
-    notes = ["Una fila por evento. Entran los eventos cuyo tiempo, de la fecha de inicio a la de fin, toca el rango pedido; sin rango salen todos.",
+    facts.append(("Filas de recursos", n_res))
+    notes = ["Una fila por evento con su información general. Entran los eventos cuyo tiempo, de la fecha de inicio a la de fin, toca el rango pedido; sin rango salen todos. "
+             "Si se eligieron eventos, salen solo esos (aunque estén archivados) y no cuentan el rango ni el estado.",
              "«Personas registradas» cuenta a quien ya pasó por el registro; la persona de prueba nunca se cuenta.",
+             "El resumen de los reportes de cada evento (escarapelas impresas, preimpresas, movimientos en zonas, unidades de inventario entregadas e inscripciones por formulario web) "
+             "son totales, sin el detalle de cada persona; tampoco cuenta la persona de prueba.",
+             "La hoja «Recursos» trae, por evento, lo asignado del almacén (cantidad, lo que salió, volvió y se consumió) y los productos del CRM que lleva el evento.",
              "Las columnas Sí/No dicen qué módulos tiene encendidos cada evento. Los campos propios de la plantilla de eventos van al final, antes de las observaciones."]
     if n >= 100_000:
         notes.append("El archivo llegó al tope de 100.000 filas: pide un rango de fechas más corto.")

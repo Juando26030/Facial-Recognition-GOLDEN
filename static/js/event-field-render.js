@@ -20,6 +20,20 @@
   var DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/, TIME_RE = /^(\d{1,2}):(\d{2})$/, HEX_RE = /^#[0-9a-fA-F]{6}$/;
   var WD = root.Workday || (function () { try { return require('./workday.js'); } catch (e) { return null; } })();          // jornada (Fase 5): espejo de app/workday.py
   var EMPTY = function (v) { return v == null || v === '' || (Array.isArray(v) && !v.length); };
+  /* Uniforme (0190): espejo de event_template.UNIFORM_KINDS; cada opción con el rótulo de su caja de observaciones. */
+  var UNIFORM = [
+    { value: 'traje_negro', label: 'Traje negro', note: 'Observaciones del traje negro' },
+    { value: 'informal', label: 'Informal', note: 'Observaciones del uniforme informal' },
+    { value: 'otra', label: 'Otra', note: 'Describe el uniforme' },
+  ];
+  var UNIFORM_NOTE_MAX = 500;
+  function uniformOpt(kind) { for (var i = 0; i < UNIFORM.length; i++) if (UNIFORM[i].value === kind) return UNIFORM[i]; return null; }
+  function uniformText(v) {
+    var o = v && uniformOpt(v.kind), note = v && v.note ? String(v.note).trim() : '';
+    if (!o) return '';
+    if (o.value === 'otra') return note || o.label;
+    return note ? o.label + ': ' + note : o.label;
+  }
 
   /* base: clave del campo -> cómo se lee de un evento serializado (/api/events) */
   var BASE_EVENT = {
@@ -30,6 +44,7 @@
     coordinator_staff_id: function (e) { return e.coordinator_name; }, commercial_staff_id: function (e) { return e.commercial_name; }, super_event_id: function (e) { return e.super_event_name; },
     event_type_id: function (e) { return e.event_type_name; },
     bandana: function (e) { return e.bandana_colors; }, notes: function (e) { return e.notes; },
+    uniform: function (e) { return e.uniform_kind ? { kind: e.uniform_kind, note: e.uniform_note || '' } : null; },
   };
 
   /* Jornada (campo calculado, solo lectura): se deduce de las horas del evento; si el evento no trae horas pero el servidor sí mandó workday_* se usan esos. */
@@ -76,6 +91,7 @@
       case 'address_map': return value.text || (value.lat != null ? value.lat + ', ' + value.lng : '');
       case 'contact': return [value.name, value.phone].filter(Boolean).join(' · ');
       case 'bandana_colors': return value.map(function (c) { return c.name || c.hex; }).join(', ');
+      case 'uniform': return uniformText(value);
       case 'inventory': {
         var types = {}; ((field.config || {}).inventory_types || []).forEach(function (t) { types[t.key] = t.label; });
         return value.map(function (l) { return (types[l.type] || l.type) + ' ×' + (l.qty == null ? 0 : l.qty) + (l.ref ? ' (' + l.ref + ')' : ''); }).join(', ');
@@ -113,6 +129,14 @@
   function validateValue(field, value) {
     var t = field.type, w = '«' + field.title + '»';
     if (t === 'switch' || t === 'workday') return null;
+    if (t === 'uniform') {
+      var uk = value && value.kind, un = value && value.note ? String(value.note).trim() : '';
+      if (!uk) return un ? w + ': elige Traje negro, Informal u Otra antes de escribir las observaciones' : (field.required ? w + ' es obligatorio' : null);
+      if (!uniformOpt(uk)) return w + ': elige Traje negro, Informal u Otra';
+      if (/[<>]/.test(un)) return w + ': las observaciones no pueden incluir «<» ni «>»';
+      if (un.length > UNIFORM_NOTE_MAX) return w + ': las observaciones admiten hasta ' + UNIFORM_NOTE_MAX + ' caracteres';
+      return uk === 'otra' && !un ? w + ': con «Otra» describe cómo es el uniforme' : null;
+    }
     if (EMPTY(value) || (typeof value === 'string' && !value.trim())) return field.required ? w + ' es obligatorio' : null;
     var cfg = field.config || {};
     switch (t) {
@@ -216,6 +240,15 @@
         for (var i = 0; i < max; i++) html += bandanaSlot(field, i, list[i] || null, max > 1);
         return '<div data-evf-enhance="colors">' + html + '</div>';
       }
+      case 'uniform': {
+        var u = value || {}, sel = uniformOpt(u.kind), name = esc(k.id + '_kind');
+        return '<div class="gw-evf__uniform" role="radiogroup" aria-labelledby="' + esc(k.id) + '_l"' + attrs(field, 'group', ' data-evf-enhance="uniform"') + '>' +
+          UNIFORM.map(function (o, i) {
+            return '<label class="gw-choice"><input type="radio" name="' + name + '" value="' + o.value + '"' + (i === 0 ? id : '') + attrs(field, 'kind') + (sel && sel.value === o.value ? ' checked' : '') + (ro ? ' disabled' : '') + '> <span class="gw-choice__text">' + esc(o.label) + '</span></label>';
+          }).join('') + '</div>' +
+          '<div class="gw-field gw-evf__uniform-note"' + (sel ? '' : ' hidden') + '><label class="gw-label" for="' + esc(k.id) + '_note" data-evf-uniform-label>' + esc(sel ? sel.note : UNIFORM[0].note) + '</label>' +
+          '<textarea class="gw-textarea" id="' + esc(k.id) + '_note" maxlength="' + UNIFORM_NOTE_MAX + '" rows="2"' + attrs(field, 'note') + ro + '>' + esc(u.note) + '</textarea></div>';
+      }
       case 'inventory': {
         var lines = Array.isArray(value) && value.length ? value : [];
         return '<div data-evf-enhance="inventory"><div data-evf-lines>' + lines.map(function (l) { return inventoryRow(field, l); }).join('') + '</div>' +
@@ -234,9 +267,10 @@
     opts = opts || {}; var ctx = opts.ctx || {};
     if (ctx.hidden && ctx.hidden[field.key]) return '';
     var k = ids(field, ctx), isSwitch = field.type === 'switch';
-    var labelHtml = isSwitch ? '' : '<label class="gw-label" for="' + esc(k.id) + '">' + esc(field.title) + (field.required ? ' <span class="gw-req" aria-hidden="true">*</span>' : ' <span class="gw-hint">(' + (field.type === 'workday' ? 'calculada' : 'opcional') + ')</span>') + '</label>';
+    var labelInner = esc(field.title) + (field.required ? ' <span class="gw-req" aria-hidden="true">*</span>' : ' <span class="gw-hint">(' + (field.type === 'workday' ? 'calculada' : 'opcional') + ')</span>');
+    var labelHtml = isSwitch ? '' : field.type === 'uniform' ? '<span class="gw-label" id="' + esc(k.id) + '_l">' + labelInner + '</span>' : '<label class="gw-label" for="' + esc(k.id) + '">' + labelInner + '</label>';
     var hint = field.help ? '<small class="gw-hint" id="' + esc(k.id) + '_h">' + esc(field.help) + '</small>' : '';
-    var wide = { text_long: 1, address_map: 1, inventory: 1, bandana_colors: 1, contact: 1, datetime: 1 }[field.type] ? ' gw-evf--wide' : '';
+    var wide = { text_long: 1, address_map: 1, inventory: 1, bandana_colors: 1, contact: 1, datetime: 1, uniform: 1 }[field.type] ? ' gw-evf--wide' : '';
     return '<div class="gw-field gw-evf' + wide + '" data-evf-field="' + esc(field.key) + '" data-evf-type="' + esc(field.type) + '">' + labelHtml + control(field, opts.value, ctx) + hint + '</div>';
   }
 
@@ -258,6 +292,12 @@
         return text || lat || lng ? { text: text, lat: lat === '' ? null : Number(lat), lng: lng === '' ? null : Number(lng) } : null;
       }
       case 'contact': { var n = val(p.name && p.name[0]), ph = val(p.phone && p.phone[0]); return n || ph ? { name: n, phone: ph } : null; }
+      case 'uniform': {
+        var kind = '', radios = p.kind || [];
+        for (var r = 0; r < radios.length; r++) if (radios[r].checked) kind = radios[r].value;
+        var note = val(p.note && p.note[0]);
+        return kind || note ? { kind: kind || null, note: note } : null;
+      }
       case 'bandana_colors': {
         var out = [], hexes = p.hex || [], names = p.name || [], uses = p.use || [], multi = uses.length > 0;
         for (var i = 0; i < hexes.length; i++) if (!multi || uses[i].checked) out.push({ name: val(names[i]), hex: val(hexes[i]) });
@@ -339,7 +379,16 @@
         if (t && ref) { ref.innerHTML = optionsHtml(t.refs, '', t.refs.length ? 'Referencia…' : ''); ref.disabled = !t.refs.length; }
       }
       if (sel.dataset && sel.dataset.evfEnhance === 'country') cityDeps(host, sel.dataset.evfKey, sel.value, opts);
+      if (sel.dataset && sel.dataset.evfPart === 'kind') syncUniform(sel);
     });
+  }
+  /* Uniforme: al elegir una opción aparece la caja de observaciones con el rótulo de esa opción. */
+  function syncUniform(radio) {
+    var holder = radio.closest && radio.closest('[data-evf-field]'), o = uniformOpt(radio.value);
+    if (!holder || !o || !radio.checked) return;
+    var box = holder.querySelector('.gw-evf__uniform-note'), lab = holder.querySelector('[data-evf-uniform-label]');
+    if (lab) lab.textContent = o.note;
+    if (box) box.hidden = false;
   }
   /* ---------------------------------------------------------------------------------------------------- país y ciudad (GWGeo + GWCombobox)
      País = todos los países con búsqueda al escribir; ciudad = las del país elegido, y si no está en la lista se queda el texto que se escribió (texto libre).
@@ -453,7 +502,7 @@
     });
   }
 
-  var api = { renderField: renderField, readField: readField, validateValue: validateValue, formatValue: formatValue, valueOf: valueOf, displayValue: displayValue, calendarLayout: calendarLayout, cardModel: cardModel, bind: bind, afterMount: afterMount, geoPair: geoPair, loadGeo: loadGeo, customFields: customFields, workdayText: workdayText, bindWorkday: bindWorkday, diffExtra: diffExtra, sameValue: sameValue, _geo: { codeOf: codeOf, citiesFor: citiesFor, state: geoState }, esc: esc, inventoryRow: inventoryRow };
+  var api = { renderField: renderField, readField: readField, validateValue: validateValue, formatValue: formatValue, valueOf: valueOf, displayValue: displayValue, calendarLayout: calendarLayout, cardModel: cardModel, bind: bind, afterMount: afterMount, geoPair: geoPair, loadGeo: loadGeo, customFields: customFields, workdayText: workdayText, bindWorkday: bindWorkday, diffExtra: diffExtra, sameValue: sameValue, uniformText: uniformText, UNIFORM: UNIFORM, _geo: { codeOf: codeOf, citiesFor: citiesFor, state: geoState }, esc: esc, inventoryRow: inventoryRow };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.EventFields = api;
 })(typeof window !== 'undefined' ? window : globalThis);

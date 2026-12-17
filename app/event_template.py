@@ -76,9 +76,25 @@ TYPES = {
     "client": {"label": "Cliente", "creatable": False},
     "super_event": {"label": "Superevento", "creatable": False},
     "event_type": {"label": "Categoría (tipo de evento)", "creatable": False},          # Fase 10 (C): lista que administra el super_admin (app/routers/event_types.py)
+    "uniform": {"label": "Uniforme", "creatable": False},          # 0190 (17-dic-2026): «¿Cómo es el uniforme?» Traje negro / Informal / Otra + observaciones (columnas uniform_kind y uniform_note)
 }
 CREATABLE_TYPES = tuple(t for t, m in TYPES.items() if m["creatable"])
 CURRENCIES = ("COP", "USD", "EUR")
+
+# Uniforme (0190, pedido de Juan David el 17-dic-2026): dos opciones generales y «Otra», cada una con su texto de observaciones. Con «Otra» la descripción es obligatoria.
+UNIFORM_KINDS = {"traje_negro": "Traje negro", "informal": "Informal", "otra": "Otra"}
+UNIFORM_NOTE_MAX = 500
+
+
+def uniform_text(kind, note) -> str:
+    """Texto legible del uniforme («Traje negro: corbata azul»; «Otra» muestra solo la descripción). '' si no tiene."""
+    label = UNIFORM_KINDS.get(kind or "")
+    note = (note or "").strip()
+    if not label:
+        return ""
+    if kind == "otra":
+        return note or label
+    return f"{label}: {note}" if note else label
 
 # ------------------------------------------------------------------------------------------------------------------------------------ interruptores (UNA fuente: las columnas de `events` de Parámetros)
 # key = nombre de la opción; column = columna de events donde vive (la misma que cambia «Parámetros del evento»); requires = otra opción que debe estar activa.
@@ -147,6 +163,7 @@ BASE_FIELDS = [
     _b("commercial_staff_id", "commercial", "Comercial asignada", True, "responsables"),
     _b("super_event_id", "super_event", "Superevento", False, "responsables", help="Opcional: agrupa eventos hermanos de este cliente."),
     _b("bandana", "bandana_colors", "Color de pañoleta", False, "revisa", config={"max": 1}),
+    _b("uniform", "uniform", "Uniforme", False, "revisa", help="¿Cómo es el uniforme del personal? Elige una opción y escribe los detalles."),
     _b("notes", "text_long", "Observaciones", False, "revisa"),
 ]
 BASE_BY_KEY = {f["key"]: f for f in BASE_FIELDS}
@@ -156,7 +173,7 @@ SWITCH_FIELD_KEYS = tuple(switch_field_key(k) for k in SWITCH_KEYS)
 BOUND_KEYS = BASE_KEYS + SWITCH_FIELD_KEYS            # los que NO viven en extra_json
 
 # columnas de events que escribe cada campo base (para armar el Event al crear)
-BASE_COLUMNS = {"client": ("tenant_id",), "bandana": ("bandana_color", "bandana_color_name")}
+BASE_COLUMNS = {"client": ("tenant_id",), "bandana": ("bandana_color", "bandana_color_name"), "uniform": ("uniform_kind", "uniform_note")}
 for _f in BASE_FIELDS:
     if _f["type"] != "workday":          # la jornada no tiene columna: se calcula
         BASE_COLUMNS.setdefault(_f["key"], (_f["key"],))
@@ -357,6 +374,12 @@ def merge_missing_base(tpl: dict) -> dict:
             if sec.get("id") == "datos" and "event_type_id" not in sec.get("keys", []):
                 keys = sec.setdefault("keys", [])
                 keys.insert(keys.index("name") + 1 if "name" in keys else len(keys), "event_type_id")
+                break
+    if "uniform" not in have:          # 0190: «Uniforme» aparece SOLO en «Revisa y crea» (antes de las observaciones) de las plantillas guardadas antes; el administrador puede quitarlo
+        for sec in out.get("creation_layout", {}).get("sections", []):
+            if sec.get("id") == "revisa" and "uniform" not in sec.get("keys", []):
+                keys = sec.setdefault("keys", [])
+                keys.insert(keys.index("notes") if "notes" in keys else len(keys), "uniform")
                 break
     if switch_field_key("review_detail") not in have:          # 0143: «Revisar el detalle» aparece SOLA en «Revisa y crea» de las plantillas guardadas antes; el administrador puede quitarla
         for sec in out.get("creation_layout", {}).get("sections", []):
@@ -623,12 +646,39 @@ def clean_value(field: dict, raw):
                 raise TemplateError(f"{w}: cada color debe ser un hex como #C0392B")
             out.append({"name": _text(c.get("name"), w, 60, allow_empty=True), "hex": str(c["hex"]).lower()})
         return out or None
+    if t == "uniform":
+        return clean_uniform(raw, title, bool(field.get("required")))
     if t == "inventory":
         try:
             return event_inventory.clean_lines(raw, cfg.get("inventory_types") or [], w)
         except event_inventory.InventoryError as exc:
             raise TemplateError(str(exc))
     raise TemplateError(f"{w}: tipo de campo no soportado")
+
+
+def clean_uniform(raw, title: str = "Uniforme", required: bool = False):
+    """{"kind", "note"} limpio o None (vacío). kind ∈ UNIFORM_KINDS; nota ≤ UNIFORM_NOTE_MAX; con «Otra» la nota es obligatoria; una nota sin opción no vale."""
+    w = f"«{title}»"
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise TemplateError(f"{w} debe tener el tipo de uniforme y sus observaciones")
+    kind = raw.get("kind")
+    kind = kind.strip() if isinstance(kind, str) else kind
+    if kind in (None, ""):
+        kind = None
+    elif kind not in UNIFORM_KINDS:
+        raise TemplateError(f"{w}: elige Traje negro, Informal u Otra")
+    note = _text(raw.get("note"), f"{w}: las observaciones", UNIFORM_NOTE_MAX, allow_empty=True, long=True)
+    if kind is None:
+        if note:
+            raise TemplateError(f"{w}: elige Traje negro, Informal u Otra antes de escribir las observaciones")
+        if required:
+            raise TemplateError(f"{w} es obligatorio: elige Traje negro, Informal u Otra")
+        return None
+    if kind == "otra" and not note:
+        raise TemplateError(f"{w}: con «Otra» describe cómo es el uniforme")
+    return {"kind": kind, "note": note}
 
 
 def _date(raw, what: str) -> str:
@@ -659,6 +709,10 @@ def raw_values_from_payload(payload: dict, extra: dict) -> dict:
         if key == "bandana":
             if payload.get("bandana_color") or payload.get("bandana_color_name"):
                 raw[key] = [{"name": payload.get("bandana_color_name") or "", "hex": payload.get("bandana_color") or ""}] if payload.get("bandana_color") else None
+            continue
+        if key == "uniform":
+            if payload.get("uniform_kind") or payload.get("uniform_note"):
+                raw[key] = {"kind": payload.get("uniform_kind"), "note": payload.get("uniform_note")}
             continue
         cols = BASE_COLUMNS[key]
         if cols[0] in payload and payload[cols[0]] is not None:
@@ -723,6 +777,9 @@ def split_clean(clean: dict) -> tuple:
         if k == "bandana":
             cols["bandana_color"] = v[0]["hex"]
             cols["bandana_color_name"] = v[0]["name"] or None
+        elif k == "uniform":
+            cols["uniform_kind"] = v["kind"]
+            cols["uniform_note"] = v["note"] or None
         elif k == "client":
             continue
         elif k in BASE_KEYS:

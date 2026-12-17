@@ -264,6 +264,7 @@
       if (f.type === 'switch') { payload[f.config.switch] = !!v; return; }
       if (v == null) return;
       if (key === 'bandana') { payload.bandana_color = v[0].hex; payload.bandana_color_name = v[0].name || null; return; }
+      if (key === 'uniform') { payload.uniform_kind = v.kind || null; payload.uniform_note = v.note || null; return; }          // 0190: dos columnas (tipo y observaciones)
       if (key.indexOf('c_') === 0) { extra[key] = f.type === 'commercial' || f.type === 'coordinator' ? Number(v) : v; return; }
       payload[key] = v;
     }));

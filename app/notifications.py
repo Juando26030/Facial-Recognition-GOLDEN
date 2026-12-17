@@ -33,7 +33,7 @@ GROUPS = {
     "eventos": {"label": "Eventos", "help": "Creación, asignación, cambios de estado y de datos de tus eventos; bases cargadas.", "mail_default": False},
     "asignacion": {"label": "Me asignaron algo", "help": "Te asignaron a un evento, una oportunidad o una tarea.", "mail_default": True},
     "inventario": {"label": "Inventario y almacén", "help": "Inventario listo, salidas, devoluciones y alertas de existencias.", "mail_default": True},
-    "crm": {"label": "CRM", "help": "Oportunidades, cotizaciones y movimientos del embudo.", "mail_default": False},
+    "crm": {"label": "CRM", "help": "Cuentas, contactos, oportunidades, cotizaciones, tareas y notas que se crean o cambian en el CRM.", "mail_default": True},          # 17-dic-2026: Juan David pidió correo por defecto
     "recordatorios": {"label": "Recordatorios", "help": "Tareas y llamadas del CRM y recordatorios del calendario, a la hora que elegiste.", "mail_default": True},
     "legalizaciones": {"label": "Legalizaciones", "help": "Legalizaciones enviadas, aprobadas o devueltas.", "mail_default": True},
     "dinero": {"label": "Facturación y pagos", "help": "Facturas, cobros, pagos a digitadores y gastos.", "mail_default": True},

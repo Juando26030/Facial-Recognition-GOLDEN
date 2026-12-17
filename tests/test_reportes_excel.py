@@ -215,7 +215,7 @@ def test_excel_de_eventos_trae_todo_lo_configurado(client, factory, db):
     assert res.headers["content-type"].startswith(XLSX) and res.headers["cache-control"] == "no-store"
     assert res.headers["content-disposition"].startswith("attachment; filename=\"eventos_")
     wb = _wb(res)
-    assert wb.sheetnames == ["Eventos", "Resumen"]
+    assert wb.sheetnames == ["Eventos", "Recursos", "Resumen"]
     r = _table(wb["Eventos"])[0]
     assert r["Código"] == "FERIA-1" and r["Evento"] == "Feria del Libro" and r["Cliente"] == "ACME" and r["Estado"] == "En proceso"
     assert r["Comercial"] == "Marcela Comercial" and r["Coordinador"] == "Camilo Coordina"
@@ -297,7 +297,109 @@ def test_el_excel_de_eventos_queda_auditado_y_tiene_tope_por_hora(client, factor
     assert client.get("/api/crm/export-xlsx/cuentas").status_code in (404, 429)          # el tope es por usuario, no por reporte
 
 
+def test_eventos_elegidos_ignoran_fechas_estado_y_archivados_y_solo_los_que_ve(client, factory, db):
+    a = _ev(factory, db, "A", "Archivado elegido", date(2026, 1, 1), date(2026, 1, 1), status="finalizado")
+    a.archived_at = datetime(2026, 2, 1)
+    b = _ev(factory, db, "B", "Otro elegido", date(2026, 12, 2), date(2026, 12, 2))
+    _ev(factory, db, "C", "No elegido", date(2026, 12, 3), date(2026, 12, 3))
+    db.commit()
+    _as(client, factory, "admin")
+    res = client.get(f"/api/events/export.xlsx?ids={a.id},{b.id},{b.id}&desde=2026-12-01&hasta=2026-12-31&estado=creado")
+    wb = _wb(res)
+    assert sorted(r["Evento"] for r in _table(wb["Eventos"])) == ["Archivado elegido", "Otro elegido"]
+    resumen = {row[0]: row[1] for row in wb["Resumen"].iter_rows(min_row=3, max_col=2, values_only=True) if row[0]}
+    assert resumen["Eventos elegidos"] == 2 and resumen["Eventos"] == 2 and resumen["Fechas"] == "no aplica (eventos elegidos)"
+    row = db.query(AuditAction).filter_by(action="export", entity="events_export_xlsx").one()
+    assert row.detail == "2 eventos elegidos"
+    assert client.get("/api/events/export.xlsx?ids=1,abc").status_code == 400
+    assert client.get("/api/events/export.xlsx?ids=" + ",".join(str(i) for i in range(1, events_xlsx.MAX_IDS + 2))).status_code == 400
+
+
+def test_un_evento_elegido_que_el_usuario_no_ve_no_sale(client, factory, db, monkeypatch):
+    from app.models import Event
+    e = _ev(factory, db, "A", "Ajeno", date(2026, 12, 1), date(2026, 12, 1))
+    _as(client, factory, "admin")
+    monkeypatch.setattr("app.routers.events.scope_events_query", lambda q, staff: q.filter(Event.id != e.id))
+    assert _table(_wb(client.get(f"/api/events/export.xlsx?ids={e.id}"))["Eventos"]) == []
+
+
+def test_resumen_de_reportes_por_evento_sin_la_persona_de_prueba(client, factory, db):
+    from app.models import AreaMovement, EventArea, FormSubmission, InventoryDelivery, InventoryItem, PrintLog, WebForm
+    e = _ev(factory, db, "R-1", "Con reportes", date(2026, 12, 5), date(2026, 12, 5), status="en_proceso")
+    otro = _ev(factory, db, "R-2", "Sin nada", date(2026, 12, 6), date(2026, 12, 6))
+    e.uniform_kind, e.uniform_note = "traje_negro", "Corbata dorada"          # columnas del modelo (otra pieza del 17-dic); sin ellas el Excel deja la celda vacía
+    area, item = EventArea(event_id=e.id, name="Salón"), InventoryItem(event_id=e.id, name="Morral", initial_qty=10)
+    form, pledge = (WebForm(event_id=e.id, name="F", slug="f", design_json="{}", test_key="k"),
+                    WebForm(event_id=e.id, name="Compromiso", slug="c", design_json="{}", test_key="k2", kind="pledge"))
+    db.add_all([area, item, form, pledge])
+    db.commit()
+    t = e.tenant_id
+    db.add_all([PrintLog(tenant_id=t, user_id="1001", event_id=e.id), PrintLog(tenant_id=t, user_id="1002", event_id=e.id),
+                PrintLog(tenant_id=t, user_id="1003", event_id=e.id, kind="pre"), PrintLog(tenant_id=t, user_id="PRUEBA", event_id=e.id),
+                AreaMovement(event_id=e.id, area_id=area.id, user_id="1001", tenant_id=t, direction="in"),
+                AreaMovement(event_id=e.id, area_id=area.id, user_id="1001", tenant_id=t, direction="out"),
+                AreaMovement(event_id=e.id, area_id=area.id, user_id="prueba", tenant_id=t, direction="in"),
+                InventoryDelivery(event_id=e.id, item_id=item.id, batch_id="b1", user_id="1001", tenant_id=t, qty=3),
+                InventoryDelivery(event_id=e.id, item_id=item.id, batch_id="b2", user_id="PRUEBA", tenant_id=t, qty=5),
+                FormSubmission(form_id=form.id, event_id=e.id, data_json="{}"),
+                FormSubmission(form_id=form.id, event_id=e.id, data_json="{}", person_id="1009"),
+                FormSubmission(form_id=form.id, event_id=e.id, data_json="{}", is_test=True),
+                FormSubmission(form_id=form.id, event_id=e.id, data_json="{}", status="awaiting_payment"),
+                FormSubmission(form_id=form.id, event_id=e.id, data_json="{}", person_id="PRUEBA"),
+                FormSubmission(form_id=pledge.id, event_id=e.id, data_json="{}")])
+    db.commit()
+    _as(client, factory, "admin")
+    rows = {r["Código"]: r for r in _table(_wb(client.get("/api/events/export.xlsx"))["Eventos"])}
+    r = rows["R-1"]
+    assert r["Escarapelas impresas"] == 2 and r["Preimpresas"] == 1 and r["Movimientos en zonas"] == 2
+    assert r["Unidades de inventario entregadas"] == 3 and r["Inscripciones por formulario"] == 2
+    vacio = rows["R-2"]
+    assert vacio["Escarapelas impresas"] == 0 and vacio["Movimientos en zonas"] == 0 and vacio["Inscripciones por formulario"] == 0
+    if hasattr(type(e), "uniform_kind"):
+        assert r["Uniforme"] == "Traje negro" and r["Observaciones del uniforme"] == "Corbata dorada"
+    assert otro is not None
+
+
+def test_hoja_de_recursos_con_almacen_y_crm(client, factory, db):
+    from app.models import EventCrmProduct, EventInventoryItem, InventoryProduct
+    e = _ev(factory, db, "REC-1", "Con recursos", date(2026, 12, 5), date(2026, 12, 5))
+    _ev(factory, db, "REC-2", "Sin recursos", date(2026, 12, 6), date(2026, 12, 6))
+    carpa, silla = InventoryProduct(name="Carpa 3x3", unit="unidad"), InventoryProduct(name="Silla", unit="und")
+    db.add_all([carpa, silla])
+    db.commit()
+    db.add_all([EventInventoryItem(event_id=e.id, product_id=silla.id, qty_assigned=40, qty_out=40, qty_returned=38, qty_consumed=0, notes="2 rotas"),
+                EventInventoryItem(event_id=e.id, product_id=carpa.id, qty_assigned=2),
+                EventCrmProduct(event_id=e.id, name="Registro con escarapela", qty=500, origin="crm"),
+                EventCrmProduct(event_id=e.id, name="Impresora térmica", qty=2, origin="manual")])
+    db.commit()
+    _as(client, factory, "admin")
+    wb = _wb(client.get("/api/events/export.xlsx"))
+    rec = _table(wb["Recursos"])
+    assert [(r["Código"], r["Origen"], r["Producto"]) for r in rec] == [("REC-1", "Almacén", "Carpa 3x3"), ("REC-1", "Almacén", "Silla"),
+                                                                       ("REC-1", "CRM", "Impresora térmica"), ("REC-1", "CRM", "Registro con escarapela")]
+    silla_row = rec[1]
+    assert silla_row["Evento"] == "Con recursos" and silla_row["Cantidad"] == 40 and silla_row["Salió"] == 40 and silla_row["Volvió"] == 38 and silla_row["Notas"] == "2 rotas"
+    assert rec[2]["Cantidad"] == 2 and rec[2]["Detalle"] == "Agregado a mano" and rec[3]["Detalle"] == "De la cotización"
+
+
 # ------------------------------------------------------------------ piezas puras
+def test_parse_ids_limpia_repetidos_y_rechaza_lo_demas():
+    assert events_xlsx.parse_ids("") == [] and events_xlsx.parse_ids(None) == []
+    assert events_xlsx.parse_ids(" 12, 15,,12 ,20") == [12, 15, 20]
+    with pytest.raises(events_xlsx.ReportError):
+        events_xlsx.parse_ids("12,-3")
+    with pytest.raises(events_xlsx.ReportError):
+        events_xlsx.parse_ids(",".join(str(i) for i in range(events_xlsx.MAX_IDS + 1)))
+
+
+def test_panel_de_eventos_elige_eventos_sin_script_en_linea():
+    html = open("templates/eventos.html", encoding="utf-8").read()
+    assert 'id="exPickList"' in html and 'name="ids"' in html and "js/eventos-export.js" in html
+    assert "/api/events/export.xlsx?ids=" in html and "Excel del evento" in html
+    js = open("static/js/eventos-export.js", encoding="utf-8").read()
+    assert "/api/events?include_archived=true" in js and "hidden.value = Array.from(chosen).join(',')" in js and "alert(" not in js
+
+
 def test_parse_date_acepta_iso_y_rechaza_lo_demas():
     assert events_xlsx.parse_date("2026-12-31", "hasta") == date(2026, 12, 31)
     assert events_xlsx.parse_date("", "desde") is None and events_xlsx.parse_date(None, "desde") is None

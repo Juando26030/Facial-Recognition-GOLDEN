@@ -45,10 +45,18 @@ def staff(role='admin'):
     return {'staff_name': LONG_STAFF, 'staff_role': role, 'staff_id': 7}
 
 
+_MANY_FIELDS = FIELD_CONFIGS + [{'key': 'opt_%d' % i, 'label': lbl, 'visible': i % 2 == 0, 'required': i % 5 == 0, 'type': 'select' if i % 4 == 0 else 'text',
+                                  'options': ['S', 'M', 'L', 'XL'] if i % 4 == 0 else []}
+                                 for i, lbl in enumerate(['Cargo', 'Ciudad', 'Teléfono', 'Correo electrónico', 'Talla de camisa', 'Alergias', 'Restricción alimentaria',
+                                                          'Mesa asignada', 'Hotel', 'Vuelo de llegada', 'Vuelo de salida', 'Acompañante', 'Observaciones del coordinador',
+                                                          'Número de habitación', 'Fecha de nacimiento', 'Seccional', 'Delegado'], start=2)]
+
+
 def kiosk_ctx(Obj, v):
     ev = event(Obj, v)
-    return {**staff('cliente' if v == 'cliente' else 'admin'), 'event': ev, 'optional_labels': [], 'optional_labels_json': '[]', 'field_configs': FIELD_CONFIGS,
-            'field_configs_json': json.dumps(FIELD_CONFIGS), 'field_labels': {c['key']: c['label'] for c in FIELD_CONFIGS}, 'sidebar_active': 'eventos',
+    fc = _MANY_FIELDS if v == 'campos' else FIELD_CONFIGS          # ?v=campos: muchos campos, para ver la tabla de Campos con desplazamiento
+    return {**staff('cliente' if v == 'cliente' else 'admin'), 'event': ev, 'optional_labels': [], 'optional_labels_json': '[]', 'field_configs': fc,
+            'field_configs_json': json.dumps(fc), 'field_labels': {c['key']: c['label'] for c in fc}, 'sidebar_active': 'eventos',
             'contingency_enabled': False, 'registro_gear': True, 'search_unified': True, 'person_form_json': 'null', 'person_form_env': False, 'person_form_can_design': False,
             'idle_general_minutes': 30, 'reprint_approval_minutes': 10, 'registro_gear_dig': False, 'last_name_state': {}, 'brand_default': '#d4af37'}
 

@@ -60,7 +60,9 @@
     var heads = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
       var c = th.cloneNode(true);
       c.querySelectorAll('.gw-help, .gw-sr-only, .gw-popover').forEach(function (n) { n.remove(); });
-      return c.textContent.replace(/\s+/g, ' ').trim();
+      var text = c.textContent.replace(/\s+/g, ' ').trim();
+      if (text && !th.title) th.title = text;          // el título completo al pasar el cursor, aunque la columna sea angosta
+      return text;
     });
     table.querySelectorAll('tbody tr').forEach(function (tr) {
       Array.prototype.forEach.call(tr.children, function (td, i) {
@@ -94,13 +96,49 @@
         bar.hidden = !overflow;
         left.disabled = wrap.scrollLeft <= 2;
         right.disabled = wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 2;
+        wrap.classList.toggle('gw-fieldscroll--x', wrap.scrollLeft > 2);          // la columna fija proyecta sombra
       }
+      /* 17-dic-2026: encabezados y nombre del campo SIEMPRE a la vista. La caja cabe entre lo que está pegado arriba (cabecera fija del sitio; en celular el botón del menú) y la barra «Guardar»
+         pegada abajo; si la página baja tanto que el borde de arriba de la caja queda tapado, los encabezados bajan con ella (--gw-fs-head). Solo se mide (sin red ni base). */
+      var thead = wrap.querySelector('thead'), queued = false;
+      function overlaps(r) { var w = wrap.getBoundingClientRect(); return r.right > w.left && r.left < w.right; }
+      function topBar() {
+        var lim = 0;
+        document.querySelectorAll('.golden-header, .golden-sidebar-toggle, .gw-tablist, [data-gw-sticky-bar]').forEach(function (b) {
+          if (b.contains(wrap)) return;
+          var pos = getComputedStyle(b).position;
+          if (pos !== 'fixed' && pos !== 'sticky') return;
+          var r = b.getBoundingClientRect();
+          if (r.height && r.top <= lim + 16 && r.bottom > lim && overlaps(r)) lim = r.bottom;          // 16: el botón del menú flota a unos px del borde
+        });
+        return Math.round(lim);
+      }
+      function bottomBar() {
+        var save = document.querySelector('.gw-savebar');
+        if (!save || save.contains(wrap) || !save.offsetHeight) return 0;
+        var pos = getComputedStyle(save).position;
+        return pos === 'fixed' || pos === 'sticky' ? Math.round(save.offsetHeight) : 0;
+      }
+      function stick() {
+        queued = false;
+        if (!wrap.offsetParent) return;          // pestaña oculta
+        var top = topBar(), st = wrap.style;
+        st.setProperty('--gw-fs-top', top + 'px');
+        st.setProperty('--gw-fs-bottom', bottomBar() + 'px');
+        var hh = thead ? thead.offsetHeight : 0, room = Math.max(0, wrap.clientHeight - hh * 2);
+        var head = Math.min(room, Math.max(0, top - wrap.getBoundingClientRect().top));
+        st.setProperty('--gw-fs-head', Math.round(head) + 'px');
+      }
+      function queueStick() { if (!queued) { queued = true; (window.requestAnimationFrame || setTimeout)(stick); } }
+      window.addEventListener('scroll', queueStick, { passive: true });
+      window.addEventListener('resize', queueStick);
+      document.addEventListener('gw:tabshow', queueStick);
       wrap.addEventListener('scroll', sync, { passive: true });
       window.addEventListener('resize', sync);
       var tbody = wrap.querySelector('tbody');
       if (tbody && window.MutationObserver) new MutationObserver(function () { labelCells(wrap); sync(); }).observe(tbody, { childList: true, subtree: true });
-      if (window.ResizeObserver) new ResizeObserver(sync).observe(wrap);
-      labelCells(wrap); sync();
+      if (window.ResizeObserver) new ResizeObserver(function () { sync(); queueStick(); }).observe(wrap);
+      labelCells(wrap); sync(); stick();
     });
   }
 

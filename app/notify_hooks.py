@@ -144,6 +144,102 @@ def inventory_progress(db: Session, event: Event, mode: str, actor) -> int:
 
 
 # ---- CRM ----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# 17-dic-2026 (Juan David): todo lo que se llena en el CRM avisa (campana + celular + correo, grupo «crm» con correo encendido por defecto). A quién: los administradores, el responsable del
+# registro (y el de su oportunidad/cuenta) y, si la oportunidad ya tiene evento, su gente (`event_people`); nunca a quien hizo la acción. Los avisos de edición dicen QUÉ campos cambiaron por su
+# nombre, nunca sus valores (pueden ser datos de una persona o montos). Los llama el router DESPUÉS de guardar, una vez por petición: varios cambios del mismo registro = un solo aviso.
+CRM_LABELS = {
+    "account": {"name": "Nombre", "status": "Estado", "nit": "NIT", "email": "Correo", "phone": "Teléfono", "billing_address": "Dirección de facturación", "billing_city": "Ciudad",
+                "billing_state": "Departamento", "billing_country": "País", "shipping_address": "Dirección de envío", "shipping_city": "Ciudad de envío", "shipping_country": "País de envío",
+                "billing_contact_name": "Contacto de facturación", "billing_contact_phone": "Teléfono de facturación", "payment_term": "Forma de pago", "payment_days": "Días de pago",
+                "billing_close": "Cierre de facturación", "agency_percent": "Porcentaje de agencia", "owner_staff_id": "Responsable", "description": "Descripción", "category": "Categoría",
+                "account_type": "Tipo de cuenta", "industry": "Sector", "website": "Sitio web"},
+    "contact": {"first_name": "Nombre", "last_name": "Apellido", "job_title": "Cargo", "email": "Correo", "phone": "Teléfono", "mobile": "Celular", "notes": "Notas"},
+    "opportunity": {"name": "Nombre", "amount": "Monto", "currency": "Moneda", "probability": "Probabilidad", "expected_close": "Fecha de cierre esperada", "opp_type": "Tipo", "source": "Origen",
+                    "next_step": "Siguiente paso", "description": "Descripción", "owner_staff_id": "Responsable", "primary_contact_id": "Contacto principal", "event_start": "Fecha del evento",
+                    "city": "Ciudad", "event_id": "Evento"},
+    "quote": {"title": "Título", "currency": "Moneda", "valid_until": "Válida hasta", "event_start": "Fecha del evento", "terms_id": "Condiciones", "total": "Total", "meeting_notes": "Notas de reunión",
+              "contact_id": "Contacto", "opportunity_id": "Oportunidad", "owner_staff_id": "Responsable", "template_id": "Plantilla"},
+    "proforma": {"issued_at": "Fecha de emisión", "due_at": "Vencimiento", "status": "Estado", "event_name": "Nombre del evento", "city": "Ciudad"},
+    "activity": {"kind": "Tipo", "subject": "Asunto", "description": "Descripción", "due_at": "Fecha", "remind_at": "Recordatorio", "priority": "Prioridad", "owner_staff_id": "Responsable",
+                 "contact_id": "Contacto", "opportunity_id": "Oportunidad"},
+}
+MAX_FIELDS = 8
+QUOTE_STAGE_WORDS = {"enviada": "enviada al cliente", "negociada": "en negociación", "aprobada": "aprobada", "rechazada": "rechazada", "vencida": "vencida"}
+
+
+def crm_snapshot(obj, entity: str) -> dict:
+    """Los campos que avisan, tal como están ahora (texto). Se toma ANTES de editar y se compara con `crm_changed` después. Pura."""
+    return {k: "" if getattr(obj, k, None) is None else str(getattr(obj, k)) for k in CRM_LABELS[entity]}
+
+
+def crm_changed(before: dict, obj, entity: str) -> list:
+    after = crm_snapshot(obj, entity)
+    return [k for k in CRM_LABELS[entity] if before.get(k, "") != after[k]]
+
+
+def crm_fields_line(entity: str, keys: Iterable[str], extra: Iterable[str] = ()) -> str:
+    """«Campos: Monto, Fecha del evento y 2 más». Solo NOMBRES de campo, nunca valores. Pura."""
+    names = list(dict.fromkeys([CRM_LABELS[entity].get(k, k) for k in keys] + list(extra)))
+    if not names:
+        return ""
+    shown = ", ".join(names[:MAX_FIELDS])
+    return f"Campos: {shown}" + (f" y {len(names) - MAX_FIELDS} más" if len(names) > MAX_FIELDS else "") + "."
+
+
+def _crm_targets(db: Session, *staff_ids, event_id=None, skip: Iterable = ()) -> list:
+    ids = list(admins(db)) + [i for i in staff_ids if i]
+    if event_id:
+        ev = db.get(Event, event_id)
+        if ev is not None:
+            ids += event_people(ev)
+    gone = {int(s) for s in skip if s}
+    return [i for i in dict.fromkeys(int(x) for x in ids) if i not in gone]
+
+
+def _account_name(db: Session, account_id) -> str:
+    from app.models import CrmAccount
+    acc = db.get(CrmAccount, account_id) if account_id else None
+    return acc.name if acc is not None else ""
+
+
+def _join(*parts) -> str:
+    return " · ".join(p for p in parts if p)
+
+
+@_safe
+def crm_account_saved(db: Session, account, actor, changed: Optional[list] = None) -> int:
+    """`changed=None`: cuenta nueva; lista: campos que cambiaron (sin ninguno, no avisa)."""
+    url = f"/crm/cuentas/{account.id}"
+    if changed is None:
+        return notifications.notify(db, _crm_targets(db, account.owner_staff_id), kind="crm_account", title=f"Cuenta nueva: «{account.name}»", body=f"La creó {_who(actor)}.", url=url, exclude=_aid(actor))
+    keys = [k for k in changed if k in CRM_LABELS["account"]]
+    if not keys:
+        return 0
+    return notifications.notify(db, _crm_targets(db, account.owner_staff_id), kind="crm_account", title=f"Cambiaron datos de la cuenta «{account.name}»",
+                                body=f"{crm_fields_line('account', keys)}\nLo cambió {_who(actor)}.", url=url, exclude=_aid(actor))
+
+
+@_safe
+def crm_contact_saved(db: Session, contact, account, actor, changed: Optional[list] = None) -> int:
+    """Sin el nombre del contacto en el texto (es una persona): solo la cuenta y qué campos."""
+    url = f"/crm/cuentas/{account.id}"
+    to = _crm_targets(db, account.owner_staff_id)
+    if changed is None:
+        return notifications.notify(db, to, kind="crm_contact", title=f"Contacto nuevo en la cuenta «{account.name}»", body=f"Lo agregó {_who(actor)}.", url=url, exclude=_aid(actor))
+    keys = [k for k in changed if k in CRM_LABELS["contact"]]
+    if not keys:
+        return 0
+    return notifications.notify(db, to, kind="crm_contact", title=f"Cambiaron datos de un contacto de «{account.name}»", body=f"{crm_fields_line('contact', keys)}\nLo cambió {_who(actor)}.",
+                                url=url, exclude=_aid(actor))
+
+
+@_safe
+def crm_note_added(db: Session, account, actor) -> int:
+    """Nota de la cuenta: sin su texto (texto libre que puede nombrar a una persona; se lee en la cuenta)."""
+    return notifications.notify(db, _crm_targets(db, account.owner_staff_id), kind="crm_note", title=f"Nota nueva en la cuenta «{account.name}»", body=f"La escribió {_who(actor)}.",
+                                url=f"/crm/cuentas/{account.id}", exclude=_aid(actor))
+
+
 @_safe
 def crm_opportunity_assigned(db: Session, opp, actor) -> int:
     return notifications.notify(db, [opp.owner_staff_id], kind="crm_assigned_opp", title=f"Te asignaron la oportunidad «{opp.name}»", body=f"La asignó {_who(actor)}.",
@@ -151,9 +247,88 @@ def crm_opportunity_assigned(db: Session, opp, actor) -> int:
 
 
 @_safe
-def crm_opportunity_moved(db: Session, opp, stage_name: str, actor) -> int:
-    return notifications.notify(db, [opp.owner_staff_id], kind="crm_stage", title=f"«{opp.name}» pasó a «{stage_name}»", body=f"La movió {_who(actor)}.", url=f"/crm/oportunidades/{opp.id}",
-                                exclude=_aid(actor), mail=False)
+def crm_opportunity_saved(db: Session, opp, actor, changed: Optional[list] = None) -> int:
+    """Oportunidad nueva o datos editados (monto, fechas, descripción…). Al responsable que otra persona le asignó la oportunidad ya le llegó «Te asignaron»: no se le repite."""
+    url, who, aid = f"/crm/oportunidades/{opp.id}", _who(actor), _aid(actor)
+    if changed is None:
+        skip = [opp.owner_staff_id] if opp.owner_staff_id and opp.owner_staff_id != aid else []
+        return notifications.notify(db, _crm_targets(db, opp.owner_staff_id, event_id=opp.event_id, skip=skip), kind="crm_opportunity", title=f"Oportunidad nueva: «{opp.name}»",
+                                    body=_join(_account_name(db, opp.account_id), f"La creó {who}."), url=url, event_id=opp.event_id, exclude=aid)
+    keys = [k for k in changed if k in CRM_LABELS["opportunity"]]
+    if not keys:
+        return 0
+    skip = [opp.owner_staff_id] if keys == ["owner_staff_id"] else []
+    return notifications.notify(db, _crm_targets(db, opp.owner_staff_id, event_id=opp.event_id, skip=skip), kind="crm_opportunity", title=f"Cambiaron datos de la oportunidad «{opp.name}»",
+                                body=f"{crm_fields_line('opportunity', keys)}\nLo cambió {who}.", url=url, event_id=opp.event_id, exclude=aid)
+
+
+@_safe
+def crm_opportunity_moved(db: Session, opp, stage_name: str, actor, stage_kind: str = "open", new_event=None) -> int:
+    """Cambio de etapa; ganada/perdida con su propio título. `new_event`: el evento que se creó al ganarla (va en el mismo aviso)."""
+    who = _who(actor)
+    if stage_kind == "won":
+        title = f"Oportunidad ganada: «{opp.name}»"
+        body = _join(_account_name(db, opp.account_id), f"Se creó el evento «{new_event.name}» ({new_event.event_code})" if new_event is not None else "", f"La ganó {who}.")
+    elif stage_kind == "lost":
+        title = f"Oportunidad perdida: «{opp.name}»"
+        body = _join(f"Motivo: {(opp.lost_reason or '')[:200]}" if getattr(opp, "lost_reason", None) else "", f"La cerró {who}.")
+    else:
+        title, body = f"«{opp.name}» pasó a «{stage_name}»", f"La movió {who}."
+    return notifications.notify(db, _crm_targets(db, opp.owner_staff_id, event_id=opp.event_id), kind="crm_stage", title=title, body=body, url=f"/crm/oportunidades/{opp.id}",
+                                event_id=opp.event_id, exclude=_aid(actor))
+
+
+@_safe
+def crm_event_created(db: Session, opp, event: Event, actor) -> int:
+    """El evento se creó desde una oportunidad que ya estaba ganada (sin moverla de etapa); al ganarla, esto va dentro del aviso de «ganada»."""
+    return notifications.notify(db, _crm_targets(db, opp.owner_staff_id, event_id=event.id), kind="crm_event", title=f"Evento creado desde la oportunidad «{opp.name}»",
+                                body=_join(f"Evento «{event.name}» ({event.event_code})", f"Lo creó {_who(actor)}."), url=event_url(event), event_id=event.id, exclude=_aid(actor))
+
+
+def _quote_targets(db: Session, quote) -> tuple:
+    from app.models import CrmOpportunity
+    opp = db.get(CrmOpportunity, quote.opportunity_id) if quote.opportunity_id else None
+    ev = opp.event_id if opp is not None else None
+    return _crm_targets(db, quote.owner_staff_id, quote.created_by_id, opp.owner_staff_id if opp is not None else None, event_id=ev), ev
+
+
+@_safe
+def crm_quote_saved(db: Session, quote, actor, changed: Optional[list] = None, lines: bool = False) -> int:
+    """Cotización nueva (o versión nueva) o editada; `lines`: cambiaron sus productos."""
+    to, ev = _quote_targets(db, quote)
+    url = f"/crm/cotizaciones/{quote.id}"
+    if changed is None:
+        title = f"Cotización nueva {quote.number}" + (f" (versión {quote.version})" if (quote.version or 1) > 1 else "")
+        return notifications.notify(db, to, kind="crm_quote", title=title, body=_join((quote.title or "")[:200], _account_name(db, quote.account_id), f"La creó {_who(actor)}."), url=url,
+                                    event_id=ev, exclude=_aid(actor))
+    keys = [k for k in changed if k in CRM_LABELS["quote"]]
+    if not keys and not lines:
+        return 0
+    return notifications.notify(db, to, kind="crm_quote", title=f"Cambiaron la cotización {quote.number}", body=f"{crm_fields_line('quote', keys, ['Productos'] if lines else [])}\nLo cambió {_who(actor)}.",
+                                url=url, event_id=ev, exclude=_aid(actor))
+
+
+@_safe
+def crm_quote_stage(db: Session, quote, stage: str, actor) -> int:
+    if stage not in QUOTE_STAGE_WORDS:
+        return 0
+    to, ev = _quote_targets(db, quote)
+    return notifications.notify(db, to, kind="crm_quote", title=f"Cotización {quote.number} {QUOTE_STAGE_WORDS[stage]}", body=_join((quote.title or "")[:200], f"Lo hizo {_who(actor)}."),
+                                url=f"/crm/cotizaciones/{quote.id}", event_id=ev, exclude=_aid(actor))
+
+
+@_safe
+def crm_proforma_saved(db: Session, proforma, quote, actor, changed: Optional[list] = None) -> int:
+    to, ev = _quote_targets(db, quote)
+    url = f"/crm/cotizaciones/{quote.id}"
+    if changed is None:
+        return notifications.notify(db, to, kind="crm_proforma", title=f"Proforma {proforma.number} emitida (cotización {quote.number})", body=f"La emitió {_who(actor)}.", url=url, event_id=ev,
+                                    exclude=_aid(actor))
+    keys = [k for k in changed if k in CRM_LABELS["proforma"]]
+    if not keys:
+        return 0
+    return notifications.notify(db, to, kind="crm_proforma", title=f"Cambiaron la proforma {proforma.number}", body=f"{crm_fields_line('proforma', keys)}\nLo cambió {_who(actor)}.", url=url,
+                                event_id=ev, exclude=_aid(actor))
 
 
 @_safe
@@ -165,14 +340,49 @@ def crm_activity_assigned(db: Session, activity, actor) -> int:
                                 url=url, exclude=_aid(actor))
 
 
+def activity_url(activity) -> str:
+    if activity.opportunity_id:
+        return f"/crm/oportunidades/{activity.opportunity_id}"
+    if activity.account_id:
+        return f"/crm/cuentas/{activity.account_id}"
+    return "/crm/mi-dia"
+
+
 @_safe
-def crm_quote_stage(db: Session, quote, stage: str, actor) -> int:
-    words = {"aprobada": "aprobada", "rechazada": "rechazada", "enviada": "enviada al cliente"}
-    if stage not in words:
+def crm_activity_saved(db: Session, activity, what: str, actor, changed: Optional[list] = None, assigned_to_other: bool = False) -> int:
+    """what: created | edited | done | cancelled. Una actividad de tipo «nota» se avisa como nota nueva. `assigned_to_other`: a su responsable ya le llegó «… asignada» (no se le repite).
+    Al marcarla hecha va la observación resumida (200 caracteres)."""
+    from app.models import CrmAccount, CrmOpportunity
+    from app.reminders import ACTIVITY_WORDS, _hhmm
+    opp = db.get(CrmOpportunity, activity.opportunity_id) if activity.opportunity_id else None
+    acc = db.get(CrmAccount, activity.account_id) if activity.account_id else None
+    where = f"«{opp.name}»" if opp is not None else (f"la cuenta «{acc.name}»" if acc is not None else "")
+    skip = [activity.owner_staff_id] if assigned_to_other else []
+    to = _crm_targets(db, activity.owner_staff_id, opp.owner_staff_id if opp is not None else None, acc.owner_staff_id if acc is not None else None,
+                      event_id=opp.event_id if opp is not None else None, skip=skip)
+    who, word = _who(actor), ACTIVITY_WORDS.get(activity.kind, "Actividad")
+    common = {"url": activity_url(activity), "event_id": opp.event_id if opp is not None else None, "exclude": _aid(actor)}
+    if activity.kind == "note":
+        if what != "created":
+            return 0
+        return notifications.notify(db, to, kind="crm_note", title="Nota nueva" + (f" en {where}" if where else ""), body=_join((activity.subject or "")[:200], f"La escribió {who}."), **common)
+    if what == "created":
+        title, body = f"{word} nueva: {activity.subject}", _join(where, f"Para el {_hhmm(activity.due_at)}" if activity.due_at else "", f"La creó {who}.")
+    elif what == "edited":
+        keys = [k for k in (changed or []) if k in CRM_LABELS["activity"]]
+        if not keys:
+            return 0
+        title, body = f"{word} modificada: {activity.subject}", _join(where, f"{crm_fields_line('activity', keys)}\nLo cambió {who}.")
+    elif what == "done":
+        note = (activity.done_note or "").strip()
+        title = f"{word} hecha: {activity.subject}"
+        from app.crm.pipeline_rules import RESULTS
+        body = _join(where, f"Resultado: {RESULTS.get(activity.result, activity.result)}" if activity.result else "", f"Observación: {note[:200]}" if note else "", f"La marcó {who}.")
+    elif what == "cancelled":
+        title, body = f"{word} anulada: {activity.subject}", _join(where, f"La anuló {who}.")
+    else:
         return 0
-    to = [quote.created_by_id] + ([a for a in admins(db)] if stage == "aprobada" else [])
-    return notifications.notify(db, to, kind="crm_quote", title=f"Cotización {quote.number} {words[stage]}", body=(quote.title or "")[:200], url=f"/crm/cotizaciones/{quote.id}", exclude=_aid(actor),
-                                mail=stage == "aprobada")
+    return notifications.notify(db, to, kind="crm_task", title=title, body=body, **common)
 
 
 @_safe

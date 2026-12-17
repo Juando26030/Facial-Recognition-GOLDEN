@@ -5,10 +5,10 @@ from typing import Optional
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from app import audit_actions
+from app import audit_actions, notify_hooks
 from app.crm import doc_assets, quote_free, quote_layout, quote_pdf, quotes as svc
 from app.database import get_db
-from app.models import CrmAccount, CrmProforma, StaffUser
+from app.models import CrmAccount, CrmProforma, CrmQuote, StaffUser
 from app.routers import crm as crm_router
 from app.routers.crm import _run, admin_staff, view_staff
 from app.storage import get_storage
@@ -281,6 +281,7 @@ def create_quote(data: dict = Body(...), db: Session = Depends(get_db), staff: S
     def work():
         q = svc.create_quote(db, staff, data)
         audit_actions.record(db, staff, "create", "crm_quote", q.id, f"Cotización {q.number}")
+        notify_hooks.crm_quote_saved(db, q, staff)          # 17-dic-2026: avisos de lo que se llena en el CRM
         return svc.quote_detail(db, q)
     return _run(db, work)
 
@@ -292,7 +293,20 @@ def get_quote(quote_id: int, db: Session = Depends(get_db), staff: StaffUser = D
 
 @router.put("/quotes/{quote_id}")
 def update_quote(quote_id: int, data: dict = Body(...), db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    return _run(db, lambda: svc.quote_detail(db, svc.update_quote(db, staff, svc.get_quote(db, quote_id), data, _expected(data))))
+    def work():
+        q = svc.get_quote(db, quote_id)
+        before, lines_before = notify_hooks.crm_snapshot(q, "quote"), _lines_sig(db, q.id)
+        svc.update_quote(db, staff, q, data, _expected(data))
+        notify_hooks.crm_quote_saved(db, q, staff, notify_hooks.crm_changed(before, q, "quote"), lines=_lines_sig(db, q.id) != lines_before)
+        return svc.quote_detail(db, q)
+    return _run(db, work)
+
+
+def _lines_sig(db: Session, quote_id: int) -> list:
+    """Las líneas como texto comparable (para saber si de verdad cambiaron los productos al guardar)."""
+    def n(v):
+        return "" if v is None else f"{float(v):.4f}"          # 2 y 2.00 son lo mismo
+    return [(ln.product_id, ln.name, ln.description or "", n(ln.qty), n(ln.unit_price), n(ln.discount_percent), n(ln.tax_percent)) for ln in svc.lines_of(db, quote_id)]
 
 
 @router.post("/quotes/{quote_id}/stage")
@@ -302,7 +316,11 @@ def quote_stage(quote_id: int, data: dict = Body(...), db: Session = Depends(get
 
 @router.post("/quotes/{quote_id}/new-version")
 def quote_new_version(quote_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
-    return _run(db, lambda: svc.quote_detail(db, svc.new_version(db, staff, svc.get_quote(db, quote_id))))
+    def work():
+        nq = svc.new_version(db, staff, svc.get_quote(db, quote_id))
+        notify_hooks.crm_quote_saved(db, nq, staff)
+        return svc.quote_detail(db, nq)
+    return _run(db, work)
 
 
 @router.post("/quotes/{quote_id}/archive")
@@ -361,8 +379,10 @@ def list_proformas(account_id: Optional[int] = None, status: str = "", page: int
 @router.post("/quotes/{quote_id}/proforma")
 def create_proforma(quote_id: int, data: dict = Body(default={}), db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
-        p = svc.create_proforma(db, staff, svc.get_quote(db, quote_id), data)
+        q = svc.get_quote(db, quote_id)
+        p = svc.create_proforma(db, staff, q, data)
         audit_actions.record(db, staff, "create", "crm_proforma", p.id, f"Proforma {p.number}")
+        notify_hooks.crm_proforma_saved(db, p, q, staff)
         acc = db.get(CrmAccount, p.account_id)
         return svc.serialize_proforma(p, acc.name if acc else None)
     return _run(db, work)
@@ -372,7 +392,11 @@ def create_proforma(quote_id: int, data: dict = Body(default={}), db: Session = 
 def update_proforma(proforma_id: int, data: dict = Body(...), db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         p = svc._get(db, CrmProforma, proforma_id, "Proforma")
+        before = notify_hooks.crm_snapshot(p, "proforma")
         svc.update_proforma(db, staff, p, data, _expected(data))
+        q = db.get(CrmQuote, p.quote_id)
+        if q is not None:
+            notify_hooks.crm_proforma_saved(db, p, q, staff, notify_hooks.crm_changed(before, p, "proforma"))
         acc = db.get(CrmAccount, p.account_id)
         return svc.serialize_proforma(p, acc.name if acc else None)
     return _run(db, work)

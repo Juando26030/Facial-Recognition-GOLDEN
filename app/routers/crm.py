@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app import audit_actions
+from app import audit_actions, notify_hooks
 from app.auth import require_platform_role
 from app.crm import ACCOUNT_STATUSES, accounts as svc, crm_enabled
 from app.crm.codes import CodeCounterNotReady
@@ -135,6 +135,7 @@ def list_accounts(q: str = "", status: str = "", owner_id: Optional[int] = None,
 def create_account(data: AccountIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         account = svc.create_account(db, staff, _fields(data, ("confirm_duplicate", "updated_at")), confirm_duplicate=data.confirm_duplicate)
+        notify_hooks.crm_account_saved(db, account, staff)          # 17-dic-2026: avisos de lo que se llena en el CRM
         return svc.serialize_account(account, None, detail=True)
     return _run(db, work)
 
@@ -151,7 +152,9 @@ def get_account(account_id: int, db: Session = Depends(get_db), staff: StaffUser
 def update_account(account_id: int, data: AccountIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         account = svc.get_account(db, account_id)
+        before = notify_hooks.crm_snapshot(account, "account")
         svc.update_account(db, staff, account, _fields(data, ("confirm_duplicate", "updated_at")), data.updated_at)
+        notify_hooks.crm_account_saved(db, account, staff, notify_hooks.crm_changed(before, account, "account"))
         return svc.serialize_account(account, svc.primary_of(db, account.id), detail=True)
     return _run(db, work)
 
@@ -215,7 +218,9 @@ def list_contacts(account_id: int, archived: bool = False, db: Session = Depends
 def create_contact(account_id: int, data: ContactIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         account = svc.get_account(db, account_id)
-        return svc.serialize_contact(svc.create_contact(db, staff, account, _fields(data, ("make_primary", "updated_at")), make_primary=data.make_primary))
+        contact = svc.create_contact(db, staff, account, _fields(data, ("make_primary", "updated_at")), make_primary=data.make_primary)
+        notify_hooks.crm_contact_saved(db, contact, account, staff)
+        return svc.serialize_contact(contact)
     return _run(db, work)
 
 
@@ -223,7 +228,10 @@ def create_contact(account_id: int, data: ContactIn, db: Session = Depends(get_d
 def update_contact(contact_id: int, data: ContactIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
         contact = svc.get_contact(db, contact_id)
-        return svc.serialize_contact(svc.update_contact(db, staff, contact, _fields(data, ("make_primary", "updated_at")), data.updated_at))
+        before = notify_hooks.crm_snapshot(contact, "contact")
+        svc.update_contact(db, staff, contact, _fields(data, ("make_primary", "updated_at")), data.updated_at)
+        notify_hooks.crm_contact_saved(db, contact, contact.account, staff, notify_hooks.crm_changed(before, contact, "contact"))
+        return svc.serialize_contact(contact)
     return _run(db, work)
 
 
@@ -289,7 +297,9 @@ def list_notes(account_id: int, db: Session = Depends(get_db), staff: StaffUser 
 @router.post("/accounts/{account_id}/notes")
 def add_note(account_id: int, data: NoteIn, db: Session = Depends(get_db), staff: StaffUser = Depends(view_staff)):
     def work():
-        note = svc.add_note(db, staff, svc.get_account(db, account_id), data.body, data.contact_id)
+        account = svc.get_account(db, account_id)
+        note = svc.add_note(db, staff, account, data.body, data.contact_id)
+        notify_hooks.crm_note_added(db, account, staff)
         return {"id": note.id, "contact_id": note.contact_id, "kind": note.kind, "body": note.body, "author": staff.full_name, "created_at": note.created_at.isoformat()}
     return _run(db, work)
 

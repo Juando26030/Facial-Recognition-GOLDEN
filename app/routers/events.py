@@ -106,6 +106,8 @@ class EventIn(BaseModel):
     super_event_id: Optional[int] = None  # superevento al que pertenece (2026-09-23: también se elige al CREAR el evento)
     event_type_id: Optional[int] = None  # Fase 10 (C): «Categoría (tipo de evento)» (app/routers/event_types.py); sin valor = «Sin categoría»
     notes: Optional[str] = None
+    uniform_kind: Optional[str] = None    # 0190: «Uniforme» (traje_negro | informal | otra); lo valida la plantilla (event_template.clean_uniform)
+    uniform_note: Optional[str] = None
     # Interruptores: la MISMA columna que cambia «Parámetros del evento» (una sola fuente de datos). Sin valor = no se toca (queda apagado, como siempre).
     facial_enabled: Optional[bool] = None
     aceptar_enabled: Optional[bool] = None
@@ -144,6 +146,8 @@ class EventUpdate(BaseModel):
     bandana_color: Optional[str] = None
     bandana_color_name: Optional[str] = None
     notes: Optional[str] = None
+    uniform_kind: Optional[str] = None    # 0190: si llega uno de los dos, se validan juntos (event_template_svc.clean_uniform_edit); vacíos = quitar el uniforme
+    uniform_note: Optional[str] = None
     status: Optional[str] = None
     state_id: Optional[int] = None          # estado configurable (docs/18); al elegirlo, `status` pasa a su estado base
     review_detail: Optional[bool] = None          # 0143: «Revisar el detalle»
@@ -180,6 +184,7 @@ def _serialize(e: Event) -> dict:
         "inventory_staff_id": e.inventory_staff_id, "inventory_name": (e.inventory_staff.full_name or e.inventory_staff.username) if e.inventory_staff else None,
         "bandana_color": e.bandana_color,
         "bandana_color_name": e.bandana_color_name,
+        "uniform_kind": e.uniform_kind, "uniform_note": e.uniform_note,          # 0190: «Uniforme»
         "created_at": e.created_at.isoformat() if e.created_at else None,
         "data_archived": e.data_archived_at is not None, "data_archived_at": e.data_archived_at.isoformat() if e.data_archived_at else None, "archived": e.archived_at is not None, "archived_at": e.archived_at.isoformat() if e.archived_at else None, "archived_auto": e.archived_at is not None and e.archived_by_id is None,
         "local": event_lease.serialize(e),          # Fase 6: «en servidor local» (solo lectura en la nube) y última subida
@@ -337,18 +342,23 @@ def list_events(
 
 
 @router.get("/events/export.xlsx")
-def export_events_xlsx(desde: str = "", hasta: str = "", estado: str = "", archivados: bool = False, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("admin"))):
-    """Excel consolidado de eventos (16-dic-2026, app/events_xlsx.py): todos los que el usuario ve o los que toquen el rango de fechas elegido, con todo lo configurado de cada uno.
+def export_events_xlsx(desde: str = "", hasta: str = "", estado: str = "", archivados: bool = False, ids: str = "", db: Session = Depends(get_db),
+                       staff: StaffUser = Depends(require_role("admin"))):
+    """Excel consolidado de eventos (16-dic-2026, app/events_xlsx.py): todos los que el usuario ve o los que toquen el rango de fechas elegido, con la información general de cada uno.
+    17-dic-2026: `ids` = eventos elegidos (separados por comas, máximo 500; solo los que el usuario ve): con ellos no cuentan el rango, el estado ni los archivados.
     Solo administradores. La auditoría guarda el rango y el NÚMERO de eventos, nunca datos. Va ANTES de las rutas `/events/{event_id}`."""
     from app import events_xlsx, heavy, report_limits
     from app.timeutil import to_local
     report_limits.check(db, staff)
     try:
-        first, last = events_xlsx.parse_date(desde, "desde"), events_xlsx.parse_date(hasta, "hasta")
-        wb, n = events_xlsx.build(db, scope_events_query(db.query(Event), staff), staff.full_name or staff.username, desde=first, hasta=last, estado=estado, include_archived=archivados)
+        chosen = events_xlsx.parse_ids(ids)
+        first, last = (None, None) if chosen else (events_xlsx.parse_date(desde, "desde"), events_xlsx.parse_date(hasta, "hasta"))
+        wb, n = events_xlsx.build(db, scope_events_query(db.query(Event), staff), staff.full_name or staff.username, desde=first, hasta=last, estado=estado, include_archived=archivados,
+                                  ids=chosen)
     except events_xlsx.ReportError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    audit_actions.record(db, staff, "export", "events_export_xlsx", 0, None, f"{n} eventos, {first or '-'} a {last or '-'}")
+    detail = f"{n} eventos elegidos" if chosen else f"{n} eventos, {first or '-'} a {last or '-'}"
+    audit_actions.record(db, staff, "export", "events_export_xlsx", 0, None, detail)
     report_limits.done(db, staff)
     response = heavy.workbook_response(wb, f"eventos_{to_local(utcnow()).strftime('%Y%m%d')}.xlsx")
     response.headers["Cache-Control"] = "no-store"
@@ -530,7 +540,7 @@ def create_event(
         if sup.archived_at is not None:
             raise HTTPException(status_code=400, detail="El superevento está archivado: restáuralo para asignarle eventos")
 
-    event_data = data.dict(exclude={"extra", "contacts", *event_tpl.SWITCH_KEYS})
+    event_data = data.dict(exclude={"extra", "contacts", "uniform_kind", "uniform_note", *event_tpl.SWITCH_KEYS})          # el uniforme llega ya validado en prepared["columns"]
     event_data["commercial_staff_id"] = commercial_id
     event_data.setdefault("accept_no_birth_mode", "require_personal_link")      # D5: los eventos nuevos exigen el enlace personal si la base no trae fecha de nacimiento (los existentes quedan en 'any'; se cambia en Parámetros)
     event_data["pledge_enabled"] = True          # Fase 4: todo evento nuevo EXIGE el compromiso digital de sus digitadores (se puede apagar en «Usuarios temporales»); los existentes no cambian
@@ -688,6 +698,9 @@ def update_event(
     _validate_event_dates(effective_start, effective_end, effective_setup)
 
     extra_patch = event_template_svc.merge_extra(db, event.get_extra(), data.extra) if data.extra is not None else None      # valida ANTES de tocar nada
+    uniform = None
+    if "uniform_kind" in sent or "uniform_note" in sent:          # 0190: los dos se validan juntos (lo que no llega conserva lo guardado)
+        uniform = event_template_svc.clean_uniform_edit(db, sent.get("uniform_kind", event.uniform_kind), sent.get("uniform_note", event.uniform_note))
     history_before = event_history.snapshot(db, event)          # Fase 5: historial por campo (se compara con lo que quede abajo, en el mismo commit)
     if moving:          # en la MISMA transacción que el resto del cambio: si algo falla, no queda nada a medias
         try:
@@ -697,8 +710,10 @@ def update_event(
             raise HTTPException(status_code=400, detail=str(exc))
         audit_actions.record(db, staff, "people_move", "event", event.id, event.name,
                              f"{moved['kind']}: {moved['people']} personas, {moved['copied']} copiadas, {moved['merged']} fusionadas, {moved['faces']} con rostro")
-    for field, value in data.dict(exclude_unset=True, exclude={"extra", "super_event_id", "confirm_people_move"}).items():
+    for field, value in data.dict(exclude_unset=True, exclude={"extra", "super_event_id", "confirm_people_move", "uniform_kind", "uniform_note"}).items():
         setattr(event, field, value)
+    if uniform is not None:
+        event.uniform_kind, event.uniform_note = uniform
     if extra_patch is not None:
         event.set_extra(extra_patch)
     if new_state is not None:

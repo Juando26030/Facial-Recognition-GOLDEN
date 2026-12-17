@@ -10,3 +10,15 @@
 .gw-export__actions .gw-btn { white-space: nowrap; }
 .gw-export__check { grid-column: 1 / -1; }
 @media (max-width: 768px) { .gw-export__actions .gw-btn { flex: 1 1 auto; } }
+/* 17-dic-2026: elegir eventos concretos para el Excel (buscador con casillas). */
+.gw-export__pick { display: grid; gap: var(--gw-sp-2); margin-bottom: var(--gw-sp-3); }
+.gw-export__list { max-height: 13rem; overflow-y: auto; border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); background: var(--gw-bg); padding: var(--gw-sp-1) var(--gw-sp-2); }
+.gw-export__list > .gw-hint { margin: var(--gw-sp-2) 0; }
+.gw-export__item { display: flex; align-items: flex-start; gap: var(--gw-sp-2); padding: var(--gw-sp-1) 0; cursor: pointer; min-width: 0; }
+.gw-export__item input { flex: none; margin-top: 0.2em; }
+.gw-export__item span { min-width: 0; overflow-wrap: anywhere; }
+.gw-export__item small { color: var(--gw-text-muted); }
+.gw-export__pickfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gw-sp-2); }
+.gw-export__pickfoot .gw-hint { margin: 0; flex: 1 1 12rem; }
+.gw-export__grid.is-off { opacity: 0.55; }
+.gw-menu__panel a.gw-menu__item { text-decoration: none; color: inherit; white-space: normal; }          /* «Excel de este evento» es un enlace dentro del menú «Más acciones» */

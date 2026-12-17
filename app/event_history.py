@@ -127,6 +127,7 @@ def snapshot(db: Session, event: Event) -> dict:
     etype = db.get(EventType, event.event_type_id) if event.event_type_id else None
     snap["event_type_id"] = etype.name if etype is not None else (f"#{event.event_type_id}" if event.event_type_id else None)          # Fase 10 (C): categoría (tipo de evento), con su nombre
     snap["bandana"] = " ".join(x for x in ((event.bandana_color_name or "").strip(), (event.bandana_color or "").strip()) if x) or None
+    snap["uniform"] = et.uniform_text(getattr(event, "uniform_kind", None), getattr(event, "uniform_note", None)) or None          # 0190: «Uniforme», legible
     state = db.get(EventState, event.state_id) if event.state_id else None
     snap["state_id"] = state.name if state is not None else event.status
     for sw in et.SWITCH_KEYS:

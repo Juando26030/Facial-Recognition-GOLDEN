@@ -149,6 +149,7 @@ def test_the_board_and_the_detail_cost_a_fixed_number_of_statements(client, fact
     acc = new_account(client)
     for i in range(30):
         _opp(client, acc["id"], f"Op {i}", amount="1000")
+    detail_id = _opp(client, acc["id"], "Detalle")["id"]          # se crea ANTES de medir: la ficha se mide sola (crear también avisa, 17-dic-2026)
     seen = []
     def listener(conn, cursor, statement, *args):
         if statement.lstrip().upper().startswith("SELECT"):
@@ -158,7 +159,7 @@ def test_the_board_and_the_detail_cost_a_fixed_number_of_statements(client, fact
         client.get("/api/crm/opportunities/board")
         board_n = len(seen)
         seen.clear()
-        client.get(f"/api/crm/opportunities/{_opp(client, acc['id'], 'Detalle')['id']}")
+        client.get(f"/api/crm/opportunities/{detail_id}")
         detail_n = len(seen)
     finally:
         event.remove(engine, "before_cursor_execute", listener)

@@ -44,6 +44,8 @@
               <div class="gw-field"><label class="gw-label" for="eeNotes">Observaciones</label><input class="gw-input" type="text" id="eeNotes" name="notes"></div>
               <div class="gw-field"><label class="gw-check" for="eeReview"><input type="checkbox" id="eeReview" name="review_detail"> <span class="gw-choice__text">Revisar el detalle</span></label><p class="gw-hint">Si lo marcas, en el calendario sale un triángulo rojo con «!» para que el equipo lea lo que dejaste en este evento.</p></div>
             </div>
+            {# Uniforme (0190): el mismo control de «Nuevo evento» (event-field-render.js, tipo «uniform»); va en «Datos del evento» (abierto: nada importante en un grupo plegado), se pinta al abrir y viaja como uniform_kind/uniform_note solo si cambió. #}
+            <div id="eeUniformHost"></div>
           </div>
         </details>
 
@@ -395,6 +397,24 @@
     workdayField.hidden = !(inCreation || inCalendar) || !workdayRefresh;
     if (f) document.getElementById('eeWorkdayLabel').firstChild.textContent = f.title + ' ';
     if (workdayRefresh) workdayRefresh();
+  }
+  /* Uniforme (0190): campo base de la plantilla con su propio control (tres opciones + observaciones). */
+  const uniformHost = document.getElementById('eeUniformHost');
+  let uniformField = null;
+  if (EF) EF.bind(uniformHost, {});
+  function paintUniform(ev, tpl) {
+    const f = tpl && (tpl.fields || []).find((x) => x.key === 'uniform' && !x.retired);
+    uniformField = EF ? Object.assign({ key: 'uniform', type: 'uniform', title: 'Uniforme', required: false, help: '' }, f || {}) : null;
+    uniformHost.innerHTML = uniformField ? EF.renderField(uniformField, { value: EF.valueOf(uniformField, ev), ctx: { idPrefix: 'eeu' } }) : '';
+  }
+  /* {} si no cambió; {uniform_kind, uniform_note} si cambió; {error} si está mal. Un obligatorio que el evento viejo nunca tuvo no bloquea (igual que los personalizados). */
+  function collectUniform() {
+    if (!uniformField) return {};
+    const v = EF.readField(uniformField, uniformHost), before = EF.valueOf(uniformField, current || {});
+    if (EF.sameValue(v && v.kind ? { kind: v.kind, note: v.note || '' } : null, before)) return {};
+    const msg = EF.validateValue(Object.assign({}, uniformField, { required: !!uniformField.required && !!before }), v);
+    if (msg) { const first = uniformHost.querySelector('input, textarea'); if (first) first.focus(); return { error: msg }; }
+    return { uniform_kind: v && v.kind ? v.kind : null, uniform_note: v && v.kind && v.note ? v.note : null };
   }
   function renderExtra(ev, tpl) {
     Object.keys(extraFields).forEach((k) => delete extraFields[k]);
@@ -836,6 +856,7 @@
     form.bandana_color.value = ev.bandana_color || DEFAULT_BANDANA;
     form.bandana_color_name.value = ev.bandana_color_name || '';
     renderExtra(ev, tpl);
+    paintUniform(ev, tpl);
     paintWorkday(tpl);
     paintHistory(ev);
     mountInventory(ev);
@@ -910,6 +931,10 @@
     const eventId = payload.event_id;
     delete payload.event_id;
     payload.review_detail = form.review_detail.checked;          // una casilla sin marcar no viaja en FormData: se manda el Sí/No explícito
+    Object.keys(payload).forEach((k) => { if (k.indexOf('eeu_') === 0) delete payload[k]; });          // las opciones del uniforme (radios) no son columnas: van por collectUniform
+    const uni = collectUniform();
+    if (uni.error) { setStatus('error', uni.error); showToast(uni.error, 'error'); return; }
+    Object.assign(payload, uni);
     payload.super_event_id = payload.super_event_id ? parseInt(payload.super_event_id, 10) : null;
     if (typeSel.dataset.loaded) payload.event_type_id = payload.event_type_id ? parseInt(payload.event_type_id, 10) : null; else delete payload.event_type_id;
 

@@ -137,7 +137,7 @@ def test_pure_params_layout_assets():
     assert "js/params-layout.js" in tpl and "data-gw-fieldscroll" in tpl
     css = _read("static", "css", "parametros.css")
     block = css[css.index("Parámetros · diseño (15-dic-2026"):]
-    assert "position: sticky; top: 0" in block and "left: 0" in block and "max-height" in block and "@media (max-width: 640px)" in block
+    assert "position: sticky; top: var(--gw-fs-head, 0px)" in block and "left: 0" in block          # 17-dic: el encabezado baja con la página (params-layout.js) and "max-height" in block and "@media (max-width: 640px)" in block
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", block), "sin colores sueltos"
 
 

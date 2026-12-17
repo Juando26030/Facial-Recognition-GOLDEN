@@ -215,20 +215,37 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
 }
 
 /* B) Tabla «Campos de la persona»: caja con altura máxima y las DOS barras dentro (no hay que bajar al final de la página); encabezados pegados arriba; las dos primeras columnas
-   (mover y nombre del campo) pegadas a la izquierda. Funciona con cualquier número de columnas: solo mira la 1.ª y la 2.ª. */
+   (mover y nombre del campo) pegadas a la izquierda. Funciona con cualquier número de columnas: solo mira la 1.ª y la 2.ª.
+   17-dic-2026 (Juan David: «que el nombre de la columna siempre se mantenga aunque yo baje, y el nombre de la fila también»): la caja cabe ENTRE la cabecera fija del sitio y la barra
+   «Guardar» (--gw-fs-top / --gw-fs-bottom, los mide params-layout.js) y, si la página baja tanto que el borde de arriba de la caja queda debajo de la cabecera, los encabezados bajan
+   con ella (--gw-fs-head). La tabla lleva data-gw-sticky="off": la copia flotante global (gw-sticky-head.js) no sabía de la columna fija y la tapaba. */
 .gw-scrollbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-2); margin-bottom: var(--gw-sp-2); }
 .gw-scrollbar[hidden] { display: none; }
 .gw-scrollbar .gw-hint { margin: 0; }
-.gw-fieldscroll { max-height: min(75vh, 52rem); overflow: auto; }
+.gw-fieldscroll { max-height: max(20rem, calc(100dvh - var(--gw-fs-top, 0px) - var(--gw-fs-bottom, 0px) - var(--gw-sp-6))); overflow: auto; }
 .gw-fieldscroll:focus-visible { outline: 3px solid var(--gw-focus); outline-offset: 2px; }
 .gw-fieldscroll .gw-table--fields { border-collapse: separate; border-spacing: 0; }
 .gw-fieldscroll .gw-table--fields tbody td { border-bottom: 1px solid var(--gw-border); }
 @media (min-width: 641px) {
-  .gw-fieldscroll .gw-table--fields thead th { position: sticky; top: 0; z-index: 3; background: var(--gw-surface-2); box-shadow: 0 1px 0 var(--gw-border-strong); }
+  .gw-fieldscroll .gw-table--fields thead th { position: sticky; top: var(--gw-fs-head, 0px); z-index: 3; vertical-align: bottom; white-space: normal; background: var(--gw-surface-2); color: var(--gw-text); box-shadow: inset 0 -2px 0 var(--gw-border-strong); }
+  .gw-fieldscroll .gw-table--fields thead th:nth-child(n+3) { min-width: 7.5rem; }          /* «Tipo de campo», «Gráfico»…: el título en 1-2 renglones, no partido letra a letra */
+  .gw-fieldscroll .gw-table--fields :is(th, td):nth-child(2) { min-width: 13rem; }          /* el nombre del campo se lee entero */
+  .gw-fieldscroll .gw-table--fields :is(th, td):nth-child(7), .gw-fieldscroll .gw-table--fields :is(th, td):nth-child(8) { min-width: 11rem; }          /* Caracteres y Tipo: la opción elegida se lee */
+  .gw-fieldscroll .gw-table--fields thead th { padding-block: var(--gw-sp-2); }
+  .gw-fieldscroll .gw-table--fields thead th .gw-help { vertical-align: middle; }
   .gw-fieldscroll .gw-table--fields th:nth-child(1), .gw-fieldscroll .gw-table--fields td:nth-child(1) { position: sticky; left: 0; z-index: 2; width: 3rem; min-width: 3rem; max-width: 3rem; background: var(--gw-surface); }
-  .gw-fieldscroll .gw-table--fields th:nth-child(2), .gw-fieldscroll .gw-table--fields td:nth-child(2) { position: sticky; left: 3rem; z-index: 2; background: var(--gw-surface); box-shadow: 1px 0 0 var(--gw-border-strong); }
+  .gw-fieldscroll .gw-table--fields th:nth-child(2), .gw-fieldscroll .gw-table--fields td:nth-child(2) { position: sticky; left: 3rem; z-index: 2; background: var(--gw-surface); box-shadow: inset -2px 0 0 var(--gw-border-strong); }
+  /* esquina (encabezado de «Mover» y de «Campo»): por encima de las dos cosas pegadas */
   .gw-fieldscroll .gw-table--fields thead th:nth-child(1), .gw-fieldscroll .gw-table--fields thead th:nth-child(2) { z-index: 4; background: var(--gw-surface-2); }
-  .gw-fieldscroll .gw-table--fields tbody tr:hover > td:nth-child(-n+2) { background: var(--gw-surface-2); }
+  .gw-fieldscroll .gw-table--fields thead th:nth-child(2) { box-shadow: inset -2px 0 0 var(--gw-border-strong), inset 0 -2px 0 var(--gw-border-strong); }
+  /* con la tabla corrida a la derecha, la columna fija proyecta una sombra: se lee que lo de la derecha pasa POR DEBAJO */
+  .gw-fieldscroll.gw-fieldscroll--x .gw-table--fields :is(th, td):nth-child(2) { box-shadow: inset -2px 0 0 var(--gw-border-strong), var(--gw-sp-2) 0 var(--gw-sp-3) calc(-1 * var(--gw-sp-1)) color-mix(in srgb, var(--gw-text) 22%, transparent); }
+  .gw-fieldscroll.gw-fieldscroll--x .gw-table--fields thead th:nth-child(2) { box-shadow: inset -2px 0 0 var(--gw-border-strong), inset 0 -2px 0 var(--gw-border-strong), var(--gw-sp-2) 0 var(--gw-sp-3) calc(-1 * var(--gw-sp-1)) color-mix(in srgb, var(--gw-text) 22%, transparent); }
+  /* fila bajo el cursor o con el foco: toda la fila se marca (también las celdas fijas) y la de foco lleva una raya dorada a la izquierda */
+  .gw-fieldscroll .gw-table--fields tbody tr:hover > td, .gw-fieldscroll .gw-table--fields tbody tr:hover > td:nth-child(-n+2) { background: var(--gw-surface-2); }
+  .gw-fieldscroll .gw-table--fields tbody tr:focus-within > td, .gw-fieldscroll .gw-table--fields tbody tr:focus-within > td:nth-child(-n+2) { background: var(--gw-info-bg); }
+  .gw-fieldscroll .gw-table--fields tbody tr:focus-within > td:nth-child(1) { box-shadow: inset var(--gw-sp-1) 0 0 var(--gw-gold-1); }
+  .gw-fieldscroll .gw-table--fields tbody tr:focus-within > td:nth-child(2) .cfg-label { font-weight: var(--gw-fw-bold); }
   .gw-fieldscroll .gw-table--fields tbody tr.dragging > td:nth-child(-n+2) { background: var(--gw-warn-bg); }
 }
 
@@ -241,6 +258,10 @@ body.gw-parametros { background: var(--gw-bg); color: var(--gw-text); }
   .gw-fieldscroll .gw-table--fields td.gw-drag { display: flex; align-items: center; gap: var(--gw-sp-2); }
   .gw-fieldscroll .gw-table--fields td.gw-drag::after { content: "Arrastra para cambiar el orden"; font-size: var(--gw-fs-sm); color: var(--gw-text-muted); }
   .gw-fieldscroll .gw-table--fields tbody td { border-bottom: 0; }
+  /* 17-dic-2026: el nombre del campo queda pegado arriba mientras se recorre SU tarjeta (al bajar siempre se sabe qué campo se está editando) */
+  .gw-fieldscroll .gw-table--fields tbody td:nth-child(2) { position: sticky; top: var(--gw-fs-top, 0px); z-index: 2; background: inherit;          /* el mismo fondo de su tarjeta (opaco) */
+     border-bottom: 1px solid var(--gw-border); box-shadow: 0 var(--gw-sp-1) var(--gw-sp-2) calc(-1 * var(--gw-sp-1)) color-mix(in srgb, var(--gw-text) 18%, transparent); }
+  .gw-fieldscroll .gw-table--fields tbody tr:focus-within { border-color: var(--gw-gold-1); }
   .gw-scrollbar { display: none; }
 }
 

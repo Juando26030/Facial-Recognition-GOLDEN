@@ -73,6 +73,7 @@
    "commercial_staff_id",
    "super_event_id",
    "bandana",
+   "uniform",
    "notes"
   ],
   "currencies": [
@@ -284,6 +285,11 @@
     "creatable": false,
     "label": "Categoría (tipo de evento)",
     "type": "event_type"
+   },
+   {
+    "creatable": false,
+    "label": "Uniforme",
+    "type": "uniform"
    }
   ],
   "zones": [
@@ -347,6 +353,7 @@
     "id": "revisa",
     "keys": [
      "bandana",
+     "uniform",
      "notes",
      "sw_review_detail"
     ],
@@ -566,6 +573,16 @@
    "retired": false,
    "title": "Color de pañoleta",
    "type": "bandana_colors"
+  },
+  {
+   "config": {},
+   "help": "¿Cómo es el uniforme del personal? Elige una opción y escribe los detalles.",
+   "key": "uniform",
+   "options": [],
+   "required": false,
+   "retired": false,
+   "title": "Uniforme",
+   "type": "uniform"
   },
   {
    "config": {

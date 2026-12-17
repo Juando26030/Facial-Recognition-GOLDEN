@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/p-clientes.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-reportes-excel.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-compacto-eventos.css') }}">
+    {% if staff_role in ("admin", "super_admin") %}<script src="{{ url_for('static', path='js/eventos-export.js') }}" defer></script>{% endif %}
     <script src="{{ url_for('static', path='js/toast.js') }}"></script>
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/revert-event.js') }}"></script>
@@ -61,7 +62,15 @@
   <details class="gw-export" id="evExport">
     <summary class="gw-btn gw-btn--secondary gw-btn--sm" title="Descargar Excel de eventos">{{ ic('download', 'gw-icon--sm') }} Descargar Excel de eventos</summary>
     <form class="gw-export__panel" method="get" action="/api/events/export.xlsx" aria-label="Descargar el Excel de eventos">
-      <p class="gw-hint">Baja todos los eventos con todo lo que se configuró de cada uno. Si eliges fechas, trae los eventos que ocurren dentro de ese rango; si las dejas vacías, trae todos.</p>
+      <p class="gw-hint">Baja la información general de los eventos: sus datos, el resumen de sus reportes y los recursos que llevan. Si eliges fechas, trae los eventos que ocurren dentro de ese rango; si las dejas vacías, trae todos.</p>
+      <div class="gw-export__pick" id="exPick">
+        <label class="gw-label" for="exPickSearch">Eventos concretos (opcional)</label>
+        <input class="gw-input" type="search" id="exPickSearch" placeholder="Busca por nombre o código" autocomplete="off" aria-controls="exPickList">
+        <div class="gw-export__list" id="exPickList" role="group" aria-label="Eventos para el Excel"><p class="gw-hint">Cargando eventos…</p></div>
+        <div class="gw-export__pickfoot"><p class="gw-hint" id="exPickCount" aria-live="polite">Si eliges eventos aquí, salen solo esos y no cuentan las fechas, el estado ni «archivados».</p>
+          <button type="button" class="gw-btn gw-btn--ghost gw-btn--sm" id="exPickClear" hidden>Quitar selección</button></div>
+        <input type="hidden" name="ids" id="exIds" value="">
+      </div>
       <div class="gw-export__grid">
         <div class="gw-field"><label class="gw-label" for="exDesde">Desde</label><input class="gw-input" type="date" id="exDesde" name="desde"></div>
         <div class="gw-field"><label class="gw-label" for="exHasta">Hasta</label><input class="gw-input" type="date" id="exHasta" name="hasta"></div>
@@ -160,6 +169,7 @@ function moreMenu(e) {
   if (CAN_REVERT && e.status === "en_proceso") items.push(`<button type="button" class="gw-menu__item" data-revert-event="${e.id}" title="Devolver el evento a Creado (no se borra nada)">${icon("undo", "gw-icon--sm")} Devolver a Creado</button>`);
   if (CAN_REVERT && !e.archived && e.status === "finalizado") items.push(`<button type="button" class="gw-menu__item" data-archive-event="${e.id}" data-event-name="${esc(e.name)}" title="Lo oculta de las listas; no borra nada y se puede restaurar">${icon("lock", "gw-icon--sm")} Archivar evento</button>`);
   if (CAN_REVERT && e.archived && (!e.archived_auto || STAFF_ROLE === "super_admin")) items.push(`<button type="button" class="gw-menu__item" data-restore-event="${e.id}" data-event-name="${esc(e.name)}">${icon("undo", "gw-icon--sm")} Restaurar evento</button>`);
+  if (STAFF_ROLE === "admin" || STAFF_ROLE === "super_admin") items.push(`<a class="gw-menu__item" href="/api/events/export.xlsx?ids=${encodeURIComponent(e.id)}" download rel="nofollow" title="Información general del evento, el resumen de sus reportes y sus recursos">${icon("download", "gw-icon--sm")} Excel del evento</a>`);
   if (STAFF_ROLE === "super_admin") items.push(`<button type="button" class="gw-menu__item" data-export-event="${e.id}" data-event-name="${esc(e.name)}" title="Exportar el evento completo (paquete .zip)">${icon("download", "gw-icon--sm")} Exportar</button>`);
   if (!items.length) return "";
   return `<div class="gw-menu p-cli__more ev-card__menu"><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm p-cli__morebtn ev-card__more" data-ev-menu aria-haspopup="true" aria-expanded="false" aria-label="Más acciones de ${esc(e.name)}" title="Más acciones">${icon("more")}<span class="p-cli__morelbl">Más acciones</span></button><div class="gw-menu__panel" role="group" hidden>${items.join("")}</div></div>`;

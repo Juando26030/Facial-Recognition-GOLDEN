@@ -136,10 +136,11 @@ def move_stage(db: Session, staff: StaffUser, o: CrmOpportunity, stage_id: int, 
     history.record(db, o, "opportunity", before, staff_id=staff.id)
     o.updated_at = now
     db.flush()
+    event_before = o.event_id
     if stage["kind"] == "won":
         on_won(db, o, staff)
-    if o.owner_staff_id and o.owner_staff_id != staff.id:
-        notify_hooks.crm_opportunity_moved(db, o, stage.get("name") or "otra etapa", staff)
+    new_event = db.get(Event, o.event_id) if o.event_id and o.event_id != event_before else None
+    notify_hooks.crm_opportunity_moved(db, o, stage.get("name") or "otra etapa", staff, stage["kind"], new_event)          # 17-dic-2026: a admins, responsable y gente del evento
     return o
 
 

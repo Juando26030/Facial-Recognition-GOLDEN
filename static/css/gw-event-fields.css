@@ -12,3 +12,7 @@
 .gw-evf-card { display: grid; gap: var(--gw-sp-1); }
 .gw-evf-card__label { color: var(--gw-text-muted); font-size: var(--gw-fs-sm); }
 .gw-fields-row > .gw-evf--wide { grid-column: 1 / -1; }
+/* Uniforme (0190): las tres opciones en una fila (en celular, una debajo de otra) y la caja de observaciones debajo. */
+.gw-evf__uniform { display: flex; flex-wrap: wrap; gap: 0 var(--gw-sp-5); }
+.gw-evf__uniform-note { margin-top: var(--gw-sp-2); margin-bottom: 0; }
+@media (max-width: 640px) { .gw-evf__uniform { flex-direction: column; } }

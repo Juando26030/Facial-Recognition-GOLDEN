@@ -706,7 +706,8 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
               </dl>
             </details>
             <div class="gw-table-wrap gw-fieldscroll" data-gw-fieldscroll>
-              <table class="gw-table gw-table--fields gw-pm-stack">
+              {# 17-dic-2026: data-gw-sticky="off": esta tabla pega su propio encabezado y su columna «Campo» (parametros.css + params-layout.js); la copia flotante global la tapaba y descuadraba #}
+              <table class="gw-table gw-table--fields gw-pm-stack" data-gw-sticky="off">
                 <caption class="gw-sr-only">Campos del evento</caption>
                 <thead>
                   <tr>
