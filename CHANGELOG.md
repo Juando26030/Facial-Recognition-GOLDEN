@@ -8,14 +8,6 @@ de fase (`docs/CIERRE_*.md`); este archivo arranca en noviembre de 2026 y se arm
 
 Estados: **Producción** = corre en `app.golden-eventos.com` · **Staging** = probado en staging, pendiente de autorización · **Rama** = construido, sin probar con base.
 
-## 2026-12-04 — Instalador del servidor local: error 0xC0000005 al crear la base (rama `fix/instalador-postgres-0xc0000005`, sin desplegar; **Rama**: sin probar en Windows real)
-
-- **Visual C++ siempre al día:** el instalador compara la versión de Visual C++ 2015-2022 x64 del equipo con la que trae y la instala si es más vieja o falta; si PostgreSQL se cae, la repara (`/repair`).
-- **Prueba previa de PostgreSQL** (`postgres.exe -V`, `initdb.exe -V`) antes de crear la base; con 0xC0000005 / 0xC0000135 / 0xC000007B repara y reintenta (máximo 2). Si initdb falla con 0xC0000005, repara una vez y reintenta.
-- **Reinicio pendiente:** el asistente ya no lo muestra como error: «Reinicia el equipo; la instalación continúa sola al encender» (RunOnce `GoldenLocalContinuar` → `install.ps1 -Continuar`).
-- **Diagnóstico** en `logs\resultado-instalacion.txt` si aun así falla: posible causa en lenguaje sencillo, Windows, versiones de Visual C++, antivirus y la caída anotada en el Visor de eventos. Sin datos personales.
-- **Tildes bien** en la ventana y el archivo (initdb en inglés con `LC_MESSAGES=C`; archivo en ANSI, como lo lee el `.iss`). Detalle: `docs/17_SERVIDOR_LOCAL.md` § «Error 0xC0000005 al instalar».
-
 ## 2026-12-16 — Opción B: cada evento con su propia base de personas (migraciones `0188_person_space` y `0189_ix_event_moves`; **Rama** `feat/persona-por-evento`: pruebas con base solo en GitHub)
 Detalle y decisiones: `docs/35_AJUSTES_15_DIC_2026.md` § E. Secuencia de despliegue: `deploy/gcp/README.md` § 8 (ventana sin eventos en proceso ni en servidores locales).
 - Las personas viven por espacio: evento suelto = su propia base; solo los eventos de un super evento la comparten. Mover un evento a/desde un super evento pide vista previa y confirmación, solo «Creado»/«Finalizado», sin cargas de base en curso.
@@ -30,6 +22,14 @@ Detalle, tabla de permisos y límites: `docs/35_AJUSTES_15_DIC_2026.md`. Pruebas
 - **Coordinador** configura todo su evento (estado, reimpresión del suyo, plantilla, formulario de persona…); lo irreversible o con dinero sigue siendo de admin/super_admin.
 - **Zonas e Inventario no operan con personas «No registradas»** (la persona PRUEBA queda exenta). **Cada evento con su propia base:** cambiar una cédula solo afecta a este evento si la persona sigue en otros; corrige el 500 del evento 36 (llaves foráneas de zonas y entregas).
 - Tipo de asistente ya no nace con los eventos nuevos; estado del evento visible en la franja de toda pantalla del evento.
+
+## 2026-12-04 — Instalador del servidor local: error 0xC0000005 al crear la base (rama `fix/instalador-postgres-0xc0000005`, sin desplegar; **Rama**: sin probar en Windows real)
+
+- **Visual C++ siempre al día:** el instalador compara la versión de Visual C++ 2015-2022 x64 del equipo con la que trae y la instala si es más vieja o falta; si PostgreSQL se cae, la repara (`/repair`).
+- **Prueba previa de PostgreSQL** (`postgres.exe -V`, `initdb.exe -V`) antes de crear la base; con 0xC0000005 / 0xC0000135 / 0xC000007B repara y reintenta (máximo 2). Si initdb falla con 0xC0000005, repara una vez y reintenta.
+- **Reinicio pendiente:** el asistente ya no lo muestra como error: «Reinicia el equipo; la instalación continúa sola al encender» (RunOnce `GoldenLocalContinuar` → `install.ps1 -Continuar`).
+- **Diagnóstico** en `logs\resultado-instalacion.txt` si aun así falla: posible causa en lenguaje sencillo, Windows, versiones de Visual C++, antivirus y la caída anotada en el Visor de eventos. Sin datos personales.
+- **Tildes bien** en la ventana y el archivo (initdb en inglés con `LC_MESSAGES=C`; archivo en ANSI, como lo lee el `.iss`). Detalle: `docs/17_SERVIDOR_LOCAL.md` § «Error 0xC0000005 al instalar».
 
 ## 2026-12-04 — Evento compartido a prueba de fallas (migración `0182_compartido_a_prueba`; **Rama** `fix/evento-compartido-a-prueba-de-fallas`: pruebas con base solo en GitHub)
 Detalle: `docs/23_EVENTO_COMPARTIDO_NUBE.md` § 9. Pruebas: `tests/test_evento_compartido_seguro.py`, `tests/js/release_all_check.js`. Todos los servidores locales deben actualizarse (esquema `0182`).
