@@ -1,0 +1,12 @@
+/* Descargas consolidadas en Excel (16-dic-2026): el panel «Descargar Excel de eventos» (rango de fechas) y los avisos de las descargas del CRM. SOLO tokens --gw-* (docs/ux/ESTANDARES_VISUALES.md). */
+.gw-export > summary { list-style: none; cursor: pointer; }
+.gw-export > summary::-webkit-details-marker { display: none; }
+.gw-export > summary::marker { content: ""; }
+.gw-export[open] > summary { border-color: var(--gw-gold-text); }
+.gw-export__panel { margin-top: var(--gw-sp-3); padding: var(--gw-sp-4); background: var(--gw-surface); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); box-shadow: var(--gw-shadow-sm); }
+.gw-export__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--gw-sp-3) var(--gw-sp-4); align-items: end; }
+.gw-export__grid > * { min-width: 0; }
+.gw-export__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-sp-3); margin-top: var(--gw-sp-4); }
+.gw-export__actions .gw-btn { white-space: nowrap; }
+.gw-export__check { grid-column: 1 / -1; }
+@media (max-width: 768px) { .gw-export__actions .gw-btn { flex: 1 1 auto; } }

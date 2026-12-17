@@ -715,6 +715,7 @@ def _crm_page(request: Request, template: str, **extra):
         "staff_role": _display_role(request.session.get("staff_role"), request.session.get("staff_secondary_role")),
         "sidebar_active": "crm",
         "can_admin": bool({"comercial", "admin", "super_admin"} & roles),          # 12-dic-2026: todo lo del CRM le aparece a la comercial
+        "can_export": bool({"admin", "super_admin"} & roles),          # 16-dic-2026: los Excel consolidados (datos personales) solo los baja un administrador
     }
     context["crm_nav"] = crm_pkg.sections(context["can_admin"])
     context.update(extra)

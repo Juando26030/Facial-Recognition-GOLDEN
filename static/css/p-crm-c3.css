@@ -26,3 +26,22 @@
 .crm-lines td[data-label="Concepto"] { min-width: 16rem; }
 .gw-steps .gw-help__btn { min-height: var(--gw-tap); }
 @media (max-width: 720px) { .crm-lines td[data-label="Quitar"]::before { content: none; } .crm-lines td[data-label="Concepto"] { min-width: 0; } }
+
+/* 16-dic-2026: «Asignar inventario» y la fila de botones de Productos. Antes la fila de categoría era un .gw-actions con selector y número al 100 % de ancho: los botones salían estirados y «por unidad» partía letra por letra. */
+.crm-inv-list { display: grid; gap: var(--gw-sp-3); }
+.crm-inv-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(4.5rem, 6rem) auto auto; align-items: center; gap: var(--gw-sp-2) var(--gw-sp-3); padding: var(--gw-sp-3); background: var(--gw-surface-2); border: 1px solid var(--gw-border); border-radius: var(--gw-radius-md); }
+.crm-inv-row > * { min-width: 0; margin: 0; }
+.crm-inv-row__x, .crm-inv-row__unit { white-space: nowrap; }
+.crm-inv-row .gw-btn { white-space: nowrap; flex: none; }
+.crm-inv-add { align-self: flex-start; white-space: nowrap; }
+@media (max-width: 560px) {
+  .crm-inv-row { grid-template-columns: auto minmax(3.5rem, 1fr) auto auto; }
+  .crm-inv-row__cat { grid-column: 1 / -1; }          /* la categoría ocupa su propia línea; abajo van cantidad, «por unidad» y «Quitar» */
+}
+.crm-btn-row { display: flex; flex-wrap: wrap; gap: var(--gw-sp-2); align-items: center; min-width: 11rem; }
+.crm-btn-row .gw-btn { white-space: nowrap; flex: 0 1 auto; margin: 0; }
+.crm-table .gw-badge { white-space: nowrap; }
+@media (max-width: 768px) {
+  .crm-btn-row { min-width: 0; }
+  .crm-btn-row .gw-btn { flex: 1 1 auto; }          /* en tarjeta (celular) los botones reparten el ancho y no se parten */
+}

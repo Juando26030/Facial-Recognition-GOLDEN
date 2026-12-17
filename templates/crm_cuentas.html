@@ -52,6 +52,8 @@
       </div>
       <div class="gw-page-head__actions">
         <button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" data-gw-tour-restart="crm_cuentas">{{ ic('help', 'gw-icon--sm') }} Ver la guía</button>
+        {% if can_export %}<a class="gw-btn gw-btn--secondary" href="/api/crm/export-xlsx/cuentas" rel="nofollow" title="Cuentas con su contacto principal y totales, más una hoja con todos sus contactos">{{ ic('download', 'gw-icon--sm') }} Excel de cuentas</a>{% endif %}
+        {% if can_export %}<a class="gw-btn gw-btn--secondary" href="/api/crm/export-xlsx/contactos" rel="nofollow" title="Todos los contactos, uno por fila, con los datos de su cuenta">{{ ic('download', 'gw-icon--sm') }} Excel de contactos</a>{% endif %}
         {% if not local_server %}<a class="gw-btn gw-btn--primary" href="/crm/cuentas/nueva">{{ ic('plus', 'gw-icon--sm') }} Nueva cuenta</a>{% endif %}
       </div>
     </div>

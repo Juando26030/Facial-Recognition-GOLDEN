@@ -32,13 +32,14 @@
   }
   /* Qué CATEGORÍAS de Almacén IMPLICA el producto por cada unidad vendida (no descuenta existencias): «Registro bidimensional» = 1 Portátiles + 1 Lectores. */
   function implicaControl(p) {
-    const box = el("div", "gw-stack"), list = el("div", "gw-stack"), add = el("button", "gw-btn gw-btn--secondary gw-btn--sm", "Agregar categoría"); add.type = "button";
+    const box = el("div", "gw-stack"), list = el("div", "crm-inv-list"), add = el("button", "gw-btn gw-btn--secondary gw-btn--sm crm-inv-add", "Agregar categoría"); add.type = "button";
     const hint = el("p", "gw-hint", "Lo que hay que llevar por cada unidad de este producto. El evento lo muestra en su Inventario y Almacén elige los equipos concretos; no descuenta existencias."); let options = [];
     function row(it) {
-      const r = el("div", "gw-actions"), sel = select(options.map((o) => ({ value: o.key, label: o.label })), "Elige una categoría…"), qty = input("number"), rm = el("button", "gw-btn gw-btn--secondary gw-btn--sm", "Quitar"); rm.type = "button";
+      const r = el("div", "crm-inv-row"), sel = select(options.map((o) => ({ value: o.key, label: o.label })), "Elige una categoría…"), qty = input("number"), rm = el("button", "gw-btn gw-btn--secondary gw-btn--sm crm-inv-row__rm", "Quitar"); rm.type = "button";
+      sel.classList.add("crm-inv-row__cat"); qty.classList.add("crm-inv-row__qty");
       sel.dataset.imEl = "1"; sel.setAttribute("aria-label", "Categoría de Almacén"); qty.min = "1"; qty.max = "999"; qty.step = "1"; qty.value = it ? it.qty_per_unit : 1; qty.dataset.imQty = "1"; qty.setAttribute("aria-label", "Cantidad por unidad"); rm.dataset.imRm = "1";
       if (it) sel.value = it.key;
-      r.appendChild(sel); r.appendChild(el("span", "gw-hint", "×")); r.appendChild(qty); r.appendChild(el("span", "gw-hint", "por unidad")); r.appendChild(rm); return r;
+      r.appendChild(sel); r.appendChild(el("span", "gw-hint crm-inv-row__x", "×")); r.appendChild(qty); r.appendChild(el("span", "gw-hint crm-inv-row__unit", "por unidad")); r.appendChild(rm); return r;
     }
     box.appendChild(hint); box.appendChild(list); box.appendChild(add);
     list.addEventListener("click", (e) => { const b = e.target.closest("[data-im-rm]"); if (b) b.parentNode.remove(); });
@@ -85,9 +86,10 @@
     cell("Producto", p.name); cell("Código", p.sku); cell("Precio", p.currency + " " + Number(p.price).toLocaleString("es-CO", { minimumFractionDigits: 2 })); cell("Impuesto", Number(p.tax_percent) + " %"); cell("Tiene inventario", el("span", "gw-badge " + (p.inventory_n ? "gw-badge--ok" : "gw-badge--warn"), p.inventory_n ? "✓ Sí · " + p.inventory_n + (p.inventory_n === 1 ? " categoría" : " categorías") : "Falta asignar"));
     cell("Estado", el("span", "gw-badge " + (p.active ? "gw-badge--ok" : ""), p.active ? "Activo" : "Inactivo"));
     const td = cell("Acciones", document.createDocumentFragment()); td.classList.add("crm-actions-cell");
-    const inv = el("button", "gw-btn gw-btn--" + (p.inventory_n ? "secondary" : "primary") + " gw-btn--sm", "Asignar inventario"); inv.type = "button"; inv.dataset.inv = String(p.id); inv.setAttribute("aria-label", "Asignar inventario a " + p.name); td.appendChild(inv);
-    const ed = el("button", "gw-btn gw-btn--secondary gw-btn--sm", "Editar"); ed.type = "button"; ed.dataset.edit = String(p.id); ed.setAttribute("aria-label", "Editar " + p.name); td.appendChild(ed);
-    const tg = el("button", "gw-btn gw-btn--secondary gw-btn--sm", p.active ? "Desactivar" : "Activar"); tg.type = "button"; tg.dataset.toggle = String(p.id); tg.setAttribute("aria-label", (p.active ? "Desactivar " : "Activar ") + p.name); td.appendChild(tg);
+    const btns = el("div", "crm-btn-row");
+    const inv = el("button", "gw-btn gw-btn--" + (p.inventory_n ? "secondary" : "primary") + " gw-btn--sm", "Asignar inventario"); inv.type = "button"; inv.dataset.inv = String(p.id); inv.setAttribute("aria-label", "Asignar inventario a " + p.name); btns.appendChild(inv);
+    const ed = el("button", "gw-btn gw-btn--secondary gw-btn--sm", "Editar"); ed.type = "button"; ed.dataset.edit = String(p.id); ed.setAttribute("aria-label", "Editar " + p.name); btns.appendChild(ed);
+    const tg = el("button", "gw-btn gw-btn--secondary gw-btn--sm", p.active ? "Desactivar" : "Activar"); tg.type = "button"; tg.dataset.toggle = String(p.id); tg.setAttribute("aria-label", (p.active ? "Desactivar " : "Activar ") + p.name); btns.appendChild(tg); td.appendChild(btns);
     return tr;
   }
   async function loadProducts() {

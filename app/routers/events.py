@@ -336,6 +336,25 @@ def list_events(
     return [_serialize(e) for e in query.order_by(Event.created_at.desc()).all()]
 
 
+@router.get("/events/export.xlsx")
+def export_events_xlsx(desde: str = "", hasta: str = "", estado: str = "", archivados: bool = False, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("admin"))):
+    """Excel consolidado de eventos (16-dic-2026, app/events_xlsx.py): todos los que el usuario ve o los que toquen el rango de fechas elegido, con todo lo configurado de cada uno.
+    Solo administradores. La auditoría guarda el rango y el NÚMERO de eventos, nunca datos. Va ANTES de las rutas `/events/{event_id}`."""
+    from app import events_xlsx, heavy, report_limits
+    from app.timeutil import to_local
+    report_limits.check(db, staff)
+    try:
+        first, last = events_xlsx.parse_date(desde, "desde"), events_xlsx.parse_date(hasta, "hasta")
+        wb, n = events_xlsx.build(db, scope_events_query(db.query(Event), staff), staff.full_name or staff.username, desde=first, hasta=last, estado=estado, include_archived=archivados)
+    except events_xlsx.ReportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    audit_actions.record(db, staff, "export", "events_export_xlsx", 0, None, f"{n} eventos, {first or '-'} a {last or '-'}")
+    report_limits.done(db, staff)
+    response = heavy.workbook_response(wb, f"eventos_{to_local(utcnow()).strftime('%Y%m%d')}.xlsx")
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def _validate_event_dates(start_date, end_date, setup_date):
     if start_date and end_date and start_date > end_date:
         raise HTTPException(status_code=400, detail="La fecha de inicio no puede ser después de la fecha de fin")
