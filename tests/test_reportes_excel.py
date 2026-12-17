@@ -333,6 +333,8 @@ def test_resumen_de_reportes_por_evento_sin_la_persona_de_prueba(client, factory
                     WebForm(event_id=e.id, name="Compromiso", slug="c", design_json="{}", test_key="k2", kind="pledge"))
     db.add_all([area, item, form, pledge])
     db.commit()
+    for uid in ("1001", "1002", "1003", "1009", "PRUEBA", "prueba"):          # 0188: los registros apuntan a una persona que existe en el espacio del evento
+        factory.person(e, uid, attend=False)
     t = e.tenant_id
     db.add_all([PrintLog(tenant_id=t, user_id="1001", event_id=e.id), PrintLog(tenant_id=t, user_id="1002", event_id=e.id),
                 PrintLog(tenant_id=t, user_id="1003", event_id=e.id, kind="pre"), PrintLog(tenant_id=t, user_id="PRUEBA", event_id=e.id),
