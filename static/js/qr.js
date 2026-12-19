@@ -98,11 +98,40 @@
      y devuelve la persona. `resolveDynamic(texto, eventId)` devuelve el mismo texto si NO es dinámico y, si lo es, «cédula|nombres|apellidos» (el formato del QR de la escarapela, así el resto del flujo no cambia).
      Rechaza con Error(mensaje en español) si el código es inválido, vencido o de otro evento. */
   const DYNAMIC_RE = /^gwq1s?\.\d{1,12}(?:\.\d{1,12})?\.[0-9a-f]{20}$/i;
-  function isDynamic(raw) { return DYNAMIC_RE.test(unwrap(raw).trim()); }
+  /* 18-dic-2026: la escarapela IMPRESA con QR de contacto ya no lleva la cédula: en la vCard/MECARD va «gwt.<id>.<firma>» y en el modo enlace la ruta corta …/t/<id>.<firma>
+     (app/dynamic_qr.make_tag). Lo resuelve el servidor igual que el dinámico (mismo /api/qr/resolve). El enlace se reconoce aunque un lector con teclado en español cambie «:» y «/». */
+  const TAG_RE = /^gwt\.\d{1,12}\.(?:[0-9a-z]{12})?$/i;          // firma vacía «gwt.<id>.» = escarapela impresa SIN RED (kiosk-sw.js): solo ubica a la persona
+  const TAG_URL_RE = /^https?[:\u00d1\u00f1][\/\-]{2}\S*?[\/\-]t[\/\-]\d{1,12}\.[0-9a-z]{12}\/?$/i;
+  function isTag(raw) { const t = unwrap(raw).trim(); return TAG_RE.test(t) || TAG_URL_RE.test(t); }
+  function isDynamic(raw) { return DYNAMIC_RE.test(unwrap(raw).trim()) || isTag(raw); }
+  /* 18-dic-2026: SIN RED el código de la escarapela impresa se busca en la copia completa del dispositivo (contingency.js › peopleLoad) por el id de la inscripción (`att_id` de las
+     filas del directorio). Sin red no se comprueba la firma (antes la cédula iba sin firma); con red manda el servidor. Devuelve «cédula|nombres|apellidos», como el servidor. */
+  function tagAttId(text) {
+    const t = String(text == null ? '' : text).trim();
+    const m = TAG_RE.test(t) ? t.match(/^gwt\.(\d{1,12})\./i) : (TAG_URL_RE.test(t) ? t.match(/[\/\-]t[\/\-](\d{1,12})\.[0-9a-z]{12}\/?$/i) : null);
+    return m ? m[1] : null;
+  }
+  function gcInstance() { const r = typeof window !== 'undefined' ? window : globalThis; return r.GoldenContingency && r.GoldenContingency.instance; }
+  function contingencyActive() { const g = gcInstance(); try { return !!(g && g.active && g.active()); } catch (e) { return false; } }
+  async function resolveTagLocal(attId) {
+    const g = gcInstance();
+    let rows = null;
+    if (g) { try { await g.ready; } catch (e) { /* sin copia */ } try { rows = g.supported !== false && g.peopleLoad ? await g.peopleLoad() : null; } catch (e) { rows = null; } }
+    const u = Array.isArray(rows) ? rows.find((r) => r && r.att_id != null && String(r.att_id) === String(attId)) : null;
+    if (!u) throw new Error('Sin conexión y esta persona no está en la copia de este dispositivo. Escribe su cédula o búscala por su nombre.');
+    return [u.id, u.first_name, u.last_name].map((x) => String(x == null ? '' : x).replace(/\|/g, ' ').trim()).join('|');
+  }
   async function resolveDynamic(raw, eventId, purpose) {          // purpose: 'entry' (por defecto) | 'area' | 'inventory' — el código estático del pase de Wallet solo vale en la entrada
     const text = unwrap(raw).trim();
     if (!isDynamic(text)) return unwrap(raw);
-    const res = await fetch('/api/qr/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, event_id: eventId == null ? window.EVENT_ID : eventId, purpose: purpose || 'entry' }) });
+    const attId = tagAttId(text);
+    if (attId && contingencyActive()) return resolveTagLocal(attId);          // contingencia sin red: la copia local del dispositivo
+    let res;
+    try { res = await fetch('/api/qr/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, event_id: eventId == null ? window.EVENT_ID : eventId, purpose: purpose || 'entry' }) }); }
+    catch (e) {
+      if (attId) return resolveTagLocal(attId);
+      throw new Error('Sin conexión: este QR se valida con internet. Escribe la cédula de la persona o búscala por su nombre.');
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo validar el código');
     return [data.cedula, data.first_name, data.last_name].map((x) => String(x == null ? '' : x).replace(/\|/g, ' ').trim()).join('|');
@@ -370,6 +399,6 @@
     return { close };
   }
 
-  if (typeof window !== 'undefined') { window.QrCode = { parse, classify, parsePdf417Cedula, isDynamic, resolveDynamic, unwrap, collect }; window.QrScanner = { open, warm, loadJsQr, JSQR_URL, READERS_URL, FOTO_URL }; }
-  if (typeof module !== 'undefined') module.exports = { parse, classify, parsePdf417Cedula, isDynamic, resolveDynamic, unwrap, collect };  // para las pruebas en Node
+  if (typeof window !== 'undefined') { window.QrCode = { parse, classify, parsePdf417Cedula, isDynamic, isTag, tagAttId, resolveDynamic, unwrap, collect }; window.QrScanner = { open, warm, loadJsQr, JSQR_URL, READERS_URL, FOTO_URL }; }
+  if (typeof module !== 'undefined') module.exports = { parse, classify, parsePdf417Cedula, isDynamic, isTag, tagAttId, resolveDynamic, unwrap, collect };  // para las pruebas en Node
 })();

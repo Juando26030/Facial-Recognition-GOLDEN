@@ -1,5 +1,7 @@
 """Apellido obligatorio o no, detectado por la base cargada (Fase 2; app/lastname.py).
 Detección (solo nombre / nombre+apellido / mixta), lo manual manda sobre lo automático, validación del servidor (alta, edición, bandeja sin red) y regresión: evento sin dato = comportamiento de siempre."""
+import re
+
 import pytest
 
 from app import lastname
@@ -154,3 +156,108 @@ def test_person_form_shows_the_event_rule_and_bumps_the_version(client, factory,
     current = client.get(f"/api/events/{ev.id}/person-form").json()["definition"]["form_version"]          # la versión VIGENTE (un kiosco ya sincronizado): guardar el diseño pudo subirla
     now = _sync(client, ev, _op("b2", version=current, id="7301", first_name="Sin Apellido")).json()["results"][0]
     assert now["result"] == "error"
+
+
+# ------------------------------------------------------------------------------------------------------------------ 18-dic-2026: «Este evento usa apellidos» (No = oculto)
+def test_pure_four_modes_from_saved_data():
+    assert lastname.mode_from({}) == "auto" and lastname.hidden_from({}) is False, "sin dato: se ve (como siempre)"
+    assert lastname.hidden_from({"auto": False}) is True and lastname.hidden_from({"auto": True}) is False, "automático: base sin apellidos = oculto"
+    assert lastname.mode_from({"auto": False, "manual": False}) == "optional"
+    assert lastname.hidden_from({"auto": False, "manual": False}) is False and lastname.is_required_from({"manual": False}) is False, "«Opcional» guardado antes sigue VISIBLE"
+    assert lastname.hidden_from({"auto": True, "hide": True}) is True and lastname.is_required_from({"auto": True, "hide": True}) is False
+    assert lastname.hidden_from({"auto": False, "manual": True}) is False and lastname.is_required_from({"auto": False, "manual": True}) is True
+
+
+def test_visible_configs_drops_only_hidden_fields():
+    from app.routers.parametros import visible_configs
+    cfgs = [{"key": "first_name"}, {"key": "last_name", "hidden": True}, {"key": "role", "hidden": False}]
+    assert [c["key"] for c in visible_configs(cfgs)] == ["first_name", "role"]
+
+
+def test_hidden_mode_hides_and_old_modes_keep_their_meaning(client, factory, db):
+    _admin(client, factory)
+    ev = factory.event("en_proceso")
+    cfg = lambda: next(c for c in client.get(f"/api/events/{ev.id}/field-configs").json() if c["key"] == "last_name")  # noqa: E731
+    put = lambda m: client.put(f"/api/events/{ev.id}/last-name-required", json={"mode": m}).json()  # noqa: E731
+    assert not cfg().get("hidden"), "sin dato: se ve"
+    st = put("hidden")
+    assert st["hidden"] is True and st["required"] is False and st["mode"] == "hidden"
+    assert cfg()["hidden"] is True and cfg()["required"] is False, "Parámetros sigue viendo el campo, marcado oculto"
+    st = put("optional")
+    assert st["hidden"] is False and st["required"] is False and not cfg().get("hidden"), "«Opcional» = visible y no obligatorio, como siempre"
+    st = put("required")
+    assert st["hidden"] is False and st["required"] is True and cfg()["required"] is True
+
+
+def test_optional_saved_before_this_change_stays_visible(client, factory, db):
+    import json
+    from app.models import AppSetting
+    ev = factory.event("en_proceso")
+    db.add(AppSetting(key=lastname.setting_key(ev.id), value=json.dumps({"auto": False, "manual": False, "total": 10, "with_last": 1})))          # como lo dejó la versión anterior (sin «hide»)
+    db.commit()
+    st = lastname.state(db, ev.id)
+    assert st["mode"] == "optional" and st["hidden"] is False and st["required"] is False
+    from app.routers.parametros import field_configs_for_event
+    cfg = next(c for c in field_configs_for_event(db, ev) if c["key"] == "last_name")
+    assert not cfg.get("hidden") and cfg["required"] is False
+
+
+def test_auto_detection_of_a_name_only_base_hides_last_name(client, factory, db):
+    ev = factory.event("creado")
+    lastname.record_detection(db, ev, {"uses": False, "total": 10, "with_last": 1})
+    db.commit()
+    st = lastname.state(db, ev.id)
+    assert st["hidden"] is True and st["source"] == "auto" and st["required"] is False
+
+
+def test_register_and_edit_without_last_name_when_hidden_keep_what_arrives(client, factory, db):
+    _admin(client, factory)
+    ev = factory.event("en_proceso")
+    lastname.set_mode(db, ev, "hidden")
+    db.commit()
+    assert client.post("/api/register", data={"event_id": ev.id, "id": "7401", "first_name": "Ana María Pérez"}).status_code == 200
+    assert client.post("/api/register", data={"event_id": ev.id, "id": "7402", "first_name": "Luis", "last_name": "Mora"}).status_code == 200
+    assert db.query(User).filter_by(id="7402").one().last_name == "Mora", "si llega, se acepta"
+    assert client.patch(f"/api/users/7402?event_id={ev.id}", json={"first_name": "Luis Alberto"}).status_code == 200
+    db.expire_all()
+    assert db.query(User).filter_by(id="7402").one().last_name == "Mora", "editar sin el campo no borra lo guardado"
+
+
+def test_registro_page_hides_the_last_name_column_and_input(client, factory, db):
+    _admin(client, factory)
+    ev = factory.event("en_proceso")
+    html = client.get(f"/kiosk/{ev.id}/registro").text
+    assert 'data-col="last_name"' in html and 'id="regF_last_name"' in html
+    lastname.set_mode(db, ev, "hidden")
+    db.commit()
+    html = client.get(f"/kiosk/{ev.id}/registro").text
+    assert 'data-col="last_name"' not in html and 'id="regF_last_name"' not in html
+    assert '"key": "last_name"' not in html, "la copia de campos del quiosco (también sin red) no lo trae"
+    lastname.set_manual(db, ev, True)
+    db.commit()
+    html = client.get(f"/kiosk/{ev.id}/registro").text
+    assert 'data-col="last_name"' in html and re.search(r'<input[^>]*id="regF_last_name"[^>]*required', html), "con «Sí» vuelve a verse y es obligatorio"
+
+
+def test_badge_editor_flags_the_hidden_last_name(client, factory, db):
+    _admin(client, factory)
+    ev = factory.event("en_proceso")
+    assert "window.EVENT_LAST_NAME_HIDDEN = false" in client.get(f"/kiosk/{ev.id}/escarapela").text
+    lastname.set_mode(db, ev, "hidden")
+    db.commit()
+    assert "window.EVENT_LAST_NAME_HIDDEN = true" in client.get(f"/kiosk/{ev.id}/escarapela").text
+
+
+def test_person_form_drops_hidden_last_name_and_bumps_the_version(client, factory, db, pf_on):
+    _admin(client, factory)
+    ev = factory.event("en_proceso")
+    d = _design(ev, client).json()["definition"]
+    assert "last_name" in d["fields"]
+    client.put(f"/api/events/{ev.id}/last-name-required", json={"mode": "hidden"})          # de «sin dato» a «No se usa»: lo obligatorio no cambia, pero sí lo oculto
+    got = client.get(f"/api/events/{ev.id}/person-form").json()
+    v2 = got["definition"]
+    assert "last_name" not in v2["fields"] and all("last_name" not in r["items"] for r in v2["rows"])
+    assert all(c["key"] != "last_name" for c in got["fields"]), "el diseñador tampoco lo ofrece"
+    assert v2["form_version"] == d["form_version"] + 1 and v2["form_sig"] != d["form_sig"]
+    ok = _sync(client, ev, _op("c1", version=v2["form_version"], sig=v2["form_sig"], id="7500", first_name="Todo El Nombre")).json()["results"][0]
+    assert ok["result"] == "ok"

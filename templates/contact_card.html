@@ -1,30 +1,70 @@
+{# Tarjeta de contacto pública: lo que abre el celular al escanear el QR (18-dic-2026, rediseño pedido por Juan David: limpia, celular primero).
+   La sirven /tarjeta/<token> (persona que comparte o expositor) y /t/<id>.<firma> (QR «enlace» de la escarapela impresa), ya pintada en el servidor: abre de una, sin
+   una segunda petición ni sondeos. Nunca muestra la cédula. «Guardar contacto» baja un .vcf (vCard 3.0): iPhone y Android abren la ficha para guardarlo. #}
+{% macro ic(name) %}<svg class="gw-icon" aria-hidden="true"><use href="{{ url_for('static', path='img/icons.svg') }}#i-{{ name }}"/></svg>{% endmacro %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <title>Guardar contacto</title>
+  <title>{{ card.name ~ ' · ' if card else '' }}Guardar contacto</title>
   {% include "_contact_public_head.html" %}
-  <script src="{{ url_for('static', path='js/contact-common.js') }}"></script>
-  <script src="{{ url_for('static', path='js/contact-card.js') }}" defer></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
+  <style>
+    .ct-wrap .ct-vc { padding: 0; overflow: hidden; }
+    .ct-vc__band { height: var(--gw-sp-2); background: var(--gw-gold-grad); }
+    .ct-vc__body { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--gw-sp-2); padding: var(--gw-sp-6) var(--gw-sp-5) var(--gw-sp-5); }
+    .ct-vc__avatar { width: 4.5rem; height: 4.5rem; border-radius: var(--gw-radius-pill); display: grid; place-items: center; background: var(--gw-navy); color: var(--gw-gold-2);
+      font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-bold); letter-spacing: 0.04em; margin-bottom: var(--gw-sp-2); }
+    .ct-vc__name { font-size: var(--gw-fs-2xl); line-height: var(--gw-lh-tight); margin: 0; word-break: break-word; }
+    .ct-vc__role { margin: 0; color: var(--gw-text-muted); font-size: var(--gw-fs-md); word-break: break-word; }
+    .ct-vc__save { width: 100%; margin-top: var(--gw-sp-4); font-size: var(--gw-fs-lg); white-space: nowrap; }
+    .ct-vc__acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--gw-sp-2); width: 100%; }
+    .ct-vc__acts .gw-btn { flex-direction: column; gap: var(--gw-sp-1); padding: var(--gw-sp-2); font-size: var(--gw-fs-sm); min-width: 0; }
+    .ct-vc__data { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--gw-border); }
+    .ct-vc__data li { display: flex; flex-direction: column; gap: var(--gw-sp-1); padding: var(--gw-sp-3) var(--gw-sp-5); border-bottom: 1px solid var(--gw-border); text-align: left; }
+    .ct-vc__data li:last-child { border-bottom: 0; }
+    .ct-vc__data span { color: var(--gw-text-muted); font-size: var(--gw-fs-sm); }
+    .ct-vc__data a, .ct-vc__data strong { color: var(--gw-text); font-weight: var(--gw-fw-bold); word-break: break-word; text-decoration: none; }
+    .ct-vc__help { text-align: center; }
+    @media (min-width: 40rem) { .ct-wrap { padding-top: var(--gw-sp-8); } }
+  </style>
 </head>
 <body class="gw-page">
-<main class="ct-wrap" data-token="{{ token }}" data-mode="card" data-available="{{ 'true' if available else 'false' }}">
+<main class="ct-wrap" data-mode="card">
   {% if logo_url %}<div class="ct-logo"><img src="{{ logo_url }}" alt="Logo"></div>{% endif %}
-  <div class="gw-card gw-stack" id="cardBox" hidden>
-    <p class="ct-muted" id="cardEvent">{{ event_name }}</p>
-    <h1 class="ct-name" id="cardName"></h1>
-    <p class="ct-muted" id="cardCompany"></p>
-    <p class="ct-muted" id="cardTitle"></p>
-    <p id="cardPhone"></p><p id="cardEmail"></p>
-    <a class="gw-btn gw-btn--primary gw-btn--block" id="saveBtn" href="#" download>Guardar contacto</a>
-    <p class="ct-muted">Se descarga una tarjeta de contacto (.vcf): ábrela y pulsa «Guardar» en tu agenda.</p>
-  </div>
-  <div class="gw-card gw-stack" id="goneBox" hidden>
+  {% if available and card %}
+  <article class="gw-card gw-card--raised ct-vc" aria-labelledby="cardName">
+    <div class="ct-vc__band"></div>
+    <div class="ct-vc__body">
+      <div class="ct-vc__avatar" aria-hidden="true">{{ card.initials }}</div>
+      {% if event_name %}<p class="gw-eyebrow" id="cardEvent">{{ event_name }}</p>{% endif %}
+      <h1 class="ct-vc__name" id="cardName">{{ card.name }}</h1>
+      {% if card.title or card.company %}<p class="ct-vc__role" id="cardRole">{{ card.title }}{% if card.title and card.company %} · {% endif %}{{ card.company }}</p>{% endif %}
+      <a class="gw-btn gw-btn--primary gw-btn--xl ct-vc__save" id="saveBtn" href="{{ vcard_url }}">{{ ic('download') }} Guardar contacto</a>
+      {% if card.tel or card.email %}
+      <div class="ct-vc__acts">
+        {% if card.tel %}<a class="gw-btn gw-btn--secondary" href="tel:{{ card.tel }}">{{ ic('phone') }} Llamar</a>{% endif %}
+        {% if card.whatsapp %}<a class="gw-btn gw-btn--secondary" href="https://wa.me/{{ card.whatsapp }}" rel="noopener noreferrer" target="_blank">{{ ic('chat') }} WhatsApp</a>{% endif %}
+        {% if card.email %}<a class="gw-btn gw-btn--secondary" href="mailto:{{ card.email }}">{{ ic('mail') }} Correo</a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    {% if card.phone or card.email or card.company %}
+    <ul class="ct-vc__data">
+      {% if card.phone %}<li><span>Teléfono</span><a href="tel:{{ card.tel }}" id="cardPhone">{{ card.phone }}</a></li>{% endif %}
+      {% if card.email %}<li><span>Correo</span><a href="mailto:{{ card.email }}" id="cardEmail">{{ card.email }}</a></li>{% endif %}
+      {% if card.company %}<li><span>Empresa</span><strong id="cardCompany">{{ card.company }}</strong></li>{% endif %}
+    </ul>
+    {% endif %}
+  </article>
+  <p class="ct-muted ct-vc__help">«Guardar contacto» descarga la tarjeta (.vcf). En iPhone toca «Crear contacto nuevo»; en Android ábrela y elige dónde guardarla.</p>
+  {% else %}
+  <div class="gw-card gw-stack" id="goneBox">
     <h1 class="ct-name">Contacto no disponible</h1>
     <p class="ct-muted">Este enlace ya no está activo o la persona decidió no compartir sus datos.</p>
   </div>
+  {% endif %}
 </main>
 </body>
 </html>

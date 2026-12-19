@@ -158,19 +158,6 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
             <p class="gw-hint">Apagado de fábrica. <a href="/kiosk/{{ event.id }}/autoregistro" target="_blank" rel="noopener">Abrir la pantalla de autorregistro</a>.</p>
           </div>
 
-          <!-- Fase 2: ¿el apellido es obligatorio? Se detecta solo al cargar la base (app/lastname.py); lo que se elija aquí manda sobre lo automático. -->
-          {% set ln = last_name_state %}
-          <div class="gw-group__item" data-psave="lastname">
-            <div class="gw-item-head"><h4>Apellido obligatorio</h4>{% call ayuda('ay_lastname', 'Apellido obligatorio') %}Al cargar la base, el sistema mira si usaste la columna de apellidos: si la mayoría de las personas (la mitad o más) trae apellido, lo pide como obligatorio al registrar y editar; si pusiste nombre y apellido juntos en la columna de nombres, lo deja opcional. Aquí puedes cambiarlo a mano: «Obligatorio» u «Opcional» mandan sobre lo automático; «Automático» vuelve a lo que detectó la base. Aplica a «Registrar nuevo», a «Editar» y al registro sin conexión.{% endcall %}</div>
-            <fieldset class="gw-fieldset" id="lastNameMode">
-              <legend class="gw-label">Cómo se decide</legend>
-              <label class="gw-choice"><input type="radio" name="lastNameMode" value="auto" {% if ln.manual is none %}checked{% endif %}> <span class="gw-choice__text">Automático (según la base cargada)<span>{% if ln.auto is none %}Todavía no hay una base cargada: el apellido queda opcional.{% elif ln.auto %}La base trae apellido en {{ ln.with_last }} de {{ ln.total }} personas: será obligatorio.{% else %}La base casi no trae apellido separado ({{ ln.with_last }} de {{ ln.total }} personas): será opcional.{% endif %}</span></span></label>
-              <label class="gw-choice"><input type="radio" name="lastNameMode" value="required" {% if ln.manual is true %}checked{% endif %}> <span class="gw-choice__text">Obligatorio<span>Nombres y apellidos por separado: ambos se exigen.</span></span></label>
-              <label class="gw-choice"><input type="radio" name="lastNameMode" value="optional" {% if ln.manual is false %}checked{% endif %}> <span class="gw-choice__text">Opcional<span>Todo el nombre puede ir en «Nombres».</span></span></label>
-            </fieldset>
-            <p class="gw-hint">Hoy: <strong id="lastNameNow">{{ 'obligatorio' if ln.required else 'opcional' }}</strong> ({{ 'elegido a mano' if ln.source == 'manual' else ('detectado en la base' if ln.source == 'auto' else 'sin base cargada') }}).</p>
-          </div>
-
           <!-- Cierre de sesión por inactividad (app/idle.py, docs/22): tiempo propio de este evento, solo mientras está en proceso. -->
           <div class="gw-group__item" data-psave="idle">
             <div class="gw-item-head"><h4>Cierre de sesión por inactividad</h4>{% call ayuda('ay_idle', 'Cierre por inactividad') %}De 5 a 60 minutos. Déjalo vacío para usar el general ({{ idle_general_minutes }} minutos). Solo rige mientras el evento está «En proceso» y para quienes trabajan en él; si no está en proceso, rige el general. Cuenta el uso real (clics, teclas, toques, desplazamiento): lo que la pantalla refresca sola no mantiene la sesión abierta. Un minuto antes aparece un aviso con «Seguir conectado». Los ingresos hechos sin conexión no se pierden.{% endcall %}</div>
@@ -677,6 +664,20 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
             </div>
           </div>
 
+          <!-- Fase 2 / 18-dic-2026: ¿el evento usa apellidos? Se detecta solo al cargar la base (app/lastname.py); lo que se elija aquí manda sobre lo automático. Si no se usan, «Apellidos» se oculta en todas las pantallas. -->
+          {% set ln = last_name_state %}
+          <div class="gw-group__item" data-psave="lastname">
+            <div class="gw-item-head"><h4>Apellidos</h4>{% call ayuda('ay_lastname', 'Este evento usa apellidos') %}«Sí, obligatorio»: nombres y apellidos van por separado; «Apellidos» se ve y se exige al registrar y editar. «Opcional»: se ve pero puede quedar vacío. «No se usa (ocultar)»: todo el nombre va en «Nombres»; «Apellidos» desaparece de Registrar, Editar, la tabla de Registro, los filtros, el formulario de persona y las variables del diseñador de escarapelas (lo que ya estuviera guardado no se borra). «Automático»: lo decide la base al cargarla (si la mitad o más de las personas trae apellido, se usa; si no, se oculta). Aplica también al registro sin conexión.{% endcall %}</div>
+            <fieldset class="gw-fieldset" id="lastNameMode">
+              <legend class="gw-label">Este evento usa apellidos</legend>
+              <label class="gw-choice"><input type="radio" name="lastNameMode" value="required" {% if ln.mode == 'required' %}checked{% endif %}> <span class="gw-choice__text">Sí, obligatorio<span>Nombres y apellidos por separado: «Apellidos» se ve y se exige.</span></span></label>
+              <label class="gw-choice"><input type="radio" name="lastNameMode" value="optional" {% if ln.mode == 'optional' %}checked{% endif %}> <span class="gw-choice__text">Opcional<span>«Apellidos» se ve, pero se puede dejar vacío.</span></span></label>
+              <label class="gw-choice"><input type="radio" name="lastNameMode" value="hidden" {% if ln.mode == 'hidden' %}checked{% endif %}> <span class="gw-choice__text">No se usa (ocultar)<span>Todo el nombre va en «Nombres»: «Apellidos» no se muestra ni se pide.</span></span></label>
+              <label class="gw-choice"><input type="radio" name="lastNameMode" value="auto" {% if ln.mode not in ('required', 'optional', 'hidden') %}checked{% endif %}> <span class="gw-choice__text">Automático (según la base)<span>{% if ln.auto is none %}Todavía no hay una base cargada: «Apellidos» se ve y es opcional.{% elif ln.auto %}La base trae apellido en {{ ln.with_last }} de {{ ln.total }} personas: se usa y es obligatorio.{% else %}La base casi no trae apellido separado ({{ ln.with_last }} de {{ ln.total }} personas): se oculta.{% endif %}</span></span></label>
+            </fieldset>
+            <p class="gw-hint">Hoy: <strong id="lastNameNow">{{ 'se usa (obligatorio)' if ln.required else ('no se usa (oculto)' if ln.hidden else 'se ve, opcional') }}</strong> ({{ 'elegido a mano' if ln.source == 'manual' else ('detectado en la base' if ln.source == 'auto' else 'sin base cargada') }}).</p>
+          </div>
+
           <!-- Categorías del evento (ítem 14): de aquí salen las casillas de "Categoría" en Registrar/Editar y las plantillas de escarapela por categoría (editor de escarapelas). -->
           <div class="gw-group__item" id="qzCategoriesItem">
             <div class="gw-item-head"><h4>Categorías del evento</h4>{% call ayuda('ay_categorias', 'Categorías del evento') %}Al haber categorías aparece el campo «Categoría» en Registrar y Editar (se elige una; si activas «Una persona puede tener más de una categoría», se pueden marcar varias), una columna en el reporte y la columna «categoria» en la carga de base. En el editor de escarapelas podrás usar una plantilla distinta por categoría.{% endcall %}</div>
@@ -1127,9 +1128,9 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
     GWParams.register({ key: 'selfreg', label: 'Autorregistro sin base de datos', order: 14, save: async () => {
         await must(await jsonPut(`/api/events/${window.EVENT_ID}/selfreg-config`, { enabled: document.getElementById('selfregOn').checked }), 'No se pudo guardar el autorregistro');
     } });
-    GWParams.register({ key: 'lastname', label: 'Apellido obligatorio', order: 13, reload: true, save: async () => {
+    GWParams.register({ key: 'lastname', label: 'Este evento usa apellidos', order: 13, reload: true, save: async () => {
         const mode = (document.querySelector('input[name="lastNameMode"]:checked') || {}).value || 'auto';
-        await must(await jsonPut(`/api/events/${window.EVENT_ID}/last-name-required`, { mode }), 'No se pudo guardar si el apellido es obligatorio');
+        await must(await jsonPut(`/api/events/${window.EVENT_ID}/last-name-required`, { mode }), 'No se pudo guardar si el evento usa apellidos');
     } });
     GWParams.register({ key: 'idle', label: 'Cierre por inactividad', order: 10, save: async () => {
         const raw = document.getElementById('idleMinutes').value.trim();
@@ -1394,7 +1395,7 @@ window.GW_ICONS = {{ url_for('static', path='img/icons.svg')|tojson }}; window.g
         const customLabel = cfg.label !== defaultLabel ? cfg.label : '';
         tr.innerHTML = `
             <td class="gw-drag drag-handle" title="Arrastra para reordenar">${gwIcon('grip')}</td>
-            <td><input type="text" class="gw-input cfg-label" maxlength="60" ${cfg.label_fixed ? 'disabled' : ''} value="${esc(customLabel)}" placeholder="${esc(defaultLabel)}" aria-label="Nombre del campo ${esc(defaultLabel)} en este evento"></td>
+            <td><input type="text" class="gw-input cfg-label" maxlength="60" ${cfg.label_fixed ? 'disabled' : ''} value="${esc(customLabel)}" placeholder="${esc(defaultLabel)}" aria-label="Nombre del campo ${esc(defaultLabel)} en este evento">${cfg.hidden ? '<p class="gw-hint">Oculto: este evento no usa apellidos (cámbialo arriba, en «Apellidos»).</p>' : ''}</td>
             <td><label class="gw-check"><input type="checkbox" class="cfg-required" ${cfg.required || (locked && !['certificate', 'digital_contact', 'birth_date', 'last_name', 'code', 'categories'].includes(cfg.key)) ? 'checked' : ''} ${locked && !['certificate', 'digital_contact', 'categories'].includes(cfg.key) ? 'disabled' : ''} aria-label="Obligatorio: ${esc(defaultLabel)}"></label></td>
             <td><label class="gw-check"><input type="checkbox" class="cfg-show-card" ${cfg.show_in_card ? 'checked' : ''} ${cfg.field_type === 'signature' || ['id', 'first_name', 'last_name'].includes(cfg.key) ? 'disabled' : ''} ${['id', 'first_name', 'last_name'].includes(cfg.key) ? 'title="Siempre se muestra"' : ''} aria-label="Mostrar ${esc(defaultLabel)} en la tarjeta de Registro"></label></td>
             <td data-label="Bloquear a digitadores"><label class="gw-check"><input type="checkbox" class="cfg-edit-locked" ${cfg.edit_locked ? 'checked' : ''} ${cfg.key === 'dependents' ? 'disabled' : ''} aria-label="Bloquear ${esc(defaultLabel)} a los digitadores"></label></td>

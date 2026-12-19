@@ -115,7 +115,8 @@
      modal de "Editar" (ver buildEditModal), no como <td> sueltos en la fila. opt_2 (antes
      "cantidad de empl") sigue deprecado, ni siquiera vive en el modal. */
   const FIELDS_ORDER = ['id', 'first_name', 'last_name', 'opt_1'];
-  const OPT1_GONE = Array.isArray(window.FIELD_CONFIGS) && !window.FIELD_CONFIGS.some((c) => c && c.key === 'opt_1');          // los campos borrados no vienen en FIELD_CONFIGS (sin la lista, otras pantallas, no cambia nada)
+  const OPT1_GONE = Array.isArray(window.FIELD_CONFIGS) && !window.FIELD_CONFIGS.some((c) => c && c.key === 'opt_1');
+  const LAST_GONE = Array.isArray(window.FIELD_CONFIGS) && window.FIELD_CONFIGS.some((c) => c && c.key === 'first_name') && !window.FIELD_CONFIGS.some((c) => c && c.key === 'last_name');          // 18-dic-2026: el evento no usa apellidos (app/lastname.py): sin columna; «Nombres» muestra el nombre completo          // los campos borrados no vienen en FIELD_CONFIGS (sin la lista, otras pantallas, no cambia nada)
 
   /* Mismos mínimos que el backend exige de verdad (PATCH /api/users/{id} = coordinador+, ver tabla
      de "Roles y permisos" en CLAUDE.md) — bug real encontrado en testing (DIR-06, 2026-09-21): el
@@ -725,7 +726,8 @@
       return true;
       }
 
-      const payload = { first_name: val('first_name'), last_name: val('last_name') };
+      const payload = { first_name: val('first_name') };
+      if (form.querySelector('[name="last_name"]')) payload.last_name = val('last_name');          // 18-dic-2026: sin el campo (el evento no usa apellidos) no se envía: lo guardado no se borra
       if (Object.prototype.hasOwnProperty.call(user, 'code')) payload.code = val('code');
       const newExtras = {};
       fieldConfigs.filter((cfg) => !cfg.locked).forEach((cfg) => {
@@ -933,9 +935,10 @@
     const paint = (td, key) => { if (HL[key] && td.style && td.style.setProperty) { if (td.classList) td.classList.add('gw-hl-cell'); td.style.setProperty('--gw-hl', HL[key]); } };
     const inCard = (key) => !CARD || ALWAYS.includes(key) || (key !== 'opt_1' && key !== 'entity' && CARD.some((c) => c.key === key));          // con la lista, tipo y empresa van como columna elegida (cardx)
     FIELDS_ORDER.forEach(field => {
+      if (field === 'last_name' && LAST_GONE) return;
       const td = document.createElement('td');
       td.dataset.field = field;                     // el modo «Registro touch» arma la tarjeta de dos filas con estas marcas (static/js/shared-print.js)
-      td.innerText = field === 'id' ? shownId(user[field]) : (user[field] || '');
+      td.innerText = field === 'id' ? shownId(user[field]) : (field === 'first_name' && LAST_GONE ? `${user.first_name || ''} ${user.last_name || ''}`.trim() : (user[field] || ''));
       if (!inCard(field)) td.dataset.cardHidden = '1'; else paint(td, field);
       if (field === 'opt_1' && OPT1_GONE) td.hidden = true;          // «Tipo de asistente» borrado en el evento: la columna fija no se muestra
       tr.appendChild(td);
@@ -1035,7 +1038,7 @@
       const vw = window.innerWidth || width;
       const extra = CARD.filter((c) => ['id', 'first_name', 'last_name'].indexOf(c.key) < 0).length;
       const fixed = 7.5 + 7.75 + (vw >= 1600 ? 8.5 : 0) + 8.75 + (vw >= 1500 ? 27.5 : 18.5) + 6;          // cédula, estado, origen, «recién», acciones, separaciones y relleno (rem)
-      const need = (fixed + 2 * 9 + extra * 10) * rem;          // nombres y apellidos: 9rem cada uno; cada campo elegido: 10rem
+      const need = (fixed + (LAST_GONE ? 1 : 2) * 9 + extra * 10) * rem;          // nombres y apellidos: 9rem cada uno; cada campo elegido: 10rem
       document.body.classList.toggle('gw-reg--stack', width < need);
     } catch (e) { /* DOM de pruebas sin medidas: se queda la tabla */ }
   }
@@ -1116,7 +1119,7 @@
     let fieldPaintedFor = -1;
     let fieldSelect = null, fieldValueHost = null, fieldValue = '', fieldValueKey = '';
     const FILTER_MAX_CHOICES = 40;                                    // hasta aquí el contenido se elige de una lista; con más valores distintos se escribe «contiene»
-    const FILTER_BUILTIN = [['id', 'Cédula'], ['name', 'Nombre y apellido'], ['role', 'Cargo'], ['entity', 'Entidad'], ['phone', 'Teléfono'], ['email', 'Correo'], ['categories', 'Categoría'], ['status', 'Estado de registro']];
+    const FILTER_BUILTIN = [['id', 'Cédula'], ['name', LAST_GONE ? 'Nombre' : 'Nombre y apellido'], ['role', 'Cargo'], ['entity', 'Entidad'], ['phone', 'Teléfono'], ['email', 'Correo'], ['categories', 'Categoría'], ['status', 'Estado de registro']];
     const filterVars = () => {                                        // variables que se pueden filtrar: las fijas y los campos del evento (con el nombre que les puso el evento)
       const out = new Map(FILTER_BUILTIN);
       (Array.isArray(window.FIELD_CONFIGS) ? window.FIELD_CONFIGS : []).forEach((c) => {

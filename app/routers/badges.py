@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from typing import Optional
 
-from app import audit_actions, category_rules, contacts, crypto, enroll, form_client, person_code, person_space, publicurl, qr_file_core, reprint
+from app import audit_actions, category_rules, crypto, dynamic_qr, enroll, form_client, person_code, person_space, publicurl, qr_file_core, reprint
 from app.timeutil import utcnow
 from app.eventpeople import require_person_of_event
 from app.storage import badge_asset_key, get_storage, qr_file_key
@@ -412,13 +412,13 @@ def get_badge_print_data(
     _require_printable(db, event, user_id, bool(preprint), staff, bool(certificate))
     has_photo = bool(event.badge_bio_photo_allowed) and enroll.resolve_photo(event.tenant_id, user.id, person_space.space_of(event), db=db) is not None      # interruptor de seguridad (A1): apagado = sin foto biométrica
     attendee = db.query(EventAttendee).filter_by(event_id=event.id, user_id=user.id).first()
-    card_url = ""                                                  # 18-nov-2026: enlace público de la tarjeta de la persona (modo «enlace» del QR); vacío si no hay URL pública configurada
+    # 18-dic-2026: el QR de CONTACTO (vCard, MECARD o enlace) ya no lleva la cédula: lleva `qr_tag` (código opaco y firmado, sin guardar nada: dynamic_qr.make_tag) y, en modo
+    # enlace, la ruta CORTA /t/<id>.<firma> (pocos cuadritos al imprimir). Vacío si no hay URL pública configurada. Los tres caminos de impresión leen estos mismos datos.
+    qr_tag = dynamic_qr.make_tag(event.id, attendee.id) if attendee else ""
     base = publicurl.base(str(request.base_url))
-    if base:
-        card_url = f"{base}/tarjeta/{contacts.person_card(db, event, user.id).share_token}"
-        db.commit()
+    card_url = f"{base}/t/{dynamic_qr.tag_path(event.id, attendee.id)}" if base and attendee else ""
     return {
-        "card_url": card_url,
+        "card_url": card_url, "qr_tag": qr_tag,
         "id": user.id, "first_name": user.first_name, "last_name": user.last_name,
         "role": user.role, "entity": user.entity, "phone": user.phone, "email": user.email,
         "opt_1": user.opt_1, "extra_fields": user.get_extras(),

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from app import contacts, crypto, digital_fields, dynamic_qr, enroll, publicurl, qr_vcard, wallet
+from app import crypto, digital_fields, dynamic_qr, enroll, publicurl, qr_vcard, wallet
 from app.storage import badge_asset_key, get_storage
 from app.database import get_db
 from app.models import Event, EventAttendee, User
@@ -111,11 +111,10 @@ def digital_badge_data(token: str, request: Request, db: Session = Depends(get_d
     person.update(digital_fields.build_person(user, att, keys))
     if event.code_enabled and "code" in needed and att.code:          # la variable «Código de la persona» de la plantilla se pinta igual que en la escarapela física
         person["code"] = att.code
-    if qr_wants_link(template):                                       # QR en modo «enlace»: la tarjeta pública de la persona (solo muestra datos si ella aceptó compartirlos)
+    if qr_wants_link(template):                                       # QR en modo «enlace»: la tarjeta pública corta de la persona (18-dic-2026: /t/<id>.<firma>, la misma de la escarapela impresa)
         base = publicurl.base(str(request.base_url))
         if base:
-            person["card_url"] = f"{base}/tarjeta/{contacts.person_card(db, event, user.id).share_token}"
-            db.commit()
+            person["card_url"] = f"{base}/t/{dynamic_qr.tag_path(event.id, att.id)}"
     return JSONResponse({
         "event": {"name": event.name, "code": event.event_code},
         "template": template,

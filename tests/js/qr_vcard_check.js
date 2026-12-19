@@ -90,8 +90,13 @@ console.log('qr_vcard_check OK');
   assert.strictEqual(BR.qrMode({}), "vcard"); assert.strictEqual(BR.qrMode({ vcard: false }), "code"); assert.strictEqual(BR.qrMode({ qr_mode: "link", vcard: false }), "link"); assert.strictEqual(BR.qrMode({ qr_mode: "raro" }), "vcard");
   assert.strictEqual(tm({ qr_mode: "code" }).text, "1016100329");
   const lk = tm({ qr_mode: "link" });
-  assert.ok(lk.text.startsWith("https://app.golden-eventos.com/tarjeta/AbCd") && lk.text.endsWith("#GW:1016100329"), "enlace + código en el fragmento"); assert.strictEqual(V.unwrap(lk.text), "1016100329");
-  assert.strictEqual(tm({ qr_mode: "link" }, person).text, "1016100329", "sin enlace público: solo el código");
+  assert.ok(lk.text.startsWith("https://app.golden-eventos.com/tarjeta/AbCd") && lk.text.endsWith("#GW:1016100329"), "otro código (no el de la escarapela impresa): enlace + código en el fragmento"); assert.strictEqual(V.unwrap(lk.text), "1016100329");
+  // 18-dic-2026: sin enlace público, el contacto en vCard (nunca el código suelto); con el código de la escarapela impresa, el enlace corto SOLO
+  const sinEnlace = tm({ qr_mode: "link" }, person).text;
+  assert.ok(sinEnlace.startsWith("BEGIN:VCARD") && sinEnlace.includes("FN:María Fernanda"), "sin enlace público: el contacto");
+  const corto = Object.assign({}, person, { card_url: "https://app.golden-eventos.com/t/123456.k3j9a8x0p2qz", qr_tag: "gwt.123456.k3j9a8x0p2qz" });
+  assert.deepStrictEqual(BR.qrText({ qr_mode: "link" }, corto.qr_tag, corto), { text: "https://app.golden-eventos.com/t/123456.k3j9a8x0p2qz", card: false, level: "L" }, "enlace corto sin fragmento, nivel L");
+  assert.ok(isDynamic(corto.card_url) && isDynamic(V.build({ first_name: "Ana", note: corto.qr_tag })) && isDynamic(V.buildMecard({ first_name: "Ana", note: corto.qr_tag })), "el lector de la puerta reconoce el código de la escarapela impresa");
   const mc = tm({ qr_mode: "mecard", vcard_fields: ["phone", "email", "org"] });
   assert.ok(mc.text.startsWith("MECARD:N:") && mc.text.includes("TEL:3001234567;") && mc.text.includes("EMAIL:maria@correo.com;") && !mc.text.includes("ORG"), "MECARD: nombre, teléfono y correo"); assert.strictEqual(V.unwrap(mc.text), "1016100329");
   assert.strictEqual(tm({ qr_mode: "mecard" }).text.includes("EMAIL"), false, "MECARD por defecto: nombre y teléfono");
@@ -119,7 +124,9 @@ assert.strictEqual(SC.classifyQuery(espanol).kind, 'qr'); assert.strictEqual(SC.
 assert.strictEqual(SC.classifyQuery('BEGINÑVCARDVERSIONÑ3.0NÑMORENO FLO').kind, 'vacio', 'mientras escribe, tampoco se busca');
 assert.strictEqual(V.fixLayout('Ñandú ñu'), 'Ñandú ñu', 'un texto normal con Ñ no se toca');
 console.log("versión por modo: código", v({ qr_mode: "code" }), "| enlace", v({ qr_mode: "link" }), "| MECARD", v({ qr_mode: "mecard", vcard_fields: ["phone", "email"] }), "| vCard completa", v({ vcard_fields: VF }));
-    assert.ok(v({ qr_mode: "link" }) <= 6, "el enlace queda chico"); assert.ok(v({ qr_mode: "mecard", vcard_fields: ["phone", "email"] }) < v({ vcard_fields: VF }), "MECARD más chico que la vCard completa");
+    assert.ok(v({ qr_mode: "link" }) <= 6, "el enlace queda chico");
+    const qc = BR.qrText({ qr_mode: "link" }, "gwt.123456.k3j9a8x0p2qz", { card_url: "https://app.golden-eventos.com/t/123456.k3j9a8x0p2qz", qr_tag: "gwt.123456.k3j9a8x0p2qz" });
+    assert.ok(BR.qrDensity(qc.text, qc.level).version <= 3, "18-dic-2026: el enlace corto cabe en versión 3 (29 cuadritos)"); assert.ok(v({ qr_mode: "mecard", vcard_fields: ["phone", "email"] }) < v({ vcard_fields: VF }), "MECARD más chico que la vCard completa");
   }
   // escarapela digital (19-nov-2026): el QR de la plantilla lleva el código DINÁMICO con el modo del diseño y el lector lo reconoce igual
   const dyn = "gwq1.123.4567.0123456789abcdef0123";

@@ -183,7 +183,7 @@
                     <table class="golden-table">
                         <thead>
                             <tr>
-                                <th scope="col" data-col="action">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th><th scope="col" data-col="last_name">{{ field_labels.last_name }}</th><th scope="col" data-col="opt_1"{% if "opt_1" not in field_labels %} hidden{% endif %}>{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
+                                <th scope="col" data-col="action">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th>{% if "last_name" in field_labels %}<th scope="col" data-col="last_name">{{ field_labels.last_name }}</th>{% endif %}<th scope="col" data-col="opt_1"{% if "opt_1" not in field_labels %} hidden{% endif %}>{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
                             </tr>
                         </thead>
                         <tbody id="directoryTableBody"></tbody>
@@ -293,7 +293,7 @@
                     <table class="golden-table">
                         <thead>
                             <tr>
-                                <th scope="col" data-col="action" data-gw-tour-step="2" data-gw-tour-title="2. Acredita" data-gw-tour-text="Cuando aparezca la persona, pulsa «Acreditar» en su fila. Si te equivocas, tienes unos segundos para deshacer.">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th><th scope="col" data-col="last_name">{{ field_labels.last_name }}</th><th scope="col" data-col="opt_1"{% if "opt_1" not in field_labels %} hidden{% endif %}>{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
+                                <th scope="col" data-col="action" data-gw-tour-step="2" data-gw-tour-title="2. Acredita" data-gw-tour-text="Cuando aparezca la persona, pulsa «Acreditar» en su fila. Si te equivocas, tienes unos segundos para deshacer.">Acción</th><th scope="col" data-col="id">{{ field_labels.id }}</th><th scope="col" data-col="first_name">{{ field_labels.first_name }}</th>{% if "last_name" in field_labels %}<th scope="col" data-col="last_name">{{ field_labels.last_name }}</th>{% endif %}<th scope="col" data-col="opt_1"{% if "opt_1" not in field_labels %} hidden{% endif %}>{{ field_labels.opt_1 }}</th><th scope="col" data-col="status">Estado</th><th scope="col" data-col="entity">Empresa</th><th scope="col" data-col="origin">Origen</th><th scope="col" data-col="recent" aria-hidden="true"></th>
                             </tr>
                         </thead>
                         <tbody id="directoryTableBody"></tbody>
@@ -726,6 +726,7 @@
         if (idField) idField.value = cedula;
         if (nameInfo && nameInfo.nombres && firstNameField) firstNameField.value = nameInfo.nombres;
         if (nameInfo && nameInfo.apellidos && lastNameField) lastNameField.value = nameInfo.apellidos;
+        else if (nameInfo && nameInfo.apellidos && firstNameField) firstNameField.value = `${nameInfo.nombres || ''} ${nameInfo.apellidos}`.trim();          // 18-dic-2026: el evento no usa apellidos: todo el nombre va en «Nombres»
         showToast('Cédula leída — revisa y completa el resto', 'success');
         if (firstNameField) firstNameField.focus();
     }

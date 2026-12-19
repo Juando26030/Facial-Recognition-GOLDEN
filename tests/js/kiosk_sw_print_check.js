@@ -58,7 +58,7 @@ const allKeys = () => [...store.values()].flatMap((m) => [...m.keys()]);
     now: () => Date.now(), document: doc, subtle: crypto.subtle, eventId: 7, uuid: () => '00000000-0000-4000-8000-000000000001', setInterval: () => 1, clearInterval() {}, setTimeout, clearTimeout });
   await gc.start(); await settle();
   assert.strictEqual(await gc.refreshRoster(), 'ok');
-  await gc.peopleSave([{ id: '1001', first_name: 'Ana', last_name: 'Pérez', entity: 'Acme', phone: '300', email: 'a@x.test', status: 'Registrado', categories: ['VIP', 'Prensa'], extra_fields: { opcional_1: '12' }, code: 'C-77' },
+  await gc.peopleSave([{ id: '1001', first_name: 'Ana', last_name: 'Pérez', entity: 'Acme', phone: '300', email: 'a@x.test', status: 'Registrado', categories: ['VIP', 'Prensa'], extra_fields: { opcional_1: '12' }, code: 'C-77', att_id: 501 },
     { id: '1002', first_name: 'Luis', last_name: 'Rey', status: 'No registrado', categories: [] }]);
 
   // SIN red
@@ -78,6 +78,22 @@ const allKeys = () => [...store.values()].flatMap((m) => [...m.keys()]);
   assert.deepStrictEqual({ id: data.id, first_name: data.first_name, entity: data.entity, categories: data.categories, code: data.code, template_category: data.template_category, has_photo: data.has_photo, labels: data.optional_field_labels, extra: data.extra_fields, card_url: data.card_url },
     { id: '1001', first_name: 'Ana', entity: 'Acme', categories: 'VIP, Prensa', code: 'C-77', template_category: 'VIP', has_photo: false, labels: { opcional_1: 'Mesa' }, extra: { opcional_1: '12' }, card_url: '' });
   assert.strictEqual((await dispatch(`${O}/api/users/1002/badge-print-data?event_id=7`)).res.status, 403, 'solo se imprime a quien está Registrado');
+  // 18-dic-2026: impresión SIN red del QR de contacto: el id de la inscripción con la firma vacía, nunca la cédula; y la puerta lo ubica sin red en la misma copia
+  assert.strictEqual(data.qr_tag, 'gwt.501.', 'código sin firma con el id de la inscripción');
+  {
+    const V = require('../../static/js/vcard.js');
+    global.window = global.window || {}; window.GWVcard = V; window.GoldenContingency = { instance: gc };
+    const { resolveDynamic, isDynamic } = require('../../static/js/qr.js');
+    const card = V.build({ first_name: 'Ana', last_name: 'Pérez', phone: '300', note: data.qr_tag });
+    assert.ok(!card.includes('1001') && isDynamic(card), 'la vCard impresa sin red no lleva la cédula y la puerta la reconoce');
+    const realFetch = global.fetch; global.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    try {
+      assert.strictEqual(await resolveDynamic(card, 7, 'area'), '1001|Ana|Pérez', 'sin red: ubica a la persona en la copia por el id de la inscripción');
+      assert.strictEqual(await resolveDynamic('gwt.501.k3j9a8x0p2qz', 7), '1001|Ana|Pérez', 'firmado también (sin red no se comprueba la firma)');
+      assert.strictEqual(await resolveDynamic('https://app.golden-eventos.com/t/501.k3j9a8x0p2qz', 7), '1001|Ana|Pérez', 'el enlace corto también');
+      await assert.rejects(resolveDynamic('gwt.999.', 7), /no está en la copia/, 'quien no está en la copia: el aviso de siempre');
+    } finally { global.fetch = realFetch; delete window.GoldenContingency; }
+  }
   assert.strictEqual((await dispatch(`${O}/api/users/9999/badge-print-data?event_id=7`)).res.status, 503, 'persona que no está en el dispositivo');
   assert.strictEqual((await (await dispatch(`${O}/api/users/1001/print-count?event_id=7`)).res.json()).times_printed, 0);
   assert.ok(!allKeys().some((k) => k.includes('badge-print-data')), 'ni sin red se guardan los datos de la persona');

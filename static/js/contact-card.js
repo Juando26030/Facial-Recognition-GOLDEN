@@ -1,4 +1,4 @@
-/* Páginas de la PERSONA (Fase 8): /contacto/<token> (decide si comparte y ve su QR) y /tarjeta/<token> (lo que abre el teléfono al escanear: «Guardar contacto»). */
+/* Página de la PERSONA (Fase 8): /contacto/<token> (decide si comparte y ve su QR). La tarjeta pública (/tarjeta/<token>, /t/<id>.<firma>) se pinta en el servidor. */
 (function () {
   'use strict';
   const C = window.GWContact;
@@ -39,15 +39,5 @@
     paint();
   }
 
-  async function card() {
-    let d;
-    try { d = await get('/tarjeta/' + token + '/data'); } catch (e) { $('goneBox').hidden = false; return; }
-    $('cardBox').hidden = false;
-    $('cardName').textContent = d.name || 'Contacto';
-    $('cardCompany').textContent = d.company || ''; $('cardTitle').textContent = d.title || '';
-    $('cardPhone').textContent = d.phone ? 'Tel: ' + d.phone : ''; $('cardEmail').textContent = d.email ? 'Correo: ' + d.email : '';
-    $('saveBtn').href = '/tarjeta/' + token + '/vcard';
-  }
-
-  (mode === 'manage' ? manage : card)();
+  if (mode === 'manage') manage();          // 18-dic-2026: la tarjeta pública (/tarjeta, /t) ya viene pintada del servidor (contact_card.html): sin JavaScript ni segunda petición
 })();

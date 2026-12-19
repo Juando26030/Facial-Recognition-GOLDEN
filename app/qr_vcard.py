@@ -2,6 +2,8 @@
 
 El QR de la escarapela impresa, de la credencial digital y del pase de Wallet es una vCard (nombre y, si vienen con valor: empresa, cargo/rol, teléfono, correo y categorías) con el código de siempre en NOTE
 (`NOTE:GW:<código>`), para que el celular pueda guardar el contacto al escanear. El servidor acepta las dos formas: la vCard y el texto anterior (cédula|nombre|apellido o «gwq1…»).
+18-dic-2026 (Juan David: «eliminar que el id salga en vCard»): la escarapela IMPRESA ya no pone la cédula en el QR de contacto; en NOTE va el código opaco `gwt.<id>.<firma>`
+(app/dynamic_qr.make_tag) o nada. Sin código (`note` vacío) la vCard/MECARD sale SIN la línea NOTE y el enlace sin fragmento.
 Módulo PURO (sin base de datos)."""
 import re
 from typing import Optional
@@ -38,7 +40,9 @@ def build(first_name="", last_name="", phone="", note="", email="", org="", titl
     cats = [c.strip() for c in str(categories or "").split(",") if c.strip()]
     if cats:
         lines.append("CATEGORIES:" + ",".join(_esc(c) for c in cats))
-    lines += [f"NOTE:{PREFIX}{_esc(note)}", "END:VCARD"]
+    if str(note if note is not None else "").strip():
+        lines.append(f"NOTE:{PREFIX}{_esc(note)}")
+    lines.append("END:VCARD")
     return "\n".join(lines)
 
 
@@ -56,12 +60,14 @@ def build_mecard(first_name="", last_name="", phone="", note="", email="") -> st
         t += f"TEL:{_mesc(tel)};"
     if mail and "@" in mail:
         t += f"EMAIL:{_mesc(mail)};"
-    return t + f"NOTE:{PREFIX}{_mesc(note)};;"
+    return t + (f"NOTE:{PREFIX}{_mesc(note)};" if str(note if note is not None else "").strip() else "") + ";"
 
 
 def build_link(url: str, code) -> str:
-    """El QR solo lleva el enlace de la tarjeta; el código va en el fragmento (#GW:…). Misma salida que GWVcard.buildLink."""
+    """El QR solo lleva el enlace de la tarjeta; el código va en el fragmento (#GW:…). Sin código: el enlace solo. Misma salida que GWVcard.buildLink."""
     from urllib.parse import quote
+    if not str(code if code is not None else "").strip():
+        return str(url or "").strip().split("#")[0]
     return str(url or "").strip().split("#")[0] + "#" + PREFIX + quote(str(code if code is not None else ""), safe="-_.!~*'()")
 
 

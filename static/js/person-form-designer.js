@@ -4,7 +4,7 @@
    Los campos salen de Parámetros › Campos; aquí solo se decide DÓNDE va cada uno y cómo se escribe. Lo obligatorio se guarda en los parámetros del evento (una sola fuente de verdad). Funciones puras (toModel / fromModel / move) probadas en Node; la pantalla
    (mount) solo usa clases .gw-* y toast.js. */
 (function (root) {
-  const ALWAYS_REQUIRED = ['id', 'first_name'], NEVER_REQUIRED = ['categories', 'birth_date'], EVENT_DECIDES = ['last_name', 'code'];          // el apellido lo decide el evento (Parámetros › Apellido obligatorio; app/lastname.py): aquí solo se ve
+  const ALWAYS_REQUIRED = ['id', 'first_name'], NEVER_REQUIRED = ['categories', 'birth_date'], EVENT_DECIDES = ['last_name', 'code'];          // el apellido lo decide el evento (Parámetros › Campos › «Este evento usa apellidos»; app/lastname.py): aquí solo se ve
   const FIXED_TEXT = ['first_name', 'last_name', 'role', 'entity', 'opt_1'];
   const MAX_PER_ROW = 4;
   const NEVER_HIDDEN = ['id', 'first_name', 'categories'];          // en un formulario por categoría estos siempre se ven (app/personform.py::NEVER_HIDDEN)
@@ -327,7 +327,7 @@
       rq.addEventListener('change', () => { it.required = rq.checked; if (rq.checked) { it.showField = ''; it.showValue = ''; it.rawShowIf = null; } changed(); });
       const rl = el('label', 'gw-check gw-pf-props__check'); rl.append(rq, doc.createTextNode(' Obligatorio'));
       host.appendChild(rl);
-      if (!it.canRequire) host.appendChild(el('p', 'gw-hint', ALWAYS_REQUIRED.includes(it.key) ? 'Este dato siempre es obligatorio.' : (EVENT_DECIDES.includes(it.key) ? 'Se decide en Parámetros › Registro y pantalla › «Apellido obligatorio».' : 'Este dato nunca se exige.')));
+      if (!it.canRequire) host.appendChild(el('p', 'gw-hint', ALWAYS_REQUIRED.includes(it.key) ? 'Este dato siempre es obligatorio.' : (EVENT_DECIDES.includes(it.key) ? 'Se decide en Parámetros › Campos › «Este evento usa apellidos» (con «No», el campo no aparece).' : 'Este dato nunca se exige.')));
 
       const fc = el('div', 'gw-field'); fc.appendChild(el('label', 'gw-label', 'Texto al escribir', { for: 'pfCase' }));
       if (it.canCase) {

@@ -72,7 +72,8 @@ window.EVENT_ID = {{ event.id }};
 window.STAFF_ROLE = "{{ staff_role }}";
 window.EVENT_FACIAL_ENABLED = {{ "true" if event.facial_enabled else "false" }};
 window.OPTIONAL_VARIABLES = {{ optional_labels_json | safe }};
-window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};          // 17-nov-2026: con el código de la persona activo, es una variable más (texto, QR o código de barras)
+window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};
+window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};          // 18-dic-2026: el evento no usa apellidos (app/lastname.py): «Apellidos» no se ofrece como variable          // 17-nov-2026: con el código de la persona activo, es una variable más (texto, QR o código de barras)
 </script>
 
 <main class="golden-main" data-gw-fold>
@@ -289,7 +290,9 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
     ['opt_1', 'Tipo de Asistente'], ['categories', 'Categoría'],
   ];
   if (window.EVENT_CODE_ENABLED) FIXED_VARIABLES.splice(5, 0, ['code', 'Código de la persona (QR)']);          // solo con el interruptor activo (Parámetros › Campos); va junto a la cédula
+  if (window.EVENT_LAST_NAME_HIDDEN) FIXED_VARIABLES.splice(FIXED_VARIABLES.findIndex(([k]) => k === 'last_name'), 1);          // una plantilla que ya la usa no se rompe: la conserva (variablesFor) y se imprime con lo que haya (vacío si no hay apellido)
   const ALL_VARIABLES = FIXED_VARIABLES.concat(window.OPTIONAL_VARIABLES || []);
+  const variablesFor = (used) => ((used || []).includes('last_name') && !ALL_VARIABLES.some(([k]) => k === 'last_name') ? ALL_VARIABLES.concat([['last_name', 'Apellidos (no se usa en este evento)']]) : ALL_VARIABLES);
 
   let template = null;      // {id, name, width_mm, height_mm, orientation, background_type, background_value, elements}
   let selectedId = null;
@@ -308,7 +311,7 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
     return {
       id: '1020304050', first_name: 'Juan David', last_name: 'Pérez Gómez', entity: 'Orum',
       role: 'Coordinador', phone: '3001234567', email: 'juan@correo.com', opt_1: 'VIP', code: 'A-0001', categories: 'Invitado, Prensa',
-      card_url: location.origin + '/tarjeta/AbCdEfGhIjKlMnOpQrStUvWx',
+      card_url: location.origin + '/t/123456.k3j9a8x0p2qz', qr_tag: 'gwt.123456.k3j9a8x0p2qz',          // 18-dic-2026: enlace corto y código opaco de muestra (los reales llegan en badge-print-data)
       extra_fields: extras, has_photo: false,
     };
   }
@@ -1027,7 +1030,7 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
   // ---------- Panel de propiedades ----------
 
   function variableOptionsHtml(selected) {
-    return ALL_VARIABLES.map(([k, label]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${label}</option>`).join('');
+    return variablesFor([selected]).map(([k, label]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${label}</option>`).join('');
   }
 
   /* Grupos del panel (R3): <details> que recuerdan si estaban abiertos aunque el panel se vuelva a dibujar al editar. «Posición» y «Contenido» abiertos; lo avanzado, plegado. */
@@ -1064,7 +1067,7 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
     } else if (el.type === 'qr') {
       typeSpecificHtml = propGroup('content', 'Código QR', `
         <fieldset class="prop-field" id="p_qr_vars"><legend>Datos que lleva el QR</legend>
-          ${ALL_VARIABLES.map(([k, label]) => `<label class="prop-check"><input type="checkbox" data-qr-var="${k}" ${(el.variables || []).includes(k) ? 'checked' : ''}> ${label}</label>`).join('')}
+          ${variablesFor(el.variables).map(([k, label]) => `<label class="prop-check"><input type="checkbox" data-qr-var="${k}" ${(el.variables || []).includes(k) ? 'checked' : ''}> ${label}</label>`).join('')}
         </fieldset>
         <p class="prop-note">Marca los que quieras; si marcas varios se combinan separados por «|».</p>
         <div class="prop-field"><label for="p_qr_mode">Qué lleva el QR al escanearlo</label>
@@ -1170,7 +1173,8 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
     } else if (el.type === 'qr') {
       const paintDensity = () => {          // qué tan apretado queda el QR con los datos de muestra (más datos = más cuadritos = peor lectura en celulares y lectores)
         const box = document.getElementById('p_qr_density'); if (!box) return;
-        const sd = sampleData(), payload = (el.variables && el.variables.length ? el.variables : ['id']).map(v => BadgeRender.resolveVariable(v, sd)).join('|') || 'PREVIEW';
+        const sd = sampleData(), vars = (el.variables && el.variables.length ? el.variables : ['id']);
+        const payload = BadgeRender.CONTACT_MODES.includes(BadgeRender.qrMode(el)) && vars.includes('id') ? sd.qr_tag : (vars.map(v => BadgeRender.resolveVariable(v, sd)).join('|') || 'PREVIEW');          // igual que renderQr: un QR de contacto nunca lleva la cédula
         const t = BadgeRender.qrText(el, payload, sd), d = BadgeRender.qrDensity(t.text, t.level);
         if (!d) { box.textContent = ''; return; }
         box.textContent = (d.level === 'good' ? 'Lectura buena' : d.level === 'ok' ? 'Lectura aceptable' : 'Demasiado apretado: puede no leerse en celulares ni lectores. Quita datos o usa «Enlace» o «Solo el código»') + ` (versión ${d.version}, ${d.modules} cuadritos por lado).`;
@@ -1182,9 +1186,10 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
         el.variables = Array.from(document.querySelectorAll('[data-qr-var]')).filter(c => c.checked).map(c => c.dataset.qrVar);
         renderCanvas(); paintDensity();
       });
-      const MODE_NOTES = { vcard: 'Al escanear, el celular ofrece guardar el contacto con los datos marcados. Más datos = QR más apretado.',
-        mecard: 'Contacto más corto: nombre, teléfono y correo (sin empresa ni cargo). Android lo lee bien; en iPhone puede variar, pruébalo.',
-        link: 'El QR queda chico: solo lleva el enlace de la tarjeta. Allí se ven los datos SOLO de quien aceptó compartirlos. El lector de la puerta sigue leyendo la cédula.',
+      const NO_ID = ' La cédula nunca va en el QR de contacto: en su lugar lleva un código propio que el lector de la puerta reconoce (con internet).';
+      const MODE_NOTES = { vcard: 'Al escanear, el celular ofrece guardar el contacto con los datos marcados. Más datos = QR más apretado.' + NO_ID,
+        mecard: 'Contacto más corto: nombre, teléfono y correo (sin empresa ni cargo). Android lo lee bien; en iPhone puede variar, pruébalo.' + NO_ID,
+        link: 'El QR queda chico: solo lleva un enlace corto. Al escanearlo se abre la tarjeta de la persona con el nombre y los datos marcados abajo, y el botón «Guardar contacto».' + NO_ID,
         code: 'Solo el código (cédula): el QR más chico y el que mejor lee el lector. El celular no ofrece guardar contacto.' };
       MODE_NOTES.url = 'Todas las escarapelas llevan el MISMO QR, que abre este enlace (sin importar la persona). Ejemplo: la página del evento o un formulario. El lector de la puerta no lo usa: agrega otro QR «Solo el código» si lo necesitas.';
       MODE_NOTES.file = 'Todas las escarapelas llevan el MISMO QR, que abre el archivo que subas (por ejemplo el programa del evento en PDF). Quien escanea no necesita cuenta. Para cambiar el archivo, súbelo de nuevo y guarda la plantilla.';
@@ -1200,8 +1205,8 @@ window.EVENT_CODE_ENABLED = {{ "true" if event.code_enabled else "false" }};    
         document.getElementById('p_qr_file_box').hidden = m !== 'file';
         document.getElementById('p_qr_vars').hidden = m === 'url' || m === 'file';
         paintFixed();
-        f.hidden = !(m === 'vcard' || m === 'mecard');
-        f.querySelectorAll('[data-qr-field]').forEach((c) => { c.disabled = m === 'mecard' && !['phone', 'email'].includes(c.dataset.qrField); });
+        f.hidden = !(m === 'vcard' || m === 'mecard' || m === 'link');          // 18-dic-2026: en «enlace» son los datos que muestra la tarjeta
+        f.querySelectorAll('[data-qr-field]').forEach((c) => { c.disabled = (m === 'mecard' && !['phone', 'email'].includes(c.dataset.qrField)) || (m === 'link' && c.dataset.qrField === 'categories'); });
       };
       paintMode();
       document.getElementById('p_qr_mode').addEventListener('change', (e) => {

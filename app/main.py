@@ -1219,7 +1219,7 @@ def _resolve_kiosk_page(event_id: int, request: Request, db: Session, template_n
     # cálculo de estadísticas por defecto lo tengan disponible sin un viaje de red extra — mismo
     # patrón que optional_labels_json arriba.
     field_configs_all = parametros.field_configs_for_event(db, event, include_virtual=True)          # 0161: con el campo «Dependientes» si el evento tiene esa base
-    field_configs = [c for c in field_configs_all if not c.get("virtual")]          # alta, edición, formulario de persona y escarapelas: solo campos que se escriben
+    field_configs = [c for c in field_configs_all if not c.get("virtual") and not c.get("hidden")]          # alta, edición, formulario de persona y escarapelas: solo campos que se escriben y se muestran (18-dic-2026: sin «Apellidos» si el evento no los usa)
     dependents_cfg = next((c for c in field_configs_all if c.get("virtual")), None)
     field_configs_json = json.dumps(field_configs_all if template_name == "kiosk_parametros.html" else field_configs).replace("</", "<\\/")
     person_form = personform.active(db, event, field_configs)          # None con PERSON_FORM_ENABLED apagado o el evento sin él: todo se ve y funciona como siempre
@@ -1238,12 +1238,13 @@ def _resolve_kiosk_page(event_id: int, request: Request, db: Session, template_n
         "field_configs": field_configs,
         "field_configs_json": field_configs_json,
         "field_labels": {cfg["key"]: cfg["label"] for cfg in field_configs},
+        "last_name_hidden": any(c["key"] == "last_name" and c.get("hidden") for c in field_configs_all),          # 18-dic-2026: el evento no usa apellidos (app/lastname.py)
         "sidebar_active": "eventos",
         "contingency_enabled": contingency_enabled(),
         "registro_gear": registro_gear.can_see_gear(db, event.id, staff_roles),        # Plan 7: engranaje «Configuración del registro» (solo visual)
         "config_lock_json": json.dumps(config_lock.state_for(db, event, staff_roles)).replace("</", "<\\/"),        # 0161: qué pantallas tiene bloqueadas este digitador (app/config_lock.py)
         "dependents_cfg_json": json.dumps(dependents_cfg).replace("</", "<\\/") if dependents_cfg else "null",        # 0161: campo «Dependientes» en «Editar persona»
-        "reg_card_fields_json": json.dumps([{"key": c["key"], "label": c["label"], "type": c.get("field_type")} for c in field_configs_all if c.get("show_in_card")]).replace("</", "<\\/"),        # 0161: lo que se ve en la tarjeta de la persona en Registro
+        "reg_card_fields_json": json.dumps([{"key": c["key"], "label": c["label"], "type": c.get("field_type")} for c in field_configs_all if c.get("show_in_card") and not c.get("hidden")]).replace("</", "<\\/"),        # 0161: lo que se ve en la tarjeta de la persona en Registro
         "inventory_assigned": inv_assign.is_assigned(event),
         "code_link_fields": inv_assign.holder_fields(event),          # 0187: campos que se pueden enlazar como código de la persona (mismos que «qué campo define el inventario»)
         "search_unified": os.getenv("SEARCH_UNIFIED", "1") != "0",       # Fase 1A: buscador único en el directorio; SEARCH_UNIFIED=0 vuelve a las 3 cajas

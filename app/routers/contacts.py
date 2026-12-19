@@ -3,6 +3,7 @@
 Cuatro caras, todas con enlaces secretos y aleatorios (ninguna lleva cédula en la dirección):
   · /contacto/<token>      la PERSONA decide si comparte sus datos con expositores (autorización expresa, retirable) y ve su QR/NFC.
   · /tarjeta/<token>       lo que abre el teléfono de quien escanea el QR/NFC: «Guardar contacto» (.vcf). De una persona SOLO si comparte; de un expositor, su tarjeta.
+  · /t/<id>.<firma>        (18-dic-2026) la tarjeta CORTA del QR «enlace» de la escarapela impresa: los datos que el diseño marcó para ese QR (los mismos de la vCard impresa).
   · /expositor/<token>     el EXPOSITOR escanea asistentes, ve su lista (solo quienes siguen compartiendo) y la baja a Excel.
   · /api/events/{id}/exhibitors   el PERSONAL (coordinador en adelante) crea expositores y entrega sus enlaces.
 Los endpoints son `def` (todo el acceso a base es síncrono). Nada de datos personales en los logs."""
@@ -16,10 +17,10 @@ from openpyxl import Workbook
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import contacts, person_space, xlsafe
+from app import contacts, dynamic_qr, person_space, xlsafe
 from app.auth import get_event_for_staff, require_role
 from app.database import get_db
-from app.models import ContactCard, Event, EventExhibitor, ExhibitorLead, StaffUser
+from app.models import ContactCard, Event, EventAttendee, EventExhibitor, ExhibitorLead, StaffUser
 from app.timeutil import to_local, utcnow
 from app.ttlcache import SlidingLimiter
 
@@ -103,11 +104,51 @@ def _card_subject(db: Session, token: str):
     return None
 
 
+def _card_view(kind: str, subject) -> dict:
+    """Lo que pinta la tarjeta (contact_card.html), igual para una persona que comparte, un expositor o la escarapela impresa. Nunca la cédula."""
+    if kind == "person":
+        d = contacts.shared_data(subject)
+        name, company, title, phone, email = " ".join(x for x in (d["first_name"], d["last_name"]) if x), d["company"], d["title"], d["phone"], d["email"]
+    elif kind == "badge":
+        d = subject
+        name, company, title, phone, email = " ".join(x for x in (d.get("first_name", ""), d.get("last_name", "")) if x), d.get("company", ""), d.get("title", ""), d.get("phone", ""), d.get("email", "")
+    else:
+        name, company, title, phone, email = subject.contact_name or subject.name, subject.name, subject.title or "", subject.phone or "", subject.email or ""
+    tel = "".join(ch for ch in (phone or "") if ch.isdigit() or ch == "+")
+    initials = "".join(w[0] for w in (name or "").split()[:2]).upper()
+    return {"name": name or "Contacto", "initials": initials or "·", "company": company, "title": title, "phone": phone, "email": email, "tel": tel,
+            "whatsapp": contacts.whatsapp_number(phone)}
+
+
 @router.get("/tarjeta/{token}", response_class=HTMLResponse)
 def card_page(token: str, request: Request, db: Session = Depends(get_db)):
+    """18-dic-2026: la tarjeta se pinta en el servidor (abre de una, sin una segunda petición desde el celular)."""
     found = _card_subject(db, token)
     event = found[1] if found else None
-    return _page(request, "contact_card.html", token=token, event=event, event_name=event.name if event else "", available=bool(found), status_code=200 if found else 404)
+    card = _card_view(found[0], found[2]) if found else None
+    return _page(request, "contact_card.html", token=token, event=event, event_name=event.name if event else "", available=bool(found), card=card,
+                 vcard_url=f"/tarjeta/{token}/vcard", status_code=200 if found else 404)
+
+
+# ------------------------------------------------------------------------------------------------ 18-dic-2026: la tarjeta CORTA de la escarapela impresa (/t/<id>.<firma>)
+# El QR «Enlace a la tarjeta de la persona» lleva esta ruta corta (pocos cuadritos al imprimir). Pública, sin sesión, sin sondeos; la sirve el servicio `publico` (appmode «/t/»).
+@router.get("/t/{code}", response_class=HTMLResponse)
+def badge_card_page(code: str, request: Request, db: Session = Depends(get_db)):
+    found = contacts.find_badge_contact(db, code)
+    if not found:
+        return _page(request, "contact_card.html", token="", event=None, event_name="", available=False, card=None, vcard_url="", status_code=404)
+    event, _, data = found
+    return _page(request, "contact_card.html", token="", event=event, event_name=event.name, available=True, card=_card_view("badge", data), vcard_url=f"/t/{code}/vcard")
+
+
+@router.get("/t/{code}/vcard")
+def badge_card_vcard(code: str, db: Session = Depends(get_db)):
+    found = contacts.find_badge_contact(db, code)
+    if not found:
+        raise HTTPException(status_code=404, detail="Enlace no disponible")
+    event, _, data = found
+    name = contacts.file_name(data.get("first_name"), data.get("last_name"))
+    return Response(contacts.badge_vcard(data, event.name), media_type="text/vcard; charset=utf-8", headers={**NO_STORE, "Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/tarjeta/{token}/data")
@@ -170,7 +211,11 @@ def exhibitor_scan(token: str, data: dict, db: Session = Depends(get_db)):
         return _json({"status": "limit", "message": "Vas muy rápido: espera unos segundos."}, 429)
     scanned = contacts.parse_scanned((data or {}).get("text"))
     user = None
-    if scanned["kind"] == "card":
+    if scanned["kind"] == "tag":          # 18-dic-2026: escarapela impresa sin cédula (vCard con «gwt.…» o enlace /t/…)
+        att = db.get(EventAttendee, scanned["att_id"])
+        if att is not None and att.event_id == event.id and dynamic_qr.verify_tag(scanned, event.id):
+            user = person_space.get(db, event, att.user_id)
+    elif scanned["kind"] == "card":
         found = contacts.find_person_by_card(db, scanned["token"])
         if found and found[1].id == event.id:
             user = found[2]

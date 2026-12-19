@@ -185,7 +185,8 @@ async function printData(req, url) {
     const cats = Array.isArray(u.categories) ? u.categories : [];
     const withTpl = Array.isArray(cfg.categories) ? cfg.categories : [];
     return jsonRes(200, {
-      card_url: '', id: u.id, first_name: u.first_name || '', last_name: u.last_name || '', role: u.role || '', entity: u.entity || '', phone: u.phone || '', email: u.email || '',
+      card_url: '', qr_tag: u.att_id ? 'gwt.' + u.att_id + '.' : '', id: u.id,          // 18-dic-2026: QR de contacto sin red: id de la inscripción con la firma vacía (nunca la cédula)
+      first_name: u.first_name || '', last_name: u.last_name || '', role: u.role || '', entity: u.entity || '', phone: u.phone || '', email: u.email || '',
       opt_1: u.opt_1 || '', extra_fields: u.extra_fields || {}, optional_field_labels: cfg.labels || {}, has_photo: false, categories: cats.join(', '),
       ...(cfg.code ? { code: u.code || '' } : {}), template_category: cfg.per_category ? (cats.find((c) => withTpl.includes(c)) || null) : null,
     });

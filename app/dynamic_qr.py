@@ -7,6 +7,10 @@ Dos clases de código, ambas FIRMADAS con HMAC-SHA256 (llave derivada de SECRET_
   gwq1s.<id>.<firma>            ESTÁTICO de larga vida, solo para ENTRADA: es el que lleva el pase de Wallet (un pase no puede rotar cada 30 s sin la API de actualización).
                                 Se revoca regenerando el enlace de la persona o archivando el evento.
 
+  gwt.<id>.<firma>              ESCARAPELA IMPRESA (18-dic-2026): lo que lleva el QR de contacto (vCard, MECARD o enlace /t/<id>.<firma>) en lugar de la cédula. No vence (la escarapela
+                                impresa dura todo el evento); la firma depende del evento y de la inscripción, así que no se puede adivinar el de otra persona. Lo resuelve el
+                                servidor (/api/qr/resolve) y abre la tarjeta pública de contacto (/t/<id>.<firma>).
+
 `<id>` es el id de `event_attendees` (no la cédula). Nada de datos personales viaja en el código. Solo letras minúsculas, dígitos y puntos: sobrevive a un lector de código de barras que «teclea».
 Este módulo es PURO (sin base de datos): el router busca a la persona y aquí se firma/verifica."""
 import hashlib
@@ -81,3 +85,53 @@ def verify(parsed: Optional[dict], digital_token: str, now: Optional[float] = No
         return "ok"
     cur = window_of(now)
     return "ok" if cur - BACK_WINDOWS <= parsed["window"] <= cur + SKEW_WINDOWS else "expired"
+
+
+# ------------------------------------------------------------------ 18-dic-2026: código de la escarapela IMPRESA (sin cédula; pedido de Juan David)
+TAG_SIG_LEN = 12
+_B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+# Firma vacía («gwt.<id>.»): la escarapela impresa SIN RED (el dispositivo no tiene la llave). Solo sirve para ubicar a la persona en la puerta; nunca abre la tarjeta pública /t/.
+_TAG = re.compile(r"^gwt\.(\d{1,12})\.([0-9a-z]{%d})?$" % TAG_SIG_LEN)
+# El enlace corto /t/<id>.<firma>. Tolera un lector de mano con el teclado de Windows en español («:» → «Ñ», «/» → «-»): solo se mira el final de la ruta.
+_TAG_URL = re.compile(r"^https?[:\u00d1\u00f1][/\-]{2}\S*?[/\-]t[/\-](\d{1,12})\.([0-9a-z]{%d})/?$" % TAG_SIG_LEN, re.IGNORECASE)
+
+
+def _tag_sig(event_id: int, att_id: int) -> str:
+    n = int.from_bytes(hmac.new(_key(), f"t|{int(event_id)}|{int(att_id)}".encode(), hashlib.sha256).digest()[:10], "big")
+    out = ""
+    for _ in range(TAG_SIG_LEN):
+        n, r = divmod(n, 36)
+        out += _B36[r]
+    return out
+
+
+def tag_path(event_id: int, att_id: int) -> str:
+    """`<id>.<firma>`: lo que va en la ruta corta /t/… (solo minúsculas, dígitos y un punto: sobrevive a un lector que «teclea»)."""
+    return f"{int(att_id)}.{_tag_sig(event_id, att_id)}"
+
+
+def make_tag(event_id: int, att_id: int) -> str:
+    """El código de la persona en el QR de contacto de la escarapela impresa (va en NOTE de la vCard/MECARD)."""
+    return "gwt." + tag_path(event_id, att_id)
+
+
+def parse_tag(text) -> Optional[dict]:
+    """{'att_id', 'sig'} si el texto es un código de escarapela impresa (`gwt.…`, dentro o no de una vCard) o su enlace corto (…/t/<id>.<firma>); si no, None."""
+    raw = qr_vcard.unwrap(text).strip()
+    m = _TAG.match(raw.lower()) or _TAG_URL.match(raw)
+    return {"att_id": int(m.group(1)), "sig": (m.group(2) or "").lower()} if m else None
+
+
+def make_unsigned_tag(att_id: int) -> str:
+    """Lo que arma la impresión SIN RED (kiosk-sw.js): el id de la inscripción con la firma vacía."""
+    return f"gwt.{int(att_id)}."
+
+
+def parse_tag_path(value) -> Optional[dict]:
+    m = re.fullmatch(r"(\d{1,12})\.([0-9a-z]{%d})" % TAG_SIG_LEN, str(value or "").strip().lower())
+    return {"att_id": int(m.group(1)), "sig": m.group(2)} if m else None
+
+
+def verify_tag(parsed: Optional[dict], event_id: int) -> bool:
+    """Firma completa y correcta. Un código sin firma («gwt.<id>.») da False: quien lo acepte para la puerta lo decide aparte (qr_resolve)."""
+    return bool(parsed) and bool(parsed["sig"]) and hmac.compare_digest(_tag_sig(event_id, parsed["att_id"]), parsed["sig"])

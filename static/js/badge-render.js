@@ -207,6 +207,7 @@
        file    `qr_file` = un archivo subido (`{token, name, path, url?}`): el QR lleva su enlace público estable /archivo/<token>/<nombre> (sin login). `url` (absoluta, la que arma el servidor) manda; sin ella, el mismo sitio.
      Si falta el dato (sin enlace escrito o sin archivo subido) se cae a «solo el código», como los demás modos. El tamaño del QR y de la etiqueta NO cambia. */
   const QR_MODES = ['vcard', 'mecard', 'link', 'code', 'url', 'file'];
+  const CONTACT_MODES = ['vcard', 'mecard', 'link'];
   /* Enlace escrito a mano: devuelve { ok, url } o { ok:false, message }. Misma regla que app/qr_file_core.normalize_url (el servidor decide al guardar). */
   function normalizeQrUrl(raw) {
     let t = String(raw || '').trim();
@@ -236,11 +237,14 @@
       return { text: fixed || payload, card: false, level: 'M', fixed: !!fixed };
     }
     if (!V || mode === 'code') return { text: payload, card: false, level: 'M' };
-    if (mode === 'link') {
-      if (!p.card_url) return { text: payload, card: false, level: 'M' };
+    const fields = el && Array.isArray(el.vcard_fields) ? el.vcard_fields : DEFAULT_VCARD_FIELDS, has = (k) => fields.indexOf(k) >= 0;
+    if (mode === 'link' && p.card_url) {
+      /* 18-dic-2026: el enlace corto (…/t/<id>.<firma>) ya identifica a la persona: con el código de la escarapela impresa (o sin código) el QR lleva SOLO el enlace, nivel L
+         (pocos cuadritos). Otro código (el dinámico de la escarapela digital) sigue en el fragmento #GW:…, que el celular no envía a ningún servidor. */
+      if (!payload || payload === p.qr_tag) return { text: String(p.card_url).split('#')[0], card: false, level: 'L' };
       return { text: V.buildLink(p.card_url, payload), card: false, level: 'M' };
     }
-    const fields = el && Array.isArray(el.vcard_fields) ? el.vcard_fields : DEFAULT_VCARD_FIELDS, has = (k) => fields.indexOf(k) >= 0;
+    /* Enlace sin dirección pública (p. ej. impresión sin red): el contacto en vCard con los datos marcados; nunca la cédula suelta. */
     if (mode === 'mecard') return { card: true, level: V.QR_LEVEL, text: V.buildMecard({ first_name: p.first_name, last_name: p.last_name, phone: has('phone') ? p.phone : '', email: has('email') ? p.email : '', note: payload }) };
     return { card: true, level: V.QR_LEVEL, text: V.build({ first_name: p.first_name, last_name: p.last_name, phone: has('phone') ? p.phone : '', email: has('email') ? p.email : '', org: has('org') ? p.entity : '',
       title: has('title') ? p.role : '', categories: has('categories') ? p.categories : '', note: payload }) };
@@ -274,7 +278,11 @@
     holder.style.cssText = 'width:100%; height:100%; display:flex; align-items:center; justify-content:center;';
     div.appendChild(holder);
     const variables = (el.variables && el.variables.length ? el.variables : ['id']);
-    const value = (opts && typeof opts.qrPayload === 'function' ? opts.qrPayload(el) : '') || variables.map(v => resolveVariable(v, data)).join('|') || 'PREVIEW';
+    const custom = opts && typeof opts.qrPayload === 'function' ? opts.qrPayload(el) : '';
+    let value = custom || variables.map(v => resolveVariable(v, data)).join('|') || 'PREVIEW';
+    /* 18-dic-2026 (Juan David: «eliminar que el id salga en vCard»): un QR de CONTACTO (vCard, MECARD o enlace) nunca lleva la cédula. En su lugar va el código opaco de la
+       escarapela impresa (`qr_tag` de badge-print-data, «gwt.<id>.<firma>»: el lector de Golden lo resuelve con el servidor) o nada. «Solo el código» sigue igual. */
+    if (!custom && CONTACT_MODES.indexOf(qrMode(el)) >= 0 && variables.indexOf('id') >= 0) value = (data && data.qr_tag) || '';
     if (typeof qrcode === 'undefined') { holder.innerText = 'QR'; return; }
     try {
       drawQr(holder, value, data, el);
@@ -366,7 +374,7 @@
     return fetch(`/api/events/${eventId}/badge-template?${qs.toString()}`, { cache: 'no-store' });
   }
 
-  window.BadgeRender = { resolveVariable, renderElement, renderBadge, loadFonts, fetchTemplate, applyTextCase, textContent, SIGLAS, PARTICULAS, TEXT_CASES, fitText, wrapWords, roomBelow, qrText, qrMode, QR_MODES, qrFileUrl, normalizeQrUrl, qrDensity, redrawQrs, VCARD_FIELDS, DEFAULT_VCARD_FIELDS, textHeightMm, LINE_HEIGHT, MIN_RATIO };
+  window.BadgeRender = { resolveVariable, renderElement, renderBadge, loadFonts, fetchTemplate, applyTextCase, textContent, SIGLAS, PARTICULAS, TEXT_CASES, fitText, wrapWords, roomBelow, qrText, qrMode, QR_MODES, CONTACT_MODES, qrFileUrl, normalizeQrUrl, qrDensity, redrawQrs, VCARD_FIELDS, DEFAULT_VCARD_FIELDS, textHeightMm, LINE_HEIGHT, MIN_RATIO };
 
   /* Disparo de impresión (Historia 2.2) — compartido por los 4 puntos donde un registro puede
      terminar exitosamente (escáner facial, cédula, alta manual, botón "Acreditar" del

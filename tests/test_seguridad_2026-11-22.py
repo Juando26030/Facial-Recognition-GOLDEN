@@ -30,6 +30,7 @@ PUBLIC_ROUTES = {
     ("clean_url.py", "GET", "/{evento}"), ("clean_url.py", "GET", "/{evento}/{formulario}"),
     ("contacts.py", "GET", "/contacto/{token}"), ("contacts.py", "GET", "/contacto/{token}/data"), ("contacts.py", "POST", "/contacto/{token}/share"),
     ("contacts.py", "GET", "/tarjeta/{token}"), ("contacts.py", "GET", "/tarjeta/{token}/data"), ("contacts.py", "GET", "/tarjeta/{token}/vcard"),
+    ("contacts.py", "GET", "/t/{code}"), ("contacts.py", "GET", "/t/{code}/vcard"),          # 18-dic-2026: tarjeta corta de la escarapela impresa; el código firmado (dynamic_qr.tag_path) es la llave, sin cédula
     ("contacts.py", "GET", "/expositor/{token}"), ("contacts.py", "GET", "/expositor/{token}/data"), ("contacts.py", "POST", "/expositor/{token}/scan"),
     ("contacts.py", "GET", "/expositor/{token}/vcard/{share}"), ("contacts.py", "GET", "/expositor/{token}/leads.xlsx"),
     ("delivery.py", "GET", "/entrega/{token}"), ("delivery.py", "POST", "/entrega/{token}/encuesta"), ("delivery.py", "GET", "/entrega/{token}/base"),

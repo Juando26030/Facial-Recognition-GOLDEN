@@ -12,7 +12,7 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import consent, minors, person_space, qr_vcard
+from app import consent, dynamic_qr, minors, person_space, qr_vcard
 from app.models import AuditContactShare, ContactCard, Event, EventAttendee, EventExhibitor, ExhibitorLead, User
 from app.timeutil import utcnow
 
@@ -165,7 +165,10 @@ _CARD_URL = re.compile(r"/tarjeta/([A-Za-z0-9_-]{16,})")
 
 
 def parse_scanned(text: str) -> dict:
-    """Lo que leyó la cámara del expositor: la tarjeta pública de una persona (`…/tarjeta/<token>`), o la cédula del QR de la escarapela (como en Registro: `cédula` o `cédula|nombre|apellido`)."""
+    """Lo que leyó la cámara del expositor: el código de la escarapela impresa (`gwt.…` o `…/t/<id>.<firma>`), la tarjeta pública de una persona (`…/tarjeta/<token>`), o la cédula del QR de la escarapela (como en Registro: `cédula` o `cédula|nombre|apellido`)."""
+    tag = dynamic_qr.parse_tag(str(text or "")[:1500])          # 18-dic-2026: escarapela impresa (vCard con «gwt.…» o enlace corto /t/…): sin cédula
+    if tag is not None:
+        return {"kind": "tag", **tag}
     raw = qr_vcard.unwrap(str(text or "")[:1500]).strip()[:500]          # QR en vCard (Fase 10, C): el código va en NOTE
     m = _CARD_URL.search(raw)
     if m:
@@ -215,3 +218,66 @@ def leads_with_data(db: Session, ex: EventExhibitor) -> list:
         if user and card and not is_minor(user):
             out.append({**shared_data(user), "scanned_at": l.scanned_at.isoformat(), "card": card.share_token})
     return out
+
+
+# ------------------------------------------------------------------------------------------------ 18-dic-2026: tarjeta de la ESCARAPELA IMPRESA (/t/<id>.<firma>)
+# Lo que abre el celular al escanear el QR en modo «Enlace a la tarjeta de la persona». Muestra el nombre y SOLO los datos que el diseño de la escarapela marcó para ese QR
+# (los mismos que llevaría la vCard impresa: por defecto nombre y teléfono). Nunca la cédula. El código es opaco y firmado (dynamic_qr.tag_path): no se adivina el de otra persona.
+BADGE_FIELDS = {"org": "company", "title": "title", "phone": "phone", "email": "email"}
+DEFAULT_BADGE_FIELDS = ("phone",)
+
+
+def badge_qr_fields(elements) -> set:
+    """Datos que muestra la tarjeta: los marcados en los QR «enlace» de la plantilla (sin marcar: nombre y teléfono). Sin QR «enlace» en la plantilla: lo de siempre."""
+    out, found = set(), False
+    for el in elements or []:
+        if not isinstance(el, dict) or el.get("type") != "qr" or el.get("qr_mode") != "link":
+            continue
+        found = True
+        fields = el.get("vcard_fields") if isinstance(el.get("vcard_fields"), list) else list(DEFAULT_BADGE_FIELDS)
+        out.update(f for f in fields if f in BADGE_FIELDS)
+    return out if found else set(DEFAULT_BADGE_FIELDS)
+
+
+def _badge_elements(db: Session, event: Event, user_id: str) -> list:
+    from app.models import BadgeTemplate
+    from app.routers.badges import template_category_for_user  # import tardío: el router importa mucho
+    category = template_category_for_user(event, db, user_id)
+    q = db.query(BadgeTemplate).filter(BadgeTemplate.event_id == event.id, BadgeTemplate.kind == "badge")
+    tpl = q.filter(BadgeTemplate.category == category).first() if category else None
+    tpl = tpl or q.filter(BadgeTemplate.category.is_(None)).first()
+    return tpl.get_elements() if tpl else []
+
+
+def find_badge_contact(db: Session, code: str):
+    """(evento, persona, datos) de una tarjeta de escarapela impresa, o None (código mal formado, firma que no cuadra, evento archivado o persona que ya no está)."""
+    tag = dynamic_qr.parse_tag_path(code)
+    att = db.get(EventAttendee, tag["att_id"]) if tag else None
+    event = db.get(Event, att.event_id) if att is not None else None
+    if att is None or event is None or not dynamic_qr.verify_tag(tag, event.id) or not event_open(event):
+        return None
+    user = db.query(User).filter(User.id == att.user_id, User.tenant_id == att.tenant_id, User.space_key == att.space_key).first()
+    if user is None:
+        return None
+    full = shared_data(user)
+    keys = badge_qr_fields(_badge_elements(db, event, user.id))
+    data = {"first_name": full["first_name"], "last_name": full["last_name"], **{BADGE_FIELDS[k]: full[BADGE_FIELDS[k]] for k in BADGE_FIELDS if k in keys}}
+    return event, user, data
+
+
+def badge_vcard(data: dict, event_name: str = "") -> str:
+    return vcard(data.get("first_name", ""), data.get("last_name", ""), data.get("company", ""), data.get("title", ""), data.get("phone", ""), data.get("email", ""),
+                 note=f"Contacto en {event_name}" if event_name else "")
+
+
+def whatsapp_number(phone: str) -> str:
+    """Número para wa.me: celular colombiano de 10 dígitos (3…) con el 57 delante, o uno que ya traiga el indicativo (+…). Vacío si no parece un celular."""
+    raw = str(phone or "").strip()
+    digits = re.sub(r"\D", "", raw)
+    if raw.startswith("+") and 8 <= len(digits) <= 15:
+        return digits
+    if len(digits) == 10 and digits.startswith("3"):
+        return "57" + digits
+    if len(digits) == 12 and digits.startswith("573"):
+        return digits
+    return ""

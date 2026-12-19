@@ -624,6 +624,7 @@ def _directory_rows(db: Session, event: Event, limit: Optional[int] = None, offs
             "recent_at": recent_at,
             "test": testperson.is_test(u.id),          # la persona de prueba del evento: se ve y se acredita, pero no cuenta en contadores, reportes ni estadísticas
             **({"code": (att.code or "") if att else ""} if event.code_enabled else {}),          # 0140: código del QR (la clave solo existe si el evento lo usa)
+            "att_id": att.id if att else None,          # 18-dic-2026: id de la inscripción: sin red, la puerta ubica el QR de contacto «gwt.<id>.…» en la copia local (nunca la cédula en el QR)
         })
     return result
 

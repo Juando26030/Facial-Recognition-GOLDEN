@@ -14,7 +14,9 @@
    GWVcard.isVcard(texto)                                 -> true si empieza con BEGIN:VCARD.
    GWVcard.QR_LEVEL                                       -> 'L': la vCard es más larga que el formato anterior; con nivel L el QR queda en una versión más chica (menos cuadritos, más grandes
                                                              al imprimir en la misma etiqueta). El tamaño de la etiqueta y de la imagen NO cambian (parámetros de impresión inamovibles).
-   Misma lógica en Python: app/qr_vcard.py (el servidor también acepta ambos formatos). */
+   Misma lógica en Python: app/qr_vcard.py (el servidor también acepta ambos formatos).
+   18-dic-2026 (Juan David: «eliminar que el id salga en vCard»): la escarapela IMPRESA ya no lleva la cédula en el QR de contacto: en NOTE va el código opaco «gwt.<id>.<firma>»
+   (app/dynamic_qr.make_tag; lo resuelve el servidor) o nada. Con `note` vacío no se escribe la línea NOTE. */
 (function () {
   const CTRL = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]/g;
   const PREFIX = 'GW:';
@@ -40,7 +42,8 @@
     if (mail && mail.indexOf('@') > 0) lines.push(`EMAIL:${esc(mail)}`);
     const cats = String(d.categories == null ? '' : d.categories).split(',').map((c) => c.trim()).filter(Boolean);
     if (cats.length) lines.push('CATEGORIES:' + cats.map(esc).join(','));
-    lines.push(`NOTE:${PREFIX}${esc(d.note)}`, 'END:VCARD');
+    if (String(d.note == null ? '' : d.note).trim()) lines.push(`NOTE:${PREFIX}${esc(d.note)}`);          // 18-dic-2026: sin código, sin NOTE (la escarapela impresa nunca pone la cédula aquí)
+    lines.push('END:VCARD');
     return lines.join('\n');
   }
 
@@ -57,10 +60,11 @@
     let t = 'MECARD:N:' + mesc(last) + ',' + mesc(first || (last ? '' : 'Asistente')) + ';';
     if (phone) t += 'TEL:' + mesc(phone) + ';';
     if (mail && mail.indexOf('@') > 0) t += 'EMAIL:' + mesc(mail) + ';';
-    return t + 'NOTE:' + PREFIX + mesc(d.note) + ';;';
+    return t + (String(d.note == null ? '' : d.note).trim() ? 'NOTE:' + PREFIX + mesc(d.note) + ';' : '') + ';';
   }
   function buildLink(url, code) {
     const u = String(url == null ? '' : url).trim().split('#')[0];
+    if (!String(code == null ? '' : code).trim()) return u;                                    // 18-dic-2026: el enlace corto /t/<id>.<firma> ya identifica a la persona: sin fragmento
     return u + '#' + PREFIX + encodeURIComponent(String(code == null ? '' : code));
   }
   function isMecard(text) { return /^\s*MECARD:/i.test(String(text == null ? '' : text)); }

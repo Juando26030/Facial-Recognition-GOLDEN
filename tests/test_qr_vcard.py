@@ -173,7 +173,7 @@ def test_js_and_python_build_the_same_link_and_both_unwrap_it(code):
 
 def test_badge_print_data_brings_the_card_link_and_the_designer_offers_the_four_modes():
     br = (ROOT / "app/routers/badges.py").read_text(encoding="utf-8")
-    assert '"card_url": card_url' in br and "contacts.person_card" in br
+    assert '"card_url": card_url' in br and '"qr_tag": qr_tag' in br          # 18-dic-2026: enlace corto /t/<id>.<firma> y código opaco (tests/test_qr_contacto_sin_cedula.py)
     ed = (ROOT / "templates/badge_editor.html").read_text(encoding="utf-8")
     assert all(f"['{m}'," in ed for m in ("vcard", "mecard", "link", "code")) and "p_qr_mode" in ed
 

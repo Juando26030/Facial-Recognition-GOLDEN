@@ -258,8 +258,14 @@ def save(db, event, raw: dict, configs: list) -> dict:
 
 
 # ------------------------------------------------------------------ diseño efectivo (lo que ven el servidor y el quiosco)
+def _shown(configs: list) -> list:
+    """18-dic-2026: los campos que el EVENTO oculta (`hidden` de `parametros.field_configs_for_event`; hoy «Apellidos» cuando no se usan, app/lastname.py) no entran al formulario ni a su huella."""
+    return [c for c in configs if not c.get("hidden")]
+
+
 def effective(stored: Optional[dict], configs: list) -> dict:
     """El diseño guardado completado con la realidad del evento HOY: sin campos borrados, con los nuevos al final, lo obligatorio y los textos tal como están en Parámetros."""
+    configs = _shown(configs)
     base = stored if stored else default_design(configs)
     by_cfg = {c["key"]: c for c in configs}
     cleaned = {}       # lo obligatorio manda lo que dicen los parámetros del evento (no lo guardado); un obligatorio no puede depender de otro campo
@@ -297,6 +303,7 @@ def effective(stored: Optional[dict], configs: list) -> dict:
 def effective_variant(v: dict, configs: list) -> Optional[dict]:
     """El formulario de UNA categoría tal como lo ven el servidor y el quiosco: lo obligatorio es lo que dice ESA categoría (si no dice nada, lo del evento); lo oculto no se ve ni se exige.
     None si el diseño guardado ya no cuadra con los campos del evento (entonces esa categoría usa el formulario general)."""
+    configs = _shown(configs)
     try:
         clean = sanitize({**(v or {}), "enabled": True}, configs, allow_hidden=True)
     except ValueError:

@@ -208,7 +208,7 @@ def field_configs_for_event(db: Session, event: Event, include_virtual: bool = F
     `include_virtual` (0161): agrega el campo «Dependientes» si el evento tiene base de dependientes. Solo lo piden Parámetros, «Editar persona» y Estadísticas: el resto
     (formularios, escarapelas, validación de lo obligatorio…) nunca lo ve, porque no es un dato que se escriba."""
     rows = {r.field_key: r for r in db.query(EventFieldConfig).filter(EventFieldConfig.event_id == event.id)}
-    last_required = lastname.is_required(db, event.id)          # Fase 2: el apellido es obligatorio si la base lo usa (automático) o si se eligió a mano
+    last_state = lastname.state(db, event.id)          # Fase 2: el apellido es obligatorio si la base lo usa (automático) o si se eligió a mano; 18-dic-2026: si el evento NO lo usa, queda oculto
     ordered = []
     for idx, (key, label) in enumerate(_fields_with_virtual(db, event, include_virtual)):
         row = rows.get(key)
@@ -217,13 +217,20 @@ def field_configs_for_event(db: Session, event: Event, include_virtual: bool = F
         position = row.sort_order if row and row.sort_order is not None else 1000 + idx
         cfg = _serialize(key, label, row, event.get_categories())
         if key == "last_name":
-            cfg["required"] = last_required
+            cfg["required"] = last_state["required"]
+            if last_state["hidden"]:
+                cfg["hidden"] = True          # el evento no usa apellidos: las pantallas no lo muestran (`visible_configs`); el servidor lo sigue aceptando si llega
         elif key == "code":
             cfg["required"] = bool(event.code_required)          # lo decide el interruptor del evento, no el diseño del formulario
         elif key == "categories":
             cfg["multi"] = bool(event.multi_category)          # 15-dic-2026: «Una persona puede tener más de una categoría» (casillas en vez de botones de opción)
         ordered.append((position, cfg))
     return [cfg for _, cfg in sorted(ordered, key=lambda pair: pair[0])]
+
+
+def visible_configs(configs: list) -> list:
+    """Los campos que se MUESTRAN (18-dic-2026): sin los ocultos del evento (hoy: «Apellidos» cuando el evento no los usa, app/lastname.py). Parámetros y la validación del servidor usan la lista completa."""
+    return [c for c in configs if not c.get("hidden")]
 
 
 def field_labels_for_event(db: Session, event: Event) -> dict:
@@ -443,12 +450,13 @@ def set_last_name_required(
     event_id: int, data: dict, db: Session = Depends(get_db),
     staff: StaffUser = Depends(require_role_excluding("coordinador", ("comercial",))),
 ):
-    """Fase 2: «Apellido obligatorio». `mode`: «auto» (según la base cargada), «required» u «optional» (lo manual manda sobre lo automático)."""
+    """Fase 2 / 18-dic-2026: apellidos del evento. `mode`: «required» (visible y obligatorio), «optional» (visible, no obligatorio: el significado de siempre),
+    «hidden» (no se usa: oculto y no exigido) o «auto» (según la base cargada). Lo manual manda sobre lo automático."""
     event = get_event_for_staff(event_id, db, staff)
     mode = data.get("mode")
-    if mode not in ("auto", "required", "optional"):
-        raise HTTPException(status_code=400, detail="Elige «Automático», «Obligatorio» u «Opcional»")
-    result = lastname.set_manual(db, event, {"auto": None, "required": True, "optional": False}[mode])
+    if mode not in lastname.MODES:
+        raise HTTPException(status_code=400, detail="Elige «Sí, obligatorio», «Opcional», «No se usa» o «Automático»")
+    result = lastname.set_mode(db, event, mode)
     db.commit()
     return result
 
