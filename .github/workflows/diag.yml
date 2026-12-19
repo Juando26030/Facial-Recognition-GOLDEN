@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 40
     services:
       postgres:
-        image: postgres:16
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -60,8 +60,8 @@ jobs:
           PY
       - name: Pruebas que se están limpiando
         run: |
-          F=$(for f in inventario_por_base inventario_por_base_puro registro_engranaje solo_agregar carga_flexible carga_por_pasos event_transfer inventario_elegir_una inventario_unificado event_inventory subcategorias base_archivada_guard csp_trinquete design_system cadena_migraciones parametros_visual parametros_agrupados roster_visual registro_visual stats_links privacy purge_data reporte_limpio reporte_portada_graficos reporte_portada_graficos_db reportes_inventario_zonas nodos_subida servidor_local_descarga evento_compartido decisiones_d7 codigo_campo persona_prueba alertas_borrado historial_personas roster_columns cambios_12_dic coordinador_temporal person_form personform_variants lastname preprint registration_timing publico_congelado trabajos_huerfanos seguridad_2026-11-22 seguridad_fase3b seguridad_f5_9_d; do echo tests/test_$f.py; done)
-          PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rf --tb=short $F
+          F=$(for f in accept_mail ajustes_impresion almacen_moves ataque_ronda2 base_archivada_guard brand_color cambios_15_dic_b catalogs_archive client_ip_strip cola_compartida contingency_sync crm_actividades crm_contactos crm_etapa_texto crm_importer_mas crm_notificaciones crm_plantillas_render cutover_workflows design_system disenador_css entradas_fuera_de_rango estadisticas_sin_otros_puro event_states external_scope_puro fase0_ingress_directory fase_1_10_demos_plegables form_client form_rules_norm formlib gen_cert_ips hoy_y_buscadores_2026_12_17 instalador_vc_reparacion jobs_cloudtasks legalizaciones_modelo migrate_db_to_neon nodos_subida ops_runner people_forms_archive plantilla_fresca preprint qr red_servidor_local rendimiento richtext saas_organizations seguridad_0c_lote2_b seguridad_correcciones_bd server_keys_logic staff_xlsx super_events_crud usabilidad_digitador_2026-11-22 volver_a_creado; do echo tests/test_$f.py; done)
+          PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rfE --tb=line $F
       - name: Dependencias de las pruebas de JS
         if: always()          # aunque las pruebas de Python hayan fallado
         run: npm ci
