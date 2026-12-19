@@ -34,6 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # oculta o sin sorteos (fase 8, costo de Neon); digital_badge.html gana los botones «Mi cartón de bingo» y «Votar en la asamblea» y solo pide códigos QR con la página a la vista.
 # Sin cambios en textos legales, en el QR de entrada ni en la impresión. Huellas renovadas.
 # 15-dic-2026 (confirmado por Juan David el 15-dic-2026): badge-render.js gana los destinos del QR «Un enlace» y «Un archivo» (modos url/file; tamaño del QR y de la etiqueta intactos). Huella renovada por quien aplicó la revisión.
+# 17-dic-2026, orden expresa de Juan David: roulette_display.html deja la ruleta fija con varios ganadores (el último grande y los anteriores en lista compacta con su propio
+# desplazamiento), gana atajos de teclado (Espacio/Enter, F, «?»), puntero que se oculta y el informe de progreso al operador (POST /r/<token>/progress). Huella renovada.
 FROZEN = {
     "templates/form_public.html": "1559922e5543d5b50c6a2484fe9f644b5783b6a92ebc8ffca3c7312598143517",
     "templates/aceptar.html": "a5331fff1d3c6a4056db7474136ec3133fdd0bf8620875664b489ca402af567d",
@@ -45,7 +47,7 @@ FROZEN = {
     "templates/legal_privacidad_v11.html": "4367004251dd59ae1e27c9b27bcfbb7038e9f7ccce156a0ee490af5bc6e12076",
     "templates/legal_reembolsos.html": "215b6d5f98c0d835bd78a48238a3c7ccf5e5f2e44ea3f5162291e4e035f5b9aa",
     "templates/legal_terminos.html": "ff29dbd98775aaa06a957d3500431a33efcfd425d5c09eb097229e09b1deb9c2",
-    "templates/roulette_display.html": "70d8ecf95a473e86e5c19e3bbaeaaa0b2c018030cef9dc2e815c806f6a3519b3",
+    "templates/roulette_display.html": "6f9ec6b96572214fbfcf91d3ef1f183b0b547caf7a581df3f81057528edd413c",
     "templates/badge_print.html": "d060d26f520e350a42bea112e18803c409e069d1af3f1422eb030c3e07cc6d9a",
     # 6-nov-2026, ORDEN EXPRESA de Juan David: sin asteriscos de cara al público; «(opcional)» en lo no obligatorio y aviso «Tienes que llenar este campo».
     "static/js/form-render.js": "38371803e18350b8f34843ef900dd4e6a139b9c006a620b2695236dbd00c83c7",

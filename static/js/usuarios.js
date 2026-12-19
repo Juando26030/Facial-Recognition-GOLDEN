@@ -40,7 +40,7 @@
             ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="unlock" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Desbloquear</span></button>`
             : '');
         const reset = !LOCAL && u.role === 'digitador'
-            ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="reset" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-client="${u.client_temp || u.shared ? '1' : '0'}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>Restablecer contraseña</span></button>` : '';
+            ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="reset" data-id="${esc(u.id)}" data-username="${esc(u.username)}" data-client="${u.client_temp || u.shared ? '1' : '0'}" data-fixed="${u.shared ? '1' : '0'}"><svg class="gw-icon gw-icon--sm" aria-hidden="true"><use href="${esc(ICONS)}#i-lock"/></svg><span>${u.shared ? 'Cambiar contraseña' : 'Restablecer contraseña'}</span></button>` : '';
         const resend = !LOCAL && canManage && u.role === 'digitador' && !u.client_temp && !u.shared
             ? (u.has_email
                 ? `<button type="button" class="gw-btn gw-btn--sm gw-btn--secondary" data-act="resend" data-id="${esc(u.id)}" data-username="${esc(u.username)}"><span>Reenviar correo</span></button>`
@@ -257,7 +257,7 @@
     const HINT_DIG = 'La contraseña de la cuenta es la misma cédula: no hay que escribirla.';
     const HINT_COO = 'Tiene los permisos de un coordinador, pero SOLO sobre este evento: no ve otros eventos, clientes, CRM ni configuraciones, y su acceso termina cuando el evento finaliza. Se crea igual que un coordinador normal: tú le pones usuario, contraseña inicial y teléfono (el correo es opcional); la persona cambia la contraseña al primer ingreso.';
     const HINT_CLI = 'Para el cliente que también interviene en la base: tiene los mismos permisos del digitador, pero entra con un usuario y una contraseña propios que se generan solos, sin que el coordinador tenga que autorizar cada ingreso. Escribe solo su nombre.';
-    const HINT_FIX = 'Cuenta compartida para cuando no alcanzaste a crearle usuario a alguien: sirve en varios equipos y en varios eventos al mismo tiempo, entra sin esperar tu autorización y le pide a cada persona su nombre. Tú eliges el usuario (por ejemplo «apoyo1»); la contraseña se genera sola y se muestra una vez. Si ese usuario ya existe como cuenta fija, solo se asigna a este evento. No cuenta para el pago de digitadores.';
+    const HINT_FIX = 'Cuenta compartida para cuando no alcanzaste a crearle usuario a alguien: sirve en varios equipos y en varios eventos al mismo tiempo, entra sin esperar tu autorización y le pide a cada persona su nombre. Tú eliges el usuario (por ejemplo «apoyo1») y escribes la contraseña (o dejas que el sistema la genere y la muestre una vez); nunca se le pide cambiarla. Si ese usuario ya existe como cuenta fija, solo se asigna a este evento. No cuenta para el pago de digitadores.';
     function syncRole() {
         const isFixed = !!roleSel && roleSel.value === 'digitador_fijo';
         const isClient = !!roleSel && roleSel.value === 'cliente_temp';
@@ -271,7 +271,28 @@
         if (phLabel) phLabel.textContent = isCoord ? 'Teléfono (obligatorio)' : 'Teléfono (opcional, para notificaciones por WhatsApp)';
         if (userInput) userInput.placeholder = isCoord ? 'Ej. maria.perez' : (isFixed ? 'Ej. apoyo1' : '');
         if (roleHint) roleHint.textContent = isCoord ? HINT_COO : (isClient ? HINT_CLI : (isFixed ? HINT_FIX : HINT_DIG));
+        syncFixedPw(isFixed);
     }
+    // 17-dic-2026 (Juan David): contraseña de la cuenta fija escrita a mano («La escribo yo») o generada por el sistema, como antes.
+    function fixedPwManual() { const m = document.getElementById('uFixedPwManual'); return !m || m.checked; }
+    function syncFixedPw(isFixed) {
+        const box = document.getElementById('uFixedPwField'), inputs = document.getElementById('uFixedPwInputs'), hint = document.getElementById('uFixedPwHint');
+        const manual = isFixed && fixedPwManual();
+        if (box) box.hidden = !isFixed;
+        if (inputs) inputs.hidden = !manual;
+        if (hint) hint.textContent = manual ? FIXED_PW_HINT : 'Se genera una contraseña segura y se muestra UNA sola vez al crear la cuenta. Nunca se le pide cambiarla.';
+        ['uFixedPw', 'uFixedPw2'].forEach((id) => { const i = document.getElementById(id); if (i) { i.required = manual; if (!manual) i.value = ''; } });
+    }
+    const FIXED_PW_HINT = 'Mínimo 10 caracteres, con al menos una letra y un número. Queda así siempre: nunca se le pide cambiarla; solo cambia si tú la cambias con «Cambiar contraseña».';
+    function fixedPwProblem(pw, pw2, username) {          // misma regla del servidor (security.fixed_password_problem); el servidor decide de todas formas
+        if (!pw) return 'Escribe la contraseña de la cuenta fija';
+        if (pw !== pw2) return 'Las contraseñas no coinciden';
+        if (pw.length < 10) return 'La contraseña debe tener al menos 10 caracteres';
+        if (!/[A-Za-zÀ-ÿ]/.test(pw) || !/[0-9]/.test(pw)) return 'La contraseña debe tener al menos una letra y un número';
+        if (username && pw.trim().toLowerCase() === String(username).trim().toLowerCase()) return 'La contraseña no puede ser igual al usuario';
+        return null;
+    }
+    document.querySelectorAll('input[name="fixed_pw_mode"]').forEach((r) => r.addEventListener('change', () => syncFixedPw(!!roleSel && roleSel.value === 'digitador_fijo')));
     function showCredentials(user, pass, coord) {
         if (!credBox) return;
         const title = document.getElementById('clientCredTitle'), lost = document.getElementById('clientCredLost');
@@ -311,7 +332,15 @@
         if (isClient) { payload.role = 'digitador'; payload.client = true; delete payload.username; delete payload.password; }
         if (!isCoord && !isClient) delete payload.password;          // el servidor genera el usuario y la contraseña
         const isFixed = payload.role === 'digitador_fijo';
-        if (isFixed) { payload.role = 'digitador'; payload.fixed = true; }          // 0175: cuenta fija (compartida); el servidor genera la contraseña
+        const fixedManual = isFixed && payload.fixed_pw_mode !== 'generate';
+        delete payload.fixed_pw_mode;
+        if (isFixed) { payload.role = 'digitador'; payload.fixed = true; }          // 0175: cuenta fija (compartida)
+        if (fixedManual) {          // 17-dic-2026: la contraseña la escribe quien crea la cuenta; si no, la genera el servidor y se muestra una vez
+            const pw = (document.getElementById('uFixedPw') || {}).value || '', pw2 = (document.getElementById('uFixedPw2') || {}).value || '';
+            const problem = fixedPwProblem(pw, pw2, payload.username);
+            if (problem) { showToast(problem, 'error'); const i = document.getElementById(pw && pw !== pw2 ? 'uFixedPw2' : 'uFixedPw'); if (i) i.focus(); return null; }
+            payload.password = pw; payload.password_confirm = pw2;
+        }
         if (isCoord) { payload.role = 'digitador'; payload.temp_coordinator = true; }          // coordinador temporal (16-nov-2026): se crea como un coordinador normal (usuario, contraseña y teléfono los pone quien lo crea)
         return busy(btn, async () => {
             const res = await fetch(`/api/events/${eventId}/staff-users`, {
@@ -321,7 +350,8 @@
                 const d = await res.json().catch(() => ({}));
                 form.reset(); syncRole(); loadTempUsers();
                 if (d.credentials) showCredentials(d.credentials.username, d.credentials.password, isFixed ? 'fixed' : false);
-                showToast(isFixed ? (d.existing ? (d.already ? 'Esa cuenta fija ya estaba en este evento' : 'La cuenta fija ya existía: quedó asignada también a este evento') : 'Cuenta fija creada y asignada al evento')
+                showToast(isFixed ? (d.existing ? (d.already ? 'Esa cuenta fija ya estaba en este evento' : 'La cuenta fija ya existía: quedó asignada también a este evento') + (d.password_ignored ? '. Su contraseña no cambió: usa «Cambiar contraseña»' : '')
+                    : (d.password_set === 'manual' ? 'Cuenta fija creada con la contraseña que escribiste y asignada al evento' : 'Cuenta fija creada y asignada al evento'))
                     : (isCoord ? 'Coordinador temporal creado y asignado al evento' : 'Cliente creado y asignado al evento'), 'success');
             }
             else if (res.ok) {
@@ -365,6 +395,50 @@
             const data = await res.json().catch(() => ({}));
             if (res.ok && data.new_password) { showCredentials(username, data.new_password); showToast('Contraseña nueva generada', 'success'); }
             else showToast(data.detail || 'No se pudo restablecer', 'error');
+        });
+    }
+
+    /* Cuenta fija (17-dic-2026): «Cambiar contraseña» = escribir una nueva (dos veces) o generar una aleatoria. Nunca queda obligada a cambiarla; la que se escribe no vuelve del servidor. */
+    function askFixedPassword(username) {
+        return new Promise((resolve) => {
+            let d;
+            const done = (v) => { d.close(); resolve(v); };
+            d = window.openGwDialog({
+                title: 'Cambiar contraseña de la cuenta fija',
+                bodyHtml: '<div class="gw-stack"><p class="gw-modal__text">Cuenta <strong>' + window.escapeHtml(username) + '</strong>. La nueva contraseña queda así hasta que tú la vuelvas a cambiar; quienes la usan no tienen que cambiarla. Los equipos que la tengan abierta deberán ingresar de nuevo.</p>'
+                    + '<div class="gw-field"><label class="gw-label" for="fxPw1">Contraseña nueva</label><input class="gw-input" type="password" id="fxPw1" autocomplete="new-password" data-gw-eye></div>'
+                    + '<div class="gw-field"><label class="gw-label" for="fxPw2">Repetir contraseña</label><input class="gw-input" type="password" id="fxPw2" autocomplete="new-password" data-gw-eye></div>'
+                    + '<p class="gw-hint">' + FIXED_PW_HINT.split('.')[0] + '.</p>'
+                    + '<div id="fxPwErr" class="gw-alert gw-alert--err" role="alert" hidden></div></div>',
+                buttons: [
+                    { id: 'fxPwCancel', cls: 'gw-btn--secondary', label: 'Cancelar' },
+                    { id: 'fxPwGen', cls: 'gw-btn--secondary', label: 'Generar una aleatoria' },
+                    { id: 'fxPwOk', cls: 'gw-btn--primary', label: 'Guardar contraseña' },
+                ],
+                onEscape: () => done(null),
+            });
+            const p1 = d.dlg.querySelector('#fxPw1'), p2 = d.dlg.querySelector('#fxPw2'), err = d.dlg.querySelector('#fxPwErr');
+            const ok = () => {
+                const problem = fixedPwProblem(p1.value, p2.value, username);
+                if (problem) { err.textContent = problem; err.hidden = false; (p1.value && p1.value !== p2.value ? p2 : p1).focus(); return; }
+                done({ new_password: p1.value, confirm: p2.value });
+            };
+            [p1, p2].forEach((i) => { i.addEventListener('input', () => { err.hidden = true; }); i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } }); });
+            d.dlg.querySelector('#fxPwCancel').addEventListener('click', () => done(null));
+            d.dlg.querySelector('#fxPwGen').addEventListener('click', () => done({ generate: true }));
+            d.dlg.querySelector('#fxPwOk').addEventListener('click', ok);
+            if (window.GwPassword && window.GwPassword.init) window.GwPassword.init();          // ojito de mostrar contraseña en los dos campos
+            p1.focus();
+        });
+    }
+    async function changeFixedPassword(btn, staffId, username) {
+        const body = await askFixedPassword(username);
+        if (!body) return;
+        await busy(btn, async () => {
+            const res = await fetch(`/api/staff/${staffId}/password`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.new_password) { showCredentials(username, data.new_password, 'fixed'); showToast('Contraseña nueva generada', 'success'); }
+            else showToast(res.ok ? (data.message || 'Contraseña cambiada') : (typeof data.detail === 'string' ? data.detail : 'No se pudo cambiar la contraseña'), res.ok ? 'success' : 'error');
         });
     }
 
@@ -533,7 +607,7 @@
         const act = btn.getAttribute('data-act'), id = btn.getAttribute('data-id'), user = btn.getAttribute('data-username') || '';
         const run = act === 'reload' ? loadTempUsers()
             : act === 'revoke' ? revokeTempUser(btn, id)
-            : act === 'reset' ? (btn.dataset.client === '1' ? resetClientPassword(btn, id, user) : resetTempPassword(btn, id, user))
+            : act === 'reset' ? (btn.dataset.fixed === '1' ? changeFixedPassword(btn, id, user) : (btn.dataset.client === '1' ? resetClientPassword(btn, id, user) : resetTempPassword(btn, id, user)))
             : act === 'resend' ? resendCredentials(btn, id)
             : act === 'setmail' ? setStaffMail(btn, id)
             : act === 'delete' ? deleteTempUser(btn, id, user, btn.dataset.role)

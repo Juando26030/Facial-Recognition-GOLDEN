@@ -149,6 +149,24 @@
               </div>
             </div>
           </div>
+          <fieldset class="gw-fieldset gw-stack" id="uFixedPwField" hidden>
+            <legend class="gw-label">Contraseña de la cuenta fija</legend>
+            <div class="gw-segment gw-segment--fit" role="radiogroup" aria-label="Cómo se define la contraseña">
+              <label class="gw-segment__opt"><input type="radio" name="fixed_pw_mode" value="manual" id="uFixedPwManual" checked> La escribo yo</label>
+              <label class="gw-segment__opt"><input type="radio" name="fixed_pw_mode" value="generate" id="uFixedPwGen"> Que la genere el sistema</label>
+            </div>
+            <div class="gw-fields-row gw-fields-row--2" id="uFixedPwInputs">
+              <div class="gw-field">
+                <label class="gw-label" for="uFixedPw">Contraseña</label>
+                <input class="gw-input" type="password" id="uFixedPw" autocomplete="new-password" minlength="10" data-gw-eye>
+              </div>
+              <div class="gw-field">
+                <label class="gw-label" for="uFixedPw2">Repetir contraseña</label>
+                <input class="gw-input" type="password" id="uFixedPw2" autocomplete="new-password" minlength="10" data-gw-eye>
+              </div>
+            </div>
+            <p class="gw-hint" id="uFixedPwHint">Mínimo 10 caracteres, con al menos una letra y un número. Queda así siempre: nunca se le pide cambiarla; solo cambia si tú la cambias con «Cambiar contraseña».</p>
+          </fieldset>
           <div class="gw-fields-row gw-fields-row--2">
             <div class="gw-field">
               <label class="gw-label" for="uPhone" id="uPhoneLabel">Teléfono (opcional, para notificaciones por WhatsApp)</label>

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/fonts-propias.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/gw-ruleta-display.css') }}">
     <script src="{{ url_for('static', path='js/roulette-render.js') }}"></script>
+    <script src="{{ url_for('static', path='js/roulette-keys.js') }}"></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
@@ -21,11 +22,13 @@
         <div class="rr-rule" aria-hidden="true"></div>
         <p class="rr-label" id="label" aria-live="polite"></p>
         <button class="rr-spin" id="spinBtn" type="button" disabled>Esperando autorización…</button>
+        <p class="rr-progress" id="progress" aria-live="polite" hidden></p>
         <div class="rr-result" id="result" aria-live="polite"></div>
     </section>
     <div class="rr-stage" id="stage"></div>
 </main>
-<div class="rr-hint" id="hint">Pantalla de sorteo · el operador autoriza el giro y aquí se pulsa «Girar»</div>
+<div class="rr-hint" id="hint">Pantalla de sorteo · el operador autoriza el giro y aquí se pulsa «Girar» (o Espacio) · «?» atajos</div>
+<div class="rr-keys" id="keysHelp" role="dialog" aria-label="Atajos de teclado" hidden></div>
 
 <script>
 const TOKEN = "{{ token }}";
@@ -67,7 +70,9 @@ function paintButton() {
 async function poll() {
     try {
         const url = `${base}/state` + (lastSeen === null ? '' : `?after=${lastSeen}`);
-        const st = await (await fetch(url)).json();
+        const res = await fetch(url);
+        if (!res.ok) return;                                          // un error pasajero del servidor no puede borrar el estilo (la tarjeta del ganador lo necesita)
+        const st = await res.json();
         if (!style || JSON.stringify(st.style) !== JSON.stringify(style)) paintStyle(st.style);
         authorized = !!st.authorized; authLabel = st.authorized_label || ''; nextInfo = st.authorized_next || null; eventStatus = st.event_status || '';
         if (!authorized) cancelAuto();
@@ -78,10 +83,16 @@ async function poll() {
 }
 
 // Un giro por ganador; entre giro y giro se muestra a quien acaba de salir.
+// Varios ganadores (17-dic-2026): el último sale grande ARRIBA y los anteriores quedan en una lista compacta debajo, con su propio desplazamiento: la
+// ruleta nunca se corre (antes cada tarjeta empujaba la columna y la ruleta bajaba hasta perderse). La pantalla que giró informa al operador en qué ganador va.
 async function run(draw, free) {
     busy = true; paintButton();
     $('label').textContent = draw.label || '';
-    $('result').innerHTML = ''; $('result').className = 'rr-result ' + (draw.winners.length > 1 ? 'rr-result--multi' : 'rr-result--solo');
+    const total = draw.winners.length, multi = total > 1;
+    let shown = 0;
+    $('result').innerHTML = ''; $('result').className = 'rr-result ' + (multi ? 'rr-result--multi' : 'rr-result--solo');
+    document.body.classList.toggle('rr-multi', multi);
+    paintProgress(0, total); reportProgress(draw, 0);
     for (const winner of draw.winners) {
         if (free) {                                                  // giro libre: gira hasta que alguien pulse «Detener»
             let release; const stop = new Promise((r) => { release = r; });
@@ -92,8 +103,11 @@ async function run(draw, free) {
         } else {
             await stage.spin(draw.pool, winner.name, draw.spin_seconds || style.spin_seconds);
         }
-        const card = document.createElement('div'); $('result').appendChild(card);
+        const card = document.createElement('div');
+        if (multi) { const prev = $('result').firstElementChild; if (prev) prev.classList.add('rr-past'); $('result').prepend(card); $('result').scrollTop = 0; }
+        else $('result').appendChild(card);
         RouletteRender.reveal(card, winner, style);
+        shown += 1; paintProgress(shown, total); reportProgress(draw, shown);
         sayWinner(winner.name);
         if (draw.winners.length > 1) await sleep(2200);
     }
@@ -101,6 +115,38 @@ async function run(draw, free) {
     if (authorized) { authLabel = draw.next.label || ''; scheduleAuto(); }
     paintButton();
 }
+
+// «Ganador 5 de 20» discreto sobre la lista (solo con varios ganadores).
+function paintProgress(shown, total) {
+    const p = $('progress');
+    p.hidden = total < 2;
+    p.textContent = shown >= total ? `${total} ganadores` : `Ganador ${shown + 1} de ${total}`;
+}
+// Solo la pantalla que pidió el giro (la respuesta trae draw_id) informa; otra pantalla que lo ve por el sondeo no escribe.
+function reportProgress(draw, shown) {
+    if (!draw.draw_id) return;
+    fetch(`${base}/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+        body: JSON.stringify({ draw_id: draw.draw_id, shown, queue_step: draw.queue_step || 0, queue_total: draw.queue_total || 0 }) }).catch(() => {});
+}
+
+// Teclado (17-dic-2026): Espacio/Enter = el botón principal (Girar o Detener), F = pantalla completa, «?» = ayuda. El mouse sigue igual y el puntero se
+// oculta tras 2 s quieto (no se ve en el proyector mientras gira).
+$('keysHelp').innerHTML = '<p class="rr-keys__title">Atajos de teclado</p>' + RouletteKeys.DISPLAY_HELP.map(([k, t]) => `<div class="rr-keys__row"><kbd>${k}</kbd><span>${t}</span></div>`).join('');
+RouletteKeys.hideIdleCursor(document.documentElement, 2000);
+function toggleFullscreen() {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+}
+document.addEventListener('keydown', (e) => {
+    const act = RouletteKeys.displayAction(e);
+    if (!act) return;
+    if (act === 'spin') {
+        if (e.target === $('spinBtn')) return;                     // con el foco en el botón el navegador ya hace el clic: no girar dos veces
+        e.preventDefault(); if (!$('spinBtn').disabled) doSpin();
+    } else if (act === 'fullscreen') { e.preventDefault(); toggleFullscreen(); }
+    else if (act === 'help') { e.preventDefault(); $('keysHelp').hidden = !$('keysHelp').hidden; }
+    else if (act === 'close') { $('keysHelp').hidden = true; }      // Esc: el navegador sale solo de la pantalla completa
+});
 
 // Voz opcional (Diseño visual › «Decir en voz alta el nombre del ganador»): la del navegador, sin costo de nube. Solo el nombre.
 function sayWinner(name) {

@@ -75,7 +75,7 @@ def complete_login(request: Request, db: Session, staff: StaffUser, prev_sid=Non
         request.session["need_person"] = True          # 0175: cuenta fija (compartida): antes de usarla, la persona escribe su nombre (main.py la lleva a /quien-usa)
         request.session["staff_shared"] = True
     idle.start(request.session, db, staff)           # inactividad: marca la última actividad (y exime a los puestos de impresión)
-    if staff.must_change_password and staff.role != "digitador" and not localmode.is_local_server():       # en un servidor local la contraseña no se cambia (solo en la nube): no se obliga       # el digitador temporal nunca cambia contraseña (Fase 4)
+    if staff.must_change_password and staff.role != "digitador" and not getattr(staff, "shared_account", False) and not localmode.is_local_server():          # 17-dic-2026: la cuenta fija nunca se obliga a cambiarla       # en un servidor local la contraseña no se cambia (solo en la nube): no se obliga       # el digitador temporal nunca cambia contraseña (Fase 4)
         request.session["must_change_password"] = True
         return "/cambiar-contrasena", None
     return "/", None
@@ -217,7 +217,7 @@ def forgot_submit(request: Request, username: str = Form(...), db: Session = Dep
     # S6 (pendiente, documentado en docs/SEGURIDAD_SESIONES.md): el correo sale dentro de la petición, así que tarda más cuando la cuenta existe y tiene correo. No se
     # pasa a app/jobs.py porque el enlace (token en claro) quedaría guardado en la tabla `jobs`; el límite por usuario/IP acota cuánto se puede medir.
     staff = db.query(StaffUser).filter(func.lower(StaffUser.username) == username.lower(), StaffUser.is_active == True).first()
-    if staff and staff.email:
+    if staff and staff.email and not getattr(staff, "shared_account", False):          # 17-dic-2026: la cuenta fija no se restablece por correo (la cambia solo quien la administra)
         token = security.create_reset_token(db, staff.id)
         base = publicurl.base(str(request.base_url))
         send_mail(
@@ -293,12 +293,17 @@ def who_submit(request: Request, person: str = Form(""), db: Session = Depends(g
     return RedirectResponse("/", status_code=303)
 
 
+SHARED_PASSWORD_MSG = "La contraseña de esta cuenta fija la cambia solo el coordinador o el administrador, desde «Usuarios del evento» › «Cambiar contraseña»."
+
+
 @router.get("/cambiar-contrasena")
 def change_form(request: Request):
     if localmode.is_local_server():
         return RedirectResponse("/", status_code=302)
     if not request.session.get("staff_user_id"):
         return RedirectResponse("/login", status_code=302)
+    if request.session.get("staff_shared"):          # 17-dic-2026 (Juan David): la contraseña de la cuenta fija solo la cambia quien la administra; quien la usa no (y nunca se le pide)
+        return RedirectResponse("/", status_code=302)
     msg = "Debes elegir tu propia contraseña para continuar." if request.session.get("must_change_password") else None
     return _page(request, "change", message=msg)
 
@@ -314,6 +319,8 @@ def change_submit(
     staff = db.query(StaffUser).filter(StaffUser.id == staff_id, StaffUser.is_active == True).first()
     if not staff:
         return _page(request, "change", error="La contraseña actual no es correcta", status_code=400)
+    if getattr(staff, "shared_account", False):
+        return _page(request, "change", error=SHARED_PASSWORD_MSG, status_code=403)
     ip = security.limit_ip(request)
     wait = security.login_minutes_locked(db, staff.username, ip)          # S7: la contraseña actual tiene el mismo límite de intentos que el login
     if wait:

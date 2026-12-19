@@ -306,10 +306,11 @@ def password_rules(password: str, username: Optional[str] = None, strict: bool =
     return rules
 
 
-def must_change_on_set_by_other(role: str) -> bool:
+def must_change_on_set_by_other(role: str, shared: bool = False) -> bool:
     """Fase 4 (8-nov-2026): la cuenta cuya contraseña inicial (la cédula o una temporal) la puso OTRA persona debe elegir la suya en el primer ingreso. Única excepción: el
-    digitador temporal, que entra solo con su cédula y nunca usa ni cambia contraseña. Sin interruptor: no es opcional."""
-    return role != "digitador"
+    digitador temporal, que entra solo con su cédula y nunca usa ni cambia contraseña. Sin interruptor: no es opcional. La cuenta fija (`shared`, 0175; 17-dic-2026) tampoco:
+    su contraseña la define quien la administra y se mantiene hasta que él la cambie."""
+    return role != "digitador" and not shared
 
 
 def password_problem(password: str, username: Optional[str] = None, strict: bool = False) -> Optional[str]:
@@ -320,6 +321,17 @@ def password_problem(password: str, username: Optional[str] = None, strict: bool
     if len((password or "").encode("utf-8")) > MAX_PASSWORD_BYTES:
         return f"La contraseña es demasiado larga (máximo {MAX_PASSWORD_BYTES} bytes, unos {MAX_PASSWORD_BYTES // 2}-{MAX_PASSWORD_BYTES} caracteres)"
     return None
+
+
+def fixed_password_problem(password: str, confirm: Optional[str], username: Optional[str]) -> Optional[str]:
+    """17-dic-2026 (Juan David): contraseña de una CUENTA FIJA (digitador compartido, 0175) escrita a mano por quien la crea o la cambia. Misma política estricta que cualquier contraseña
+    que fija un administrador; `confirm` («Repetir contraseña») se compara solo si viene. Nunca se registra en logs ni en auditoría. None = sirve."""
+    password = password or ""
+    if not password.strip():
+        return "Escribe la contraseña de la cuenta fija"
+    if confirm is not None and confirm != password:
+        return "Las contraseñas no coinciden"
+    return password_problem(password, username, strict=True)
 
 
 def password_policy(strict: bool = False) -> dict:

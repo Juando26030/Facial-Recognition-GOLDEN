@@ -40,6 +40,7 @@ from app.auth import get_event_for_staff, require_role
 from app import event_archive
 from app.database import get_db
 from app import testperson
+from app import roulette_progress
 from app.models import AccessLog, Event, EventAttendee, RouletteConfig, RouletteDraw, StaffUser, User
 from app.routers.badges import ALLOWED_IMAGE_EXT
 from app.storage import badge_asset_key, get_storage
@@ -104,7 +105,27 @@ def _get_config(db: Session, event: Event, create=True) -> Optional[RouletteConf
 
 
 def _behavior(cfg) -> dict:
-    return {**DEFAULT_BEHAVIOR, **(json.loads(cfg.behavior_json) if cfg.behavior_json else {})}
+    b = {**DEFAULT_BEHAVIOR, **(json.loads(cfg.behavior_json) if cfg.behavior_json else {})}
+    b.pop("live", None)          # el progreso en vivo (17-dic-2026) viaja en el mismo JSON pero no es comportamiento: ver _live()
+    return b
+
+
+def _live(cfg) -> Optional[dict]:
+    """Lo último que informó la pantalla del proyector sobre el sorteo que está revelando (app/roulette_progress.py). Sin migración: vive en
+    behavior_json["live"]; guardar el comportamiento lo borra (no importa: es pasajero y la pantalla lo vuelve a informar)."""
+    raw = json.loads(cfg.behavior_json) if cfg.behavior_json else {}
+    live = raw.get("live")
+    return live if isinstance(live, dict) else None
+
+
+def _latest_draw(db: Session, event_id: int) -> Optional[RouletteDraw]:
+    return db.query(RouletteDraw).filter_by(event_id=event_id).order_by(RouletteDraw.id.desc()).first()
+
+
+def _progress(db: Session, cfg: RouletteConfig) -> dict:
+    last = _latest_draw(db, cfg.event_id)
+    latest = {"id": last.id, "total": len(json.loads(last.winners_json or "[]")), "created_at": last.created_at.isoformat()} if last else None
+    return roulette_progress.progress(_authorization(cfg), len(_queue(cfg)), latest, _live(cfg), utcnow())
 
 
 def _style(cfg) -> dict:
@@ -617,9 +638,11 @@ def cancel_authorization(event_id: int, db: Session = Depends(get_db), staff: St
 @router.get("/events/{event_id}/roulette/authorization")
 def get_authorization(event_id: int, db: Session = Depends(get_db), staff: StaffUser = Depends(require_role("coordinador"))):
     event = get_event_for_staff(event_id, db, staff)
-    auth = _authorization(_get_config(db, event))
+    cfg = _get_config(db, event)
+    auth = _authorization(cfg)
     return {"authorized": bool(auth), "label": auth["label"] if auth else "", "since": auth["at"] if auth else None,
-            "queue": bool(auth and auth.get("queue")), "step": (auth or {}).get("step", 0), "total": len(_queue(_get_config(db, event))) if auth and auth.get("queue") else 0}
+            "queue": bool(auth and auth.get("queue")), "step": (auth or {}).get("step", 0), "total": len(_queue(cfg)) if auth and auth.get("queue") else 0,
+            "progress": _progress(db, cfg)}          # 17-dic-2026: en qué ejecución va el sorteo (la pantalla del operador lo muestra en vivo)
 
 
 
@@ -791,6 +814,26 @@ def spin(token: str, request: Request, db: Session = Depends(get_db)):
         locked.authorized_json = json.dumps(auth)        # el sorteo no se pudo hacer: la autorización sigue vigente
         db.commit()
         raise
+
+
+@public_router.post("/r/{token}/progress")
+def report_progress(token: str, data: dict, db: Session = Depends(get_db)):
+    """La pantalla que giró informa cuántos ganadores ya reveló (al empezar y tras cada uno) para que el operador vea en vivo «Ejecución 5 de 20».
+    Solo vale para el ÚLTIMO sorteo del evento y no escribe si no cambió nada. No devuelve datos del sorteo."""
+    cfg = _cfg_by_token(db, token)
+    last = _latest_draw(db, cfg.event_id)
+    rep = roulette_progress.clean_report(data if isinstance(data, dict) else {}, last.id if last else None, len(json.loads(last.winners_json or "[]")) if last else 0)
+    if rep is None:
+        raise HTTPException(status_code=400, detail="Informe de progreso no válido")
+    prev = _live(cfg) or {}
+    if all(prev.get(k) == rep[k] for k in ("draw_id", "shown", "total")):
+        return {"ok": True}
+    locked = db.query(RouletteConfig).filter(RouletteConfig.id == cfg.id).with_for_update().first()     # no pisar un cambio del operador hecho a la vez
+    raw = json.loads(locked.behavior_json) if locked.behavior_json else {}
+    raw["live"] = {**rep, "at": utcnow().isoformat()}
+    locked.behavior_json = json.dumps(raw)
+    db.commit()
+    return {"ok": True}
 
 
 @public_router.get("/r/{token}/asset/{tenant_id}/{filename}")

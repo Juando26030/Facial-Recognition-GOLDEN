@@ -114,7 +114,7 @@
           <div class="gw-search__row">
             <div class="gw-search__field">
               {{ ic('search', 'gw-search__icon') }}
-              <input type="text" id="scanInput" data-gw-clearable class="gw-input" autocomplete="off" placeholder="Cédula, nombre o escanea el QR y presiona Enter">
+              <input type="text" id="scanInput" data-gw-clearable class="gw-input gw-search-field" autocomplete="off" placeholder="Cédula, nombre o escanea el QR y presiona Enter">
             </div>
             <button type="button" id="scanQrBtn" class="gw-btn gw-btn--secondary gw-search__scan" aria-label="Escanear cédula o QR con cámara" title="Escanear cédula o QR con cámara">{{ ic('scan') }}</button>
           </div>
@@ -130,7 +130,7 @@
         <h2 class="gw-card__title" id="invDepTitle">¿No aparece? Busca al dependiente</h2>
         <p class="gw-hint">Si la persona dice que trae a alguien más (por ejemplo un hijo) y no le aparece, escribe el nombre o el documento de ese dependiente: verás a qué titular quedó asociado. Si quedó registrado aparte, con su propio documento, búscalo arriba como a cualquier persona.</p>
         <div class="gw-actions">
-          <div class="gw-field gw-field--grow"><label class="gw-label" for="depSearchInput">Nombre o documento del dependiente</label><input type="text" id="depSearchInput" class="gw-input" autocomplete="off" placeholder="Mínimo 3 letras o números"></div>
+          <div class="gw-field gw-field--grow"><label class="gw-label" for="depSearchInput">Nombre o documento del dependiente</label><input type="text" id="depSearchInput" class="gw-input gw-search-field" autocomplete="off" placeholder="Mínimo 3 letras o números"></div>
           <button type="button" id="depSearchBtn" class="gw-btn gw-btn--secondary">{{ ic('search', 'gw-icon--sm') }} Buscar</button>
         </div>
         <div id="depSearchResults" class="gw-cards" role="status" aria-live="polite"></div>
@@ -169,7 +169,7 @@
             <div class="gw-search__row">
               <div class="gw-search__field">
                 {{ ic('search', 'gw-search__icon') }}
-                <input type="text" id="histInput" data-gw-clearable class="gw-input" autocomplete="off" placeholder="Cédula, nombre o código (o escanea) y presiona Enter">
+                <input type="text" id="histInput" data-gw-clearable class="gw-input gw-search-field" autocomplete="off" placeholder="Cédula, nombre o código (o escanea) y presiona Enter">
               </div>
               <button type="button" id="histScanBtn" class="gw-btn gw-btn--secondary gw-search__scan" aria-label="Escanear cédula o QR para ver su historial" title="Escanear cédula o QR para ver su historial">{{ ic('scan') }}</button>
             </div>

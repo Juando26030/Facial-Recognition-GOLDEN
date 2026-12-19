@@ -1301,6 +1301,20 @@
   .gw-page .gw-stack-lg { gap: var(--gw-sp-3); }
 }
 
+/* ---------- Barras de búsqueda fáciles de ubicar (17-dic-2026, Juan David: «todas las barras de búsqueda … de un color distinto, sombreadito») ----------
+   UNA regla para toda la plataforma: fondo dorado suave (la marca) y borde dorado, en claro y en oscuro. Se detectan solas: `input type="search"`, la caja de `.gw-search`
+   (Registro, Zonas, Inventario, CRM cuentas, Clientes), `enterkeyhint="search"` y los que dicen «Busca…/Buscar…» en el placeholder. El resto lleva la clase `.gw-search-field`.
+   Solo cambia el color: tamaño, forma y lupa siguen siendo los de cada pantalla (la barra grande del quiosco solo queda tintada). Deshabilitada se ve como cualquier campo apagado. */
+.gw-input[type="search"]:not(:disabled), .gw-search .gw-input:not(:disabled), .gw-input[enterkeyhint="search"]:not(:disabled), .gw-input[placeholder^="Busca"]:not(:disabled), .gw-search-field:not(:disabled) {
+  background: color-mix(in srgb, var(--gw-gold-2) 16%, var(--gw-surface));
+  border-color: var(--gw-gold-1);
+}
+.gw-input[type="search"]:not(:disabled):hover, .gw-search .gw-input:not(:disabled):hover, .gw-input[enterkeyhint="search"]:not(:disabled):hover, .gw-input[placeholder^="Busca"]:not(:disabled):hover, .gw-search-field:not(:disabled):hover { border-color: var(--gw-gold-text); }
+.gw-input[type="search"]:not(:disabled):focus, .gw-search .gw-input:not(:disabled):focus, .gw-input[enterkeyhint="search"]:not(:disabled):focus, .gw-input[placeholder^="Busca"]:not(:disabled):focus, .gw-search-field:not(:disabled):focus {
+  border-color: var(--gw-gold-text);
+}
+.gw-search__field:has(> .gw-input:not(:disabled)) .gw-search__icon { color: var(--gw-gold-text); }
+
 
 /* ============================================================ Revisión 22-nov-2026 (docs/revision_2026-11-22/13): ayudas ⓘ por rol y por sección, y bloques «Avanzado».
    - `.gw-rolehelp` / `__item`: fila de nombres de rol, cada uno con su ⓘ (Staff y Usuarios del evento).

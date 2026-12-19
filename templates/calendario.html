@@ -561,11 +561,14 @@ function noteChip(n, withAuthor) {
     </div>`;
 }
 
+// Hoy (17-dic-2026, Juan David): el día de hoy (fecha del navegador) va sombreado y con «Hoy» al lado del número, en Mes, Semana, Día y en la lista del celular.
+function todayTag(cls) { return cls.includes('cal-cell--today') ? ' <span class="cal-today-tag">Hoy</span>' : ''; }
+
 function dayCellContent(d, iso, extraClass) {
   if (calMode === 'crm') {
     const its = crmForDay(iso), month = !extraClass.includes('cal-cell--week'), shown = month ? its.slice(0, 3) : its;          // en el mes caben 3; el resto se ve en «Día»
     return `<div class="cal-cell ${extraClass}${its.length ? '' : ' cal-cell--empty'}" data-date="${iso}">
-      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()} <span class="cal-mon">${MONTH_NAMES[d.getMonth()].slice(0, 3)}</span></div>
+      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()} <span class="cal-mon">${MONTH_NAMES[d.getMonth()].slice(0, 3)}</span>${todayTag(extraClass)}</div>
       <div class="cal-cell__body">${shown.map(crmChip).join('')}${its.length > shown.length ? `<button type="button" class="cal-add" data-crm-day="${iso}">+ ${its.length - shown.length} más: ver el día</button>` : ''}</div>
       <button type="button" class="cal-add" data-crm-new="${iso}">+ tarea</button></div>`;
   }
@@ -574,7 +577,7 @@ function dayCellContent(d, iso, extraClass) {
   const empty = !evs.length && !notes.length ? ' cal-cell--empty' : '';
   return `
     <div class="cal-cell ${extraClass}${empty}" data-date="${iso}">
-      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()} <span class="cal-mon">${MONTH_NAMES[d.getMonth()].slice(0, 3)}</span></div>
+      <div class="cal-daynum"><span class="cal-dow">${DAY_LABELS[(d.getDay() + 6) % 7]}</span> ${d.getDate()} <span class="cal-mon">${MONTH_NAMES[d.getMonth()].slice(0, 3)}</span>${todayTag(extraClass)}</div>
       <div class="cal-cell__body">${evs.map(e => eventChip(e, extraClass.includes('cal-cell--week') ? 'week' : 'month')).join('')}${notes.map(n => noteChip(n, false)).join('')}</div>
       <button type="button" class="cal-add" data-add-note="${iso}">+ recordatorio</button>
     </div>
@@ -630,7 +633,7 @@ function renderWeek() {
   rangeLabel.textContent = `${s.getDate()} ${MONTH_NAMES[s.getMonth()].slice(0,3)} – ${e.getDate()} ${MONTH_NAMES[e.getMonth()].slice(0,3)} ${e.getFullYear()}`;
   const today = todayDate();
   let html = '<div class="cal-grid">';
-  DAY_LABELS.forEach(l => { html += `<div class="cal-daylabel">${l}</div>`; });
+  DAY_LABELS.forEach((l, i) => { html += `<div class="cal-daylabel${isSameDay(addDays(s, i), today) ? ' cal-daylabel--today' : ''}">${l}</div>`; });
   for (let i = 0; i < 7; i++) {
     const d = addDays(s, i);
     const iso = toISO(d);
@@ -644,17 +647,18 @@ function renderWeek() {
 
 function renderDay() {
   const iso = toISO(refDate);
+  const dayIsToday = isSameDay(refDate, todayDate());
   rangeLabel.textContent = `${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} ${refDate.getFullYear()}`;
   if (calMode === 'crm') {
     const its = crmForDay(iso);
-    calBody.innerHTML = `<div class="cal-day"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]} ${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} de ${refDate.getFullYear()}</h3>` +
+    calBody.innerHTML = `<div class="cal-day${dayIsToday ? ' cal-day--today' : ''}"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]} ${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} de ${refDate.getFullYear()}${todayTag(dayIsToday ? 'cal-cell--today' : '')}</h3>` +
       (its.length ? its.map(crmChip).join('') : `<div class="gw-empty" role="status">${icon('calendar', 'gw-icon--lg')}<p><strong>Nada del CRM para este día.</strong></p><p>Puedes crear una tarea para esta fecha.</p></div>`) +
       `<div><button type="button" class="gw-btn gw-btn--secondary" data-crm-new="${iso}">${icon('plus', 'gw-icon--sm')} Nueva tarea para este día</button></div></div>`;
     return;
   }
   const evs = eventsForDay(iso);
   const notes = notesForDay(iso);
-  let html = `<div class="cal-day"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]} ${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} de ${refDate.getFullYear()}</h3>`;
+  let html = `<div class="cal-day${dayIsToday ? ' cal-day--today' : ''}"><h3 class="cal-day__title">${DAY_LABELS[(refDate.getDay() + 6) % 7]} ${refDate.getDate()} de ${MONTH_NAMES[refDate.getMonth()]} de ${refDate.getFullYear()}${todayTag(dayIsToday ? 'cal-cell--today' : '')}</h3>`;
   if (!evs.length && !notes.length) {
     html += `<div class="gw-empty" role="status">${icon('calendar', 'gw-icon--lg')}<p><strong>Sin eventos ni recordatorios este día.</strong></p><p>Puedes agregar un recordatorio para esta fecha.</p></div>`;
   }

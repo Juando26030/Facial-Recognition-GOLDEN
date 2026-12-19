@@ -57,7 +57,7 @@ PUBLIC_ROUTES = {
     ("assembly.py", "POST", "/asamblea/v/{token}/vote"),          # asamblea: proyector y enlace PERSONAL del votante (el código secreto es la credencial)
     ("pools.py", "GET", "/polla/{token}"), ("pools.py", "GET", "/polla/{token}/info"), ("pools.py", "POST", "/polla/{token}/join"), ("pools.py", "POST", "/polla/{token}/recover"), ("pools.py", "POST", "/polla/{token}/login-code"), ("pools.py", "POST", "/polla/{token}/login"),
     ("pools.py", "GET", "/polla/p/{ptoken}"), ("pools.py", "GET", "/polla/p/{ptoken}/state"), ("pools.py", "POST", "/polla/p/{ptoken}/predict"), ("pools.py", "POST", "/polla/p/{ptoken}/check-payment"),          # polla: página pública y enlace PERSONAL del participante (con límites por IP en inscribirse, recuperar y consultar pago)
-    ("roulette.py", "GET", "/r/{token}"), ("roulette.py", "GET", "/r/{token}/state"), ("roulette.py", "POST", "/r/{token}/spin"), ("roulette.py", "GET", "/r/{token}/asset/{tenant_id}/{filename}"),
+    ("roulette.py", "GET", "/r/{token}"), ("roulette.py", "GET", "/r/{token}/state"), ("roulette.py", "POST", "/r/{token}/spin"), ("roulette.py", "POST", "/r/{token}/progress"), ("roulette.py", "GET", "/r/{token}/asset/{tenant_id}/{filename}"),
     ("server_keys.py", "POST", "/node/key/claim"),
     ("stats_links.py", "GET", "/ver/e/{token}"), ("stats_links.py", "GET", "/ver/tv/{token}"), ("stats_links.py", "GET", "/api/ver/{token}/tv"), ("stats_links.py", "GET", "/api/ver/{token}/logo"),
     ("stats_links.py", "GET", "/ver/f/{token}"), ("stats_links.py", "GET", "/api/ver/{token}/stats/variables"), ("stats_links.py", "GET", "/api/ver/{token}/stats/data"),

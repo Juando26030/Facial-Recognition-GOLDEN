@@ -186,7 +186,6 @@
 .cal-nav__label { font-size: var(--gw-fs-xl); white-space: nowrap; text-transform: capitalize; }
 #calBody .cal-daylabel { position: sticky; top: var(--cal-bar, 0px); z-index: 15; background: var(--gw-bg); }
 #calBody .cal-daynum { position: sticky; top: var(--cal-stick, 0px); z-index: 10; background: var(--gw-surface); padding-block: var(--gw-sp-1); }
-#calBody .cal-cell--today .cal-daynum { background: var(--gw-surface); }
 #calBody .cal-cell { overflow: clip; }          /* «clip» no crea zona de desplazamiento: así el número del día puede quedarse pegado dentro de su celda */
 .cal-mon { font-weight: var(--gw-fw-normal, 400); text-transform: capitalize; opacity: 0.85; }
 .cal-day__title { position: sticky; top: var(--cal-bar, 0px); z-index: 10; background: var(--gw-bg); padding-block: var(--gw-sp-1); text-transform: capitalize; }
@@ -234,3 +233,14 @@
   .cal-toolbar .cal-fold { flex: 0 0 auto; padding-inline: var(--gw-sp-2); }
 }
 @media (max-width: 900px) { body.has-sidebar .cal-toolbar { padding-left: 3.5rem; } }          /* el botón ☰ del menú queda fijo arriba a la izquierda */
+
+/* ---------- Hoy sombreado (17-dic-2026, Juan David: «que el día en el que estoy se vea sombreadito, un grisecito claro») ----------
+   El día de hoy (fecha del navegador) lleva un fondo gris suave (el texto mezclado con la superficie: gris claro en tema claro, azul más claro en oscuro), borde dorado y
+   la píldora «Hoy» junto al número. Aplica en Mes, Semana, la lista del celular y la vista Día. El número pegado (sticky) usa el MISMO fondo para que no se vea un parche blanco. */
+#calBody .cal-cell--today { --cal-today-bg: color-mix(in srgb, var(--gw-text) 9%, var(--gw-surface)); background: var(--cal-today-bg); border-color: var(--gw-gold-text); }
+#calBody .cal-cell--today .cal-daynum { background: var(--cal-today-bg); color: var(--gw-text); }
+#calBody .cal-cell--today.cal-cell--other { opacity: 1; }
+.cal-today-tag { display: inline-flex; align-items: center; padding: 0 var(--gw-sp-2); border-radius: var(--gw-radius-pill); background: var(--gw-gold-grad); color: var(--gw-on-gold); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-bold); line-height: 1.5; text-transform: none; }
+#calBody .cal-daylabel--today { color: var(--gw-gold-text); }
+#calBody .cal-daylabel--today::after { content: " · hoy"; text-transform: none; }
+#calBody .cal-day--today .cal-day__title { background: color-mix(in srgb, var(--gw-text) 9%, var(--gw-surface)); border-left: var(--gw-sp-1) solid var(--gw-gold-text); border-radius: var(--gw-radius-md); padding-inline: var(--gw-sp-3); display: flex; align-items: center; flex-wrap: wrap; gap: var(--gw-sp-2); }

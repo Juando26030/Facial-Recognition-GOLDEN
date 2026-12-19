@@ -411,7 +411,8 @@ def reset_staff_password(
         raise HTTPException(status_code=403, detail=f"No puedes restablecer la contraseña de una cuenta '{target.role}'")
     _assert_can_manage(db, staff, target)          # P1: el coordinador solo con digitadores de eventos a los que tiene acceso
     generated = None
-    if data.get("generate") and (getattr(target, "client_temp", False) or getattr(target, "shared_account", False)):
+    shared = bool(getattr(target, "shared_account", False))          # 0175: cuenta fija (digitador compartido)
+    if data.get("generate") and (getattr(target, "client_temp", False) or shared):
         generated = temp_client.new_password(target.username)          # cliente temporal (12-nov-2026): contraseña aleatoria nueva, se muestra UNA vez a quien la restablece; no vence
         new_password, must_change = generated, False
     elif data.get("use_username") and target.role == "digitador" and getattr(target, "shared_account", False):
@@ -420,6 +421,12 @@ def reset_staff_password(
         raise HTTPException(status_code=400, detail="El cliente temporal no usa la cédula: genera una contraseña nueva")
     elif data.get("use_username") and target.role == "digitador":
         new_password, must_change = target.username, False         # digitador temporal (6-nov-2026): vuelve a entrar con su cédula como contraseña; sin política de contraseña segura
+    elif shared:          # 17-dic-2026 (Juan David): la contraseña de la cuenta fija se escribe a mano y queda así, sin obligación de cambiarla
+        new_password, must_change = str(data.get("new_password") or ""), False
+        confirm = data.get("confirm")
+        problem = security.fixed_password_problem(new_password, None if confirm is None else str(confirm), target.username)
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
     else:
         new_password, must_change = str(data.get("new_password") or ""), security.must_change_on_set_by_other(target.role)      # Fase 4: ya no es opcional (se ignora `must_change` del cuerpo)
         problem = security.password_problem(new_password, target.username, strict=True)         # 0C (C11): la fija un administrador
@@ -428,13 +435,15 @@ def reset_staff_password(
     target.password_hash = hash_password(new_password)
     target.must_change_password = must_change
     sessions.revoke_all(target)             # S2: las sesiones abiertas con la contraseña anterior dejan de valer
-    mail_queued = staff_credentials.enqueue(db, target, "reset", pw=staff_credentials.password_mode(target, new_password), nonce=str(target.session_epoch))      # Fase 4: aviso por correo, sin la contraseña (una vez por restablecimiento)
+    mail_queued = False if shared else staff_credentials.enqueue(db, target, "reset", pw=staff_credentials.password_mode(target, new_password), nonce=str(target.session_epoch))      # Fase 4: aviso por correo, sin la contraseña (una vez por restablecimiento); la cuenta fija no lleva correo
     db.commit()
     if mail_queued:
         jobs.kick()
     security.clear_events(db, "login_fail", target.username)  # por si estaba bloqueada por intentos fallidos
     if generated:
         return {"message": f"Contraseña de {target.username} restablecida: entrégale la nueva, no se vuelve a mostrar", "new_password": generated, "credentials_mail": "disabled"}
+    if shared:
+        return {"message": f"Contraseña de la cuenta fija {target.username} cambiada. Queda así hasta que la vuelvas a cambiar", "credentials_mail": "disabled"}          # nunca se devuelve la que se escribió
     return {"message": f"Contraseña de {target.username} restablecida" + (" — deberá elegir la suya al ingresar" if target.must_change_password else "")
             + (". Se le envió un correo con las instrucciones" if mail_queued else ". No tiene correo registrado: entrégale la hoja impresa"), "credentials_mail": "queued" if mail_queued else "no_email"}
 

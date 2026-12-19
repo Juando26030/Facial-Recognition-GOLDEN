@@ -50,8 +50,9 @@ def list_cities(country: str, staff: StaffUser = Depends(require_role("coordinad
 class EventStaffIn(BaseModel):
     username: Optional[str] = None  # cédula, para digitador; vacío si `client` (el servidor genera el usuario)
     temp_coordinator: bool = False  # 16-nov-2026: coordinador temporal (app/event_only.py): permisos de coordinador SOLO sobre este evento; usuario `ct-…` y contraseña aleatoria, sin correo. Lo crea una comercial, un admin o el super admin
-    fixed: bool = False  # 0175 (docs/30 fase 2): «digitador fijo» = cuenta compartida (varios equipos y eventos a la vez); el usuario lo elige quien la crea y la contraseña se genera y se muestra UNA vez
+    fixed: bool = False  # 0175 (docs/30 fase 2): «digitador fijo» = cuenta compartida (varios equipos y eventos a la vez); el usuario lo elige quien la crea; la contraseña la escribe él (`password`, 17-dic-2026) o se genera y se muestra UNA vez
     client: bool = False  # 12-nov-2026: cliente temporal (app/temp_client.py): mismos permisos que el digitador, usuario y contraseña aleatorios, sin autorización del coordinador
+    password_confirm: Optional[str] = None      # 17-dic-2026: «Repetir contraseña» de la cuenta fija con contraseña escrita a mano (si viene, debe coincidir)
     password: Optional[str] = None      # 6-nov-2026: el digitador temporal entra con su cédula como usuario Y contraseña; solo se manda una si alguien quiere otra distinta (esa sí pasa la política estricta)
     full_name: Optional[str] = None
     role: str = "digitador"  # "digitador" (coordinador+, no comercial) o "cliente" (comercial+)
@@ -1004,17 +1005,24 @@ def create_event_staff(
             if not already:
                 db.add(EventStaffAuthorization(event_id=event_id, staff_user_id=existing.id, authorized_by_id=staff.id, login_approved_at=utcnow()))
             db.commit()
-            return {**_serialize_staff(existing), "existing": True, "already": already, "credentials_mail": "disabled"}
+            return {**_serialize_staff(existing), "existing": True, "already": already, "password_ignored": bool(data.password), "credentials_mail": "disabled"}          # a una cuenta fija que ya existe no se le cambia la contraseña aquí: eso es «Cambiar contraseña»
         if data.username.isdigit():
             raise HTTPException(status_code=400, detail="El usuario de una cuenta fija no puede ser solo números (parecería una cédula). Ejemplo: apoyo1")
-        password = temp_client.new_password(data.username)
+        manual = data.password or ""          # 17-dic-2026 (Juan David): la contraseña de la cuenta fija la puede escribir quien la crea; vacía = se genera como antes
+        if manual:
+            problem = security.fixed_password_problem(manual, data.password_confirm, data.username)
+            if problem:
+                raise HTTPException(status_code=400, detail=problem)
+        password = manual or temp_client.new_password(data.username)
         new_user = StaffUser(username=data.username, password_hash=hash_password(password), full_name=(data.full_name or "").strip() or f"Cuenta fija {data.username}", role="digitador",
-                             shared_account=True, tenant_id=event.tenant_id, created_by_id=staff.id, must_change_password=False)
+                             shared_account=True, tenant_id=event.tenant_id, created_by_id=staff.id, must_change_password=False)          # la cuenta fija NUNCA queda obligada a cambiar la contraseña
         db.add(new_user)
         db.flush()
         db.add(EventStaffAuthorization(event_id=event_id, staff_user_id=new_user.id, authorized_by_id=staff.id, login_approved_at=utcnow()))
         db.commit()
-        return {**_serialize_staff(new_user), "credentials": {"username": data.username, "password": password}, "credentials_mail": "disabled"}
+        if manual:          # la escribió quien la crea: no se devuelve (ya la sabe) ni se guarda en ningún lado fuera del hash
+            return {**_serialize_staff(new_user), "password_set": "manual", "credentials_mail": "disabled"}
+        return {**_serialize_staff(new_user), "credentials": {"username": data.username, "password": password}, "password_set": "generated", "credentials_mail": "disabled"}
     if existing is not None:
         # 27-nov-2026 (Juan David): un digitador es UNA cuenta por cédula y puede estar en cualquier evento de cualquier cliente. Si ya existe, se asigna a este evento (no se duplica, no se le cambia
         # el cliente ni la contraseña). Una cédula que es otra cosa (admin, coordinador…) o un digitador archivado sigue sin poder asignarse aquí.

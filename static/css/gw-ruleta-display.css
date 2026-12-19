@@ -16,8 +16,10 @@
 .rr-display { margin: 0; height: 100%; min-height: 100vh; overflow: hidden; text-align: center; position: relative; }
 html:has(.rr-display) { height: 100%; }
 .rr-display::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at 62% 50%, rgba(232, 194, 90, .16), rgba(0, 0, 0, 0) 55%), radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, .5) 100%); }
-.rr-layout { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3vw; padding: 3vh 4vw; box-sizing: border-box; }
-.rr-info { display: flex; flex-direction: column; align-items: flex-start; gap: 1.6vh; text-align: left; min-width: 0; }
+.rr-layout { position: relative; z-index: 1; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); align-items: center; gap: 3vw; padding: 3vh 4vw; box-sizing: border-box; }
+/* 17-dic-2026: la fila de la cuadrícula mide SIEMPRE el alto de la pantalla y la columna de datos no puede pasarse de ella (lo que sobra se desplaza dentro de
+   la lista de ganadores): con 20 ganadores la ruleta ya no baja hasta perderse. */
+.rr-info { display: flex; flex-direction: column; align-items: flex-start; gap: 1.6vh; text-align: left; min-width: 0; max-height: 100%; min-height: 0; overflow: hidden; }
 .rr-logo { max-height: 11vh; max-width: min(34vw, 28rem); object-fit: contain; }
 .rr-logo[hidden] { display: none; }
 .rr-title { margin: 0; font-size: clamp(2.4rem, 6.4vw, 6.4rem); line-height: 1.02; font-weight: 400; letter-spacing: .04em; overflow-wrap: anywhere; text-shadow: 0 .15rem .8rem rgba(0, 0, 0, .4); }
@@ -29,6 +31,14 @@ html:has(.rr-display) { height: 100%; }
 .rr-spin:disabled { opacity: .5; cursor: default; box-shadow: none; }
 .rr-spin.ready { animation: rr-pulse 1.4s ease-in-out infinite; }
 .rr-hint { position: fixed; bottom: .6rem; right: .9rem; z-index: 1; font-size: .8rem; opacity: .55; text-align: right; }
+
+/* teclado y puntero (17-dic-2026): el puntero se oculta tras 2 s quieto; «?» muestra los atajos en un recuadro discreto abajo a la izquierda */
+.rr-nocursor, .rr-nocursor * { cursor: none !important; }
+.rr-keys { position: fixed; left: 1rem; bottom: 1rem; z-index: 10; min-width: 18rem; max-width: min(28rem, 90vw); padding: .9rem 1.1rem; box-sizing: border-box; text-align: left; font-size: .95rem; color: var(--rr-ivory); background: rgba(10, 14, 46, .88); border: .12rem solid var(--rr-gold-mid); border-radius: 1rem; box-shadow: var(--rr-shadow); }
+.rr-keys[hidden] { display: none; }
+.rr-keys__title { margin: 0 0 .5rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; opacity: .85; }
+.rr-keys__row { display: grid; grid-template-columns: 8.6rem minmax(0, 1fr); align-items: baseline; gap: .7rem; padding: .2rem 0; }
+.rr-keys kbd { justify-self: start; min-width: 2.2rem; padding: .1rem .45rem; font: inherit; font-weight: 800; font-size: .85rem; text-align: center; color: var(--rr-ink); background: var(--rr-gold-grad); border-radius: .4rem; }
 
 /* logos/banners de arriba de la pantalla (Fase 10, C): la pantalla pasa a columna — franja de imágenes arriba y, debajo, la distribución de siempre con el alto que sobra */
 .rr-display.rr-has-top { display: flex; flex-direction: column; }
@@ -44,7 +54,7 @@ html:has(.rr-display) { height: 100%; }
 .rr-has-top .rr-stage.jackpot { width: min(900px, 56vw); }
 
 /* escenario: la rueda circular es cuadrada y grande; la columna «casino» es ancha y pasa a una sola columna */
-.rr-stage { position: relative; width: min(88vh, 54vw); }
+.rr-stage { position: relative; width: min(88vh, 54vw); align-self: center; justify-self: center; }
 .rr-stage::before { content: ""; position: absolute; inset: -8%; z-index: -1; border-radius: 50%; background: radial-gradient(circle, rgba(232, 194, 90, .28), rgba(232, 194, 90, 0) 68%); }
 .rr-stage.jackpot { width: min(980px, 56vw); }
 .rr-canvas { display: block; width: 100%; height: auto; filter: drop-shadow(0 1.2rem 1.6rem rgba(0, 0, 0, .5)); }
@@ -59,6 +69,21 @@ html:has(.rr-display) { height: 100%; }
 .rr-result--solo .rr-winner__fieldlabel { font-size: .72em; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .7; margin-right: .4em; }
 .rr-winner__entity { font-size: calc(clamp(1.1rem, 2.2vw, 2.1rem) * var(--rr-fields-scale, 1.5)); }
 .rr-result--multi .rr-winner { padding: 1rem 1.6rem; }
+/* varios ganadores: el último grande arriba y los anteriores en «chips» compactos debajo; la lista se desplaza sola (sin barra visible) y nunca empuja la ruleta */
+.rr-result--multi { flex: 0 1 auto; min-height: 0; width: 100%; justify-content: flex-start; align-content: flex-start; gap: 1vh .8vw; overflow-y: auto; scrollbar-width: none; }
+.rr-result--multi::-webkit-scrollbar { display: none; }
+.rr-info > :not(.rr-result) { flex-shrink: 0; }
+.rr-result--multi:has(> .rr-past ~ .rr-past ~ .rr-past) { -webkit-mask-image: linear-gradient(to bottom, #000 88%, transparent); mask-image: linear-gradient(to bottom, #000 88%, transparent); }
+.rr-result--multi > div { flex: 0 0 100%; min-width: 0; }
+.rr-result--multi > .rr-past { flex: 0 1 auto; max-width: 100%; zoom: .5; }
+.rr-result--multi > .rr-past .rr-winner { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .7em; padding: .5rem 1.4rem; text-align: left; border-width: .16rem; box-shadow: none; animation: none; }
+.rr-result--multi > .rr-past .rr-winner__star { display: none; }
+.rr-result--multi > .rr-past .rr-winner__eyebrow { letter-spacing: .14em; }
+.rr-multi .rr-title { font-size: clamp(2rem, 4.2vw, 4.4rem); }
+.rr-multi .rr-logo { max-height: 8vh; }
+.rr-multi .rr-spin { min-height: 3.4rem; font-size: clamp(1rem, 1.8vw, 1.7rem); }
+.rr-progress { margin: 0; font-size: clamp(.9rem, 1.3vw, 1.3rem); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; opacity: .8; }
+.rr-progress[hidden] { display: none; }
 .rr-result--multi .rr-winner__name { font-size: calc(clamp(1.4rem, 2.6vw, 2.6rem) * var(--rr-name-scale, 1)); }
 
 /* ---------- tarjeta del ganador (también en la vista previa) ---------- */
@@ -92,7 +117,7 @@ html:has(.rr-display) { height: 100%; }
 
 /* pantalla angosta o vertical: una sola columna */
 @media (max-aspect-ratio: 1/1), (max-width: 900px) {
-  .rr-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; align-content: center; justify-items: center; gap: 1.5vh; padding: 2vh 4vw; }
+  .rr-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) auto; align-content: center; justify-items: center; gap: 1.5vh; padding: 2vh 4vw; }
   .rr-info { align-items: center; text-align: center; }
   .rr-stage { width: min(56vh, 92vw); }
   .rr-stage.jackpot { width: min(980px, 94vw); }

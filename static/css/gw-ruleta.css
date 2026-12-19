@@ -95,3 +95,13 @@ button.gw-ruleta-item:focus-visible { outline: 3px solid var(--gw-focus); outlin
   .gw-ruleta-modes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
   .gw-ruleta-run { width: auto; min-width: 20rem; }
 }
+
+/* Progreso EN VIVO del sorteo (17-dic-2026): en qué ejecución va, ganadores sacados y cuántos faltan; arriba de las pestañas mientras hay algo autorizado o girando */
+.gw-ruleta-live { display: flex; flex-direction: column; gap: var(--gw-sp-3); border-left: var(--gw-sp-1) solid var(--gw-gold-2); }
+.gw-ruleta-live[hidden] { display: none; }
+.gw-ruleta-live__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gw-sp-3); }
+.gw-ruleta-live__title { margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-bold); font-variant-numeric: tabular-nums; }
+.gw-ruleta-live .gw-progress { margin-bottom: 0; }
+.gw-ruleta-live .gw-hint { margin: 0; }
+.gw-ruleta-kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--gw-sp-1); font: inherit; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-bold); text-align: center; color: var(--gw-text); background: var(--gw-surface-2); border: 1px solid var(--gw-border-strong); border-radius: var(--gw-radius-sm); }
+@media (max-width: 600px) { .gw-ruleta-live .gw-stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gw-sp-2); } .gw-ruleta-live .gw-stat { padding: var(--gw-sp-2); } }

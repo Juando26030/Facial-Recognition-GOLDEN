@@ -19,6 +19,7 @@
     <script src="{{ url_for('static', path='js/idle-session.js') }}" defer></script>
     <script src="{{ url_for('static', path='js/theme.js') }}"></script>
     <script src="{{ url_for('static', path='js/params-save.js') }}"></script>
+    <script src="{{ url_for('static', path='js/roulette-keys.js') }}"></script>
   <link rel="icon" href="{{ url_for('static', path='favicon.ico') }}" sizes="any">
   <link rel="icon" type="image/png" href="{{ url_for('static', path='img/favicon-32.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', path='img/apple-touch-icon.png') }}">
@@ -81,6 +82,21 @@
       <p class="gw-state__text" id="initErrorText">Revisa la conexión e inténtalo de nuevo.</p>
       <button type="button" class="gw-btn gw-btn--secondary" id="initRetry">Reintentar</button>
     </div>
+
+    {# 17-dic-2026: progreso EN VIVO del sorteo (en qué ejecución va, cuántos ganadores ya salieron y cuántos faltan). Se ve en todas las pestañas mientras hay algo autorizado o girando. #}
+    <section class="gw-card gw-ruleta-live" id="liveBox" aria-labelledby="liveTitle" data-gw-nofold hidden>
+      <div class="gw-ruleta-live__head">
+        <span class="gw-badge" id="liveBadge"></span>
+        <h2 class="gw-ruleta-live__title" id="liveTitle" aria-live="polite"></h2>
+      </div>
+      <div class="gw-progress" role="progressbar" aria-label="Avance del sorteo" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><div class="gw-progress__bar" id="liveBar"></div></div>
+      <div class="gw-stats-row">
+        <div class="gw-stat"><span class="gw-stat__value" id="liveShown">0</span><span class="gw-stat__label">Ganadores ya sacados</span></div>
+        <div class="gw-stat"><span class="gw-stat__value" id="liveLeft">0</span><span class="gw-stat__label">Faltan</span></div>
+        <div class="gw-stat"><span class="gw-stat__value" id="liveQueue">—</span><span class="gw-stat__label">Sorteo de la fila</span></div>
+      </div>
+      <p class="gw-hint" id="liveDetail"></p>
+    </section>
 
     <div class="gw-tabs" id="paramsRoot" data-tabs-key="ruleta">
       <div class="gw-tablist" role="tablist" aria-label="Secciones de la ruleta" aria-orientation="vertical" data-gw-tour-step="1" data-gw-tour-title="1. Define a quién incluye" data-gw-tour-text="En «Cómo se elige» decides el modo del sorteo y a quién incluye. Lo que cambies queda pendiente hasta guardar.">
@@ -150,7 +166,8 @@
               <p class="gw-hint">Queda en el registro de sorteos.</p>
             </div>
             <p class="gw-hint" id="runHint"></p>
-            <button type="button" class="gw-btn gw-btn--primary gw-btn--block gw-ruleta-run" id="runBtn" disabled>{{ ic('lock') }}<span id="runBtnText">Autorizar giro</span></button>
+            <button type="button" class="gw-btn gw-btn--primary gw-btn--block gw-ruleta-run" id="runBtn" disabled aria-keyshortcuts="A">{{ ic('lock') }}<span id="runBtnText">Autorizar giro</span></button>
+            <p class="gw-hint">Atajo: tecla <kbd class="gw-ruleta-kbd">A</kbd> (fuera de los campos de texto). En la pantalla del sorteo: <kbd class="gw-ruleta-kbd">Espacio</kbd> gira o detiene, <kbd class="gw-ruleta-kbd">F</kbd> pantalla completa y <kbd class="gw-ruleta-kbd">?</kbd> muestra los atajos; el puntero se oculta solo.</p>
             <p class="gw-msg gw-msg--err" id="dirtyNote" role="status" hidden>Hay cambios sin guardar: guárdalos para poder autorizar.</p>
             <div id="authBox" class="gw-alert gw-alert--warn" role="status" hidden></div>
             <div id="resultBox" role="status"></div>
@@ -170,7 +187,7 @@
           <div class="gw-group__item" data-pnodirty>
             <div class="gw-item-head"><h4>Autorizar toda la fila</h4></div>
             <p class="gw-hint">Con una sola autorización quedan habilitados todos los sorteos de la fila, en orden. Si un paso está en «Con un clic», quien maneja el proyector pulsa «Girar» en cada uno; si está en «Solo», gira solo tras la pausa que le pongas (y el botón sirve para adelantarlo). Si editas la fila, la autorización se cancela.</p>
-            <button type="button" class="gw-btn gw-btn--primary gw-btn--block gw-ruleta-run" id="qRun" disabled>{{ ic('lock') }}<span>Autorizar toda la fila</span></button>
+            <button type="button" class="gw-btn gw-btn--primary gw-btn--block gw-ruleta-run" id="qRun" disabled aria-keyshortcuts="A">{{ ic('lock') }}<span>Autorizar toda la fila</span></button>
           </div>
         </section>
 
@@ -341,13 +358,53 @@ $('authBox').addEventListener('click', async (e) => {
 });
 async function watchAuth() {
   clearTimeout(authTimer);
+  if (document.hidden) return;                                               // con la pestaña oculta no se consulta (al volver a verla, se retoma)
   try {
     const a = await j(`${api}/authorization`);
-    paintAuth(a);
-    if (a.authorized) authTimer = setTimeout(watchAuth, 2000);                // mientras esté autorizado, se vigila si ya lo giraron
+    paintAuth(a); paintLive(a.progress);
+    const spinning = !!(a.progress && a.progress.state === 'girando');
+    if (a.authorized || spinning) authTimer = setTimeout(watchAuth, 2000);   // mientras esté autorizado o girando, se vigila en vivo (mismo ritmo que display_rest.LIVE)
     else if (lastDrawCount !== null) { await loadHistory(); loadRound(); showLatest(); }
   } catch (e) { authTimer = setTimeout(watchAuth, 4000); }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) watchAuth(); });
+
+// Progreso en vivo (17-dic-2026): «Ejecución 5 de 20», ganadores ya sacados, cuántos faltan y el estado. Lo calcula el servidor (app/roulette_progress.py).
+let seenLive = false;
+const LIVE_BADGE = { girando: ['gw-badge--info', 'Girando'], listo: ['gw-badge--warn', 'Autorizado'], terminado: ['gw-badge--ok', 'Terminado'], interrumpido: ['gw-badge--err', 'Sin noticias de la pantalla'] };
+function paintLive(p) {
+  const box = $('liveBox');
+  if (!p) { box.hidden = true; return; }
+  if (p.state === 'girando' || p.state === 'listo' || p.state === 'interrumpido') seenLive = true;
+  const show = p.state !== 'esperando_autorizacion' && (p.state !== 'terminado' || seenLive);
+  box.hidden = !show;
+  if (!show) return;
+  const [cls, txt] = LIVE_BADGE[p.state] || ['', ''];
+  $('liveBadge').className = 'gw-badge ' + cls; $('liveBadge').textContent = txt;
+  $('liveTitle').textContent = p.title;
+  $('liveDetail').textContent = p.detail;
+  $('liveShown').textContent = p.shown; $('liveLeft').textContent = p.remaining;
+  $('liveQueue').textContent = p.queue_total > 1 ? `${p.queue_step} de ${p.queue_total}` : '—';
+  const bar = box.querySelector('[role="progressbar"]');
+  bar.setAttribute('aria-valuemax', p.total); bar.setAttribute('aria-valuenow', p.shown);
+  $('liveBar').style.width = p.total ? `${Math.round((p.shown / p.total) * 100)}%` : '0%';
+  $('sumAuth').textContent = p.state === 'girando' ? `En vivo: ${p.title.toLowerCase()}` : 'Enlace de la pantalla y autorización';
+}
+
+// Atajo «A» (17-dic-2026): autoriza sin mouse. En «Sorteos en fila» autoriza toda la fila; en el resto, el giro configurado. Nunca con el foco en un campo de texto.
+document.addEventListener('keydown', (e) => {
+  if (RouletteKeys.operatorAction(e) !== 'authorize' || (e.target.closest && e.target.closest('[role="dialog"], .gw-modal'))) return;
+  const tab = document.querySelector('#paramsRoot .gw-tab[aria-selected="true"]');
+  const btn = tab && tab.dataset.tab === 'fila' ? $('qRun') : $('runBtn');
+  e.preventDefault();
+  if (btn.disabled || btn.getAttribute('aria-busy') === 'true') {
+    const why = !$('authBox').hidden ? 'Ya hay un giro autorizado: gíralo en la pantalla del sorteo o cancélalo'
+      : (btn === $('qRun') && !queue.length) ? 'La fila está vacía: agrega al menos un sorteo' : 'Ahora no se puede autorizar: guarda los cambios pendientes primero';
+    showToast(why, 'error');
+    return;
+  }
+  btn.click();
+});
 async function showLatest() {
   const draws = await j(`${api}/draws`);
   if (lastDrawCount !== null && draws.length > lastDrawCount) {

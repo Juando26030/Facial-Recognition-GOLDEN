@@ -119,7 +119,7 @@
           <div class="gw-search__row">
             <div class="gw-search__field">
               {{ ic('search', 'gw-search__icon') }}
-              <input type="text" id="scanInput" data-gw-clearable class="gw-input" autocomplete="off" placeholder="Cédula, nombre o escanea el QR y presiona Enter">
+              <input type="text" id="scanInput" data-gw-clearable class="gw-input gw-search-field" autocomplete="off" placeholder="Cédula, nombre o escanea el QR y presiona Enter">
             </div>
             <button type="button" id="scanQrBtn" class="gw-btn gw-btn--secondary gw-search__scan" aria-label="Escanear cédula o QR con cámara" title="Escanear cédula o QR con cámara">{{ ic('scan') }}</button>
           </div>
@@ -155,7 +155,7 @@
             <div class="gw-search__row">
               <div class="gw-search__field">
                 {{ ic('search', 'gw-search__icon') }}
-                <input type="text" id="histInput" data-gw-clearable class="gw-input" autocomplete="off" placeholder="Cédula, nombre o código (o escanea) y presiona Enter">
+                <input type="text" id="histInput" data-gw-clearable class="gw-input gw-search-field" autocomplete="off" placeholder="Cédula, nombre o código (o escanea) y presiona Enter">
               </div>
               <button type="button" id="histScanBtn" class="gw-btn gw-btn--secondary gw-search__scan" aria-label="Escanear cédula o QR para ver su historial" title="Escanear cédula o QR para ver su historial">{{ ic('scan') }}</button>
             </div>

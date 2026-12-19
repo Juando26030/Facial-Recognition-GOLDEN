@@ -172,9 +172,9 @@
                 <div class="gw-workarea__bar">
                     {% if search_unified %}{% set busq_disabled = false %}{% set busq_hero = true %}{% include "_gw_buscador.html" %}{% else %}
                     <div class="gw-toolbar">
-                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchCedula">Buscar por {{ field_labels.id|lower }}</label><input class="gw-input" type="text" id="searchCedula" data-gw-clearable placeholder="{{ field_labels.id }}" autocomplete="off" inputmode="numeric"></div>
-                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchNombre">Buscar por nombre</label><input class="gw-input" type="text" id="searchNombre" data-gw-clearable placeholder="Nombre o apellido" autocomplete="off"></div>
-                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchEntidad">Buscar por {{ field_labels.entity|lower }}</label><input class="gw-input" type="text" id="searchEntidad" data-gw-clearable placeholder="{{ field_labels.entity }}" autocomplete="off"></div>
+                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchCedula">Buscar por {{ field_labels.id|lower }}</label><input class="gw-input gw-search-field" type="text" id="searchCedula" data-gw-clearable placeholder="{{ field_labels.id }}" autocomplete="off" inputmode="numeric"></div>
+                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchNombre">Buscar por nombre</label><input class="gw-input gw-search-field" type="text" id="searchNombre" data-gw-clearable placeholder="Nombre o apellido" autocomplete="off"></div>
+                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchEntidad">Buscar por {{ field_labels.entity|lower }}</label><input class="gw-input gw-search-field" type="text" id="searchEntidad" data-gw-clearable placeholder="{{ field_labels.entity }}" autocomplete="off"></div>
                     </div>
                     {% endif %}
                 </div>
@@ -266,7 +266,7 @@
                         <div class="gw-toolbar__grow">
                             {% if search_unified %}{% set busq_disabled = off %}{% set busq_hero = true %}{% include "_gw_buscador.html" %}{% else %}
                             <label class="gw-label" for="searchCedula">Buscar por {{ field_labels.id|lower }}</label>
-                            <input class="gw-input" type="text" id="searchCedula" data-gw-clearable placeholder="Escanea o escribe la cédula" autocomplete="off" inputmode="numeric" autofocus {% if off %}disabled{% endif %}>
+                            <input class="gw-input gw-search-field" type="text" id="searchCedula" data-gw-clearable placeholder="Escanea o escribe la cédula" autocomplete="off" inputmode="numeric" autofocus {% if off %}disabled{% endif %}>
                             {% endif %}
                         </div>
                         <div class="gw-toolbar__actions">
@@ -278,8 +278,8 @@
                     </div>
                     {% if not search_unified %}
                     <div class="gw-toolbar">
-                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchNombre">Buscar por nombre</label><input class="gw-input" type="text" id="searchNombre" data-gw-clearable placeholder="Nombre o apellido" autocomplete="off"></div>
-                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchEntidad">Buscar por {{ field_labels.entity|lower }}</label><input class="gw-input" type="text" id="searchEntidad" data-gw-clearable placeholder="{{ field_labels.entity }}" autocomplete="off"></div>
+                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchNombre">Buscar por nombre</label><input class="gw-input gw-search-field" type="text" id="searchNombre" data-gw-clearable placeholder="Nombre o apellido" autocomplete="off"></div>
+                        <div class="gw-toolbar__grow"><label class="gw-label" for="searchEntidad">Buscar por {{ field_labels.entity|lower }}</label><input class="gw-input gw-search-field" type="text" id="searchEntidad" data-gw-clearable placeholder="{{ field_labels.entity }}" autocomplete="off"></div>
                     </div>
                     {% endif %}
                     {# Veredicto de la última acción (acreditado / ya registrado / no está en la lista): lo llena static/js/registro-veredicto.js; oculto hasta que haya algo que decir. #}
