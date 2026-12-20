@@ -39,6 +39,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # 18-dic-2026, pedido expreso de Juan David («eliminar que el id salga en vCard», «al poner vCard por URL sigue saliendo saturado el QR»): badge-render.js deja de poner la cédula en los
 # QR de CONTACTO (vCard, MECARD, enlace): lleva el código opaco `qr_tag` de badge-print-data, y el modo enlace lleva SOLO la ruta corta /t/<id>.<firma> con nivel L. Tamaño del QR,
 # de la etiqueta y parámetros de impresión intactos (tests/test_impresion_parametros_fijos.py). Huella renovada.
+# 18-dic-2026, pedido expreso de Juan David (escarapelas con nombre o empresa largos): badge-render.js gana el interruptor de la plantilla `text_overflow` («Dar prioridad al
+# texto»: el texto baja de línea a su tamaño, lo de abajo se corre y la escarapela se alarga; «Respetar el tamaño» = lo de siempre, y así quedan las plantillas guardadas). El largo
+# físico sigue con su regla (más de 96 mm se reduce, label-compose.js) y los parámetros de impresión intactos (tests/test_impresion_parametros_fijos.py). Huella renovada.
 FROZEN = {
     "templates/form_public.html": "1559922e5543d5b50c6a2484fe9f644b5783b6a92ebc8ffca3c7312598143517",
     "templates/aceptar.html": "a5331fff1d3c6a4056db7474136ec3133fdd0bf8620875664b489ca402af567d",
@@ -59,7 +62,7 @@ FROZEN = {
     "static/js/fonts-propias.js": "ba6dfca9f9f9dda41587f0fb04d292221b45ca0f9ba858faeb90cdec197a0498",
     "static/css/fonts-propias.css": "ac7d385e4523d16f1e096040af3ec024beb81e283f04805597cd945821ec93f0",
     "static/js/cookie-notice.js": "3ba161fa3e997046272fdba4dbcab23582579669995ebc3a64bdd281cab33990",
-    "static/js/badge-render.js": "fe5d9e01eb0974fadb22d2b77050ae36e9b58243756fbf9251378c87f73f65e5",
+    "static/js/badge-render.js": "a2e058758dd80ea94757db192aa90ca7b8200c12417cd2c54e6c5be1200560a9",
     "static/js/roulette-render.js": "4987b437bc4bf570c9c9db64dfe61f572b0689645f00fde0425c08399737c143",
     "static/js/photo-capture.js": "d2d938ab04bba511f06b20981fb12e2a94321239e047a961d81eb41b88b55da4",
     "static/css/agrandir.css": "a3ca46e1a8b678f2f3a55b4663f529d6c975e81c9dc6bf5313b2c0c09ea4384d",

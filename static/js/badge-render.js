@@ -68,6 +68,81 @@
     return Math.max(0, limit - bottom - ROOM_GAP_MM);
   }
 
+  /* ---------- Texto largo: interruptor GENERAL de la plantilla `text_overflow` (18-dic-2026, Juan David). PURO; se prueba en tests/js/badge_text_flow_check.js.
+       'grow'   «Dar prioridad al texto»: cada texto conserva su tamaño de letra, su posición y su ancho; si no cabe en una línea baja a las que necesite (por palabras; una palabra
+                más ancha que la caja se parte), lo que está DEBAJO se corre hacia abajo lo que creció el texto y la escarapela se alarga. Por defecto en las plantillas NUEVAS.
+       'shrink' «Respetar el tamaño»: lo de siempre (fitText: achica la letra hasta MIN_RATIO y recorta con «…»). Una plantilla guardada SIN el campo queda así.
+     Primero se usa el espacio libre que haya debajo del texto (hasta el siguiente elemento que se cruza con él a lo ancho); solo lo que falta corre lo de abajo.
+     La escarapela HORIZONTAL no se alarga (su alto va a lo ancho de la cinta): lo de abajo se corre solo hasta el borde y, si aun así no cabe, ese texto se achica como antes.
+     El largo físico NO cambia de regla: una etiqueta compuesta de más de 96 mm se reduce proporcionalmente al imprimir (label-compose.js, MAX_IMG_MM). Textos girados: como antes. */
+  const OVERFLOW_MODES = ['grow', 'shrink'];
+  function overflowMode(template) { return template && OVERFLOW_MODES.indexOf(template.text_overflow) >= 0 ? template.text_overflow : 'shrink'; }
+  const isTextEl = (e) => !!e && (e.type === 'text_static' || e.type === 'text_variable');
+  const isUnrotated = (e) => ((Number(e.rotation) || 0) % 360 + 360) % 360 === 0;
+  function breakWord(word, maxW, measure) {             // una palabra más ancha que la caja: en trozos que sí caben
+    const out = [];
+    let cur = '';
+    Array.from(word).forEach((ch) => { if (cur && measure(cur + ch) > maxW) { out.push(cur); cur = ch; } else cur += ch; });
+    if (cur) out.push(cur);
+    return out;
+  }
+  function wrapText(text, maxW, measure) {              // líneas a ese tamaño de letra: por palabras y, si una palabra no cabe sola, partida
+    const words = String(text == null ? '' : text).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    if (!(maxW > 0)) return [words.join(' ')];
+    const lines = [];
+    let cur = '';
+    words.forEach((w) => {
+      const pieces = measure(w) > maxW ? breakWord(w, maxW, measure) : [w];
+      pieces.forEach((p, i) => {
+        const cand = cur ? cur + ' ' + p : p;
+        if (!cur || (i === 0 && measure(cand) <= maxW)) cur = cand;
+        else { lines.push(cur); cur = p; }
+      });
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  /* Devuelve { elements (copias con su posición y alto finales; los textos traen `_flow` = {lines, size, shrunk, truncated}), width_mm, height_mm, grown_mm, mode }.
+     opts.measureFor(el) → (texto, px) => ancho en px (en el navegador, el lienzo con la tipografía real; en las pruebas, una aproximación). */
+  function flowLayout(template, data, opts) {
+    opts = opts || {};
+    const W0 = Number(template.width_mm) || 0, H0 = Number(template.height_mm) || 0;
+    const els = (template.elements || []).map((e) => Object.assign({}, e));
+    const horizontal = W0 > H0;
+    const measureFor = opts.measureFor || ((el) => canvasMeasurer(el.font_family, el.font_weight));
+    let H = H0;
+    els.filter((e) => isTextEl(e) && isUnrotated(e)).sort((a, b) => (a.y || 0) - (b.y || 0)).forEach((el) => {
+      const px = (el.font_size || 12) * PX_PER_PT, m = measureFor(el), meas = (t) => m(t, px);
+      const content = textContent(el, data), boxW = (el.width || 0) * PX_PER_MM;
+      const lines = wrapText(content, boxW, meas);
+      const h0 = el.height || 0, top = el.y || 0, bottom = top + h0;
+      const need = (lines.length * px * LINE_HEIGHT) / PX_PER_MM;
+      el._flow = { lines, size: px, shrunk: false, truncated: false };
+      if (need <= h0 + 0.01) return;
+      const left = el.x || 0, right = left + (el.width || 0);
+      const below = els.filter((o) => o !== el && (o.y || 0) >= bottom - 0.01);
+      let gap = H - bottom;                              // espacio libre debajo: hasta el siguiente elemento que se cruza a lo ancho (o el borde)
+      below.forEach((o) => { const ol = o.x || 0, orr = ol + (o.width || 0); if (ol < right - 0.01 && orr > left + 0.01) gap = Math.min(gap, (o.y || 0) - bottom - ROOM_GAP_MM); });
+      gap = Math.max(0, gap);
+      let shift = Math.max(0, need - h0 - gap);
+      if (horizontal && shift > 0) {                     // horizontal: lo de abajo se corre solo hasta el borde
+        const lowest = below.reduce((mx, o) => Math.max(mx, (o.y || 0) + (o.height || 0)), -Infinity);
+        shift = below.length ? Math.min(shift, Math.max(0, H0 - lowest)) : 0;
+      }
+      if (shift > 0) below.forEach((o) => { o.y = Math.round(((o.y || 0) + shift) * 1000) / 1000; });
+      const box = Math.min(need, h0 + gap + shift);
+      if (box < need - 0.01) {                           // (solo horizontal) ni corriendo lo de abajo: se achica como en «Respetar el tamaño»
+        el._flow = fitText(content, boxW, box * PX_PER_MM, px, m);
+      }
+      el.height = Math.round(box * 1000) / 1000;
+      H = Math.max(H, top + el.height, ...below.map((o) => (o.y || 0) + (o.height || 0)));
+    });
+    if (horizontal) H = H0;
+    H = Math.round(H * 100) / 100;
+    return { elements: els, width_mm: W0, height_mm: H, grown_mm: Math.round((H - H0) * 100) / 100, mode: 'grow' };
+  }
+
   /* ---------- Mayúsculas / minúsculas de cada texto (25-oct-2026): SOLO presentación; los datos de la base y los reportes no cambian. ----------
      text_case: «as_is» (como está en la base, por defecto y en las plantillas viejas) | «upper» | «lower» | «title» (Altas y Bajas).
      Se aplica ANTES del ajuste de texto, así el ajuste mide lo que de verdad se imprime. Puro: se prueba en tests/js/badge_text_case_check.js. */
@@ -142,9 +217,9 @@
   function renderTextElement(div, el, data, room) {
     const content = textContent(el, data);                 // con su modo de mayúsculas, ANTES de ajustar (se mide lo que se imprime)
     const meas = canvasMeasurer(el.font_family, el.font_weight), sizePx = (el.font_size || 12) * PX_PER_PT;
-    let fit = fitText(content, (el.width || 0) * PX_PER_MM, (el.height || 0) * PX_PER_MM, sizePx, meas);
+    let fit = el._flow || fitText(content, (el.width || 0) * PX_PER_MM, (el.height || 0) * PX_PER_MM, sizePx, meas);          // `_flow`: «Dar prioridad al texto» ya lo acomodó (flowLayout)
     let grown = 0;
-    if ((fit.shrunk || fit.truncated) && room > 0) {       // no cabe en su caja: usa primero el espacio libre de abajo (más líneas) y solo si aún no alcanza, achica la letra
+    if (!el._flow && (fit.shrunk || fit.truncated) && room > 0) {       // no cabe en su caja: usa primero el espacio libre de abajo (más líneas) y solo si aún no alcanza, achica la letra
       const fit2 = fitText(content, (el.width || 0) * PX_PER_MM, ((el.height || 0) + room) * PX_PER_MM, sizePx, meas);
       fit = fit2;
       grown = Math.max(0, Math.min(room, (fit2.lines.length * fit2.size * LINE_HEIGHT) / PX_PER_MM - (el.height || 0)));
@@ -335,8 +410,14 @@
   function renderBadge(container, template, data, opts) {
     opts = opts || {};
     container.innerHTML = '';
+    /* «Dar prioridad al texto» (text_overflow = 'grow'): los textos bajan de línea, lo de abajo se corre y la escarapela se alarga. El alto final queda en data-height-mm:
+       label-compose.js lo usa para componer la etiqueta (mismo resultado en pantalla, ventana de impresión y USB/compartida). */
+    const flow = overflowMode(template) === 'grow' ? flowLayout(template, data, opts) : null;
+    const heightMm = flow ? flow.height_mm : template.height_mm;
+    container.dataset.heightMm = String(heightMm);
+    container.dataset.grownMm = flow ? String(flow.grown_mm) : '0';
     container.style.width = `${template.width_mm}mm`;
-    container.style.height = `${template.height_mm}mm`;
+    container.style.height = `${heightMm}mm`;
     container.style.position = 'relative';
     container.style.overflow = 'hidden';
     container.style.boxSizing = 'border-box';
@@ -349,9 +430,9 @@
       container.style.backgroundImage = 'none';
       container.style.backgroundColor = template.background_value || '#ffffff';
     }
-    const sorted = (template.elements || []).slice().sort((a, b) => (a.z_index || 0) - (b.z_index || 0));
-    const all = template.elements || [];
-    sorted.forEach(el => container.appendChild(renderElement(el, data, Object.assign({}, opts, { room: (el.type === 'text_static' || el.type === 'text_variable') ? roomBelow(el, all, template.height_mm) : 0 }))));
+    const all = flow ? flow.elements : (template.elements || []);
+    const sorted = all.slice().sort((a, b) => (a.z_index || 0) - (b.z_index || 0));
+    sorted.forEach(el => container.appendChild(renderElement(el, data, Object.assign({}, opts, { room: !flow && (el.type === 'text_static' || el.type === 'text_variable') ? roomBelow(el, all, template.height_mm) : 0 }))));
   }
 
   /* Espera a que las tipografías de la plantilla (normal y negrita) estén cargadas ANTES de dibujar o imprimir: si no, el navegador usa una de respaldo y la etiqueta impresa cambia de tipografía. */
@@ -374,7 +455,7 @@
     return fetch(`/api/events/${eventId}/badge-template?${qs.toString()}`, { cache: 'no-store' });
   }
 
-  window.BadgeRender = { resolveVariable, renderElement, renderBadge, loadFonts, fetchTemplate, applyTextCase, textContent, SIGLAS, PARTICULAS, TEXT_CASES, fitText, wrapWords, roomBelow, qrText, qrMode, QR_MODES, CONTACT_MODES, qrFileUrl, normalizeQrUrl, qrDensity, redrawQrs, VCARD_FIELDS, DEFAULT_VCARD_FIELDS, textHeightMm, LINE_HEIGHT, MIN_RATIO };
+  window.BadgeRender = { resolveVariable, renderElement, renderBadge, loadFonts, fetchTemplate, applyTextCase, textContent, SIGLAS, PARTICULAS, TEXT_CASES, fitText, wrapWords, roomBelow, flowLayout, wrapText, overflowMode, OVERFLOW_MODES, qrText, qrMode, QR_MODES, CONTACT_MODES, qrFileUrl, normalizeQrUrl, qrDensity, redrawQrs, VCARD_FIELDS, DEFAULT_VCARD_FIELDS, textHeightMm, LINE_HEIGHT, MIN_RATIO };
 
   /* Disparo de impresión (Historia 2.2) — compartido por los 4 puntos donde un registro puede
      terminar exitosamente (escáner facial, cédula, alta manual, botón "Acreditar" del

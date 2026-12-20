@@ -96,6 +96,7 @@
       const raw = input.value;
       if (cfg.onTyping) { try { cfg.onTyping(raw); } catch (e) { /* la búsqueda sigue */ } }
       if (/^\s*(BEGIN:VCARD|MECARD:|https?:\/\/)/i.test(raw) || /\n/.test(raw)) return;
+      if (root.GWVcard && GWVcard.looksLikeCard && GWVcard.looksLikeCard(raw)) { clearList(); return; }          // 18-dic-2026: vCard deformada por el teclado del lector: no se busca a medias
       const { q, list } = find(queryText(raw));
       if (q.kind === 'vacio') { clearList(); return; }
       draw(list, q);
@@ -112,6 +113,7 @@
       let raw = input.value.trim(); input.value = '';
       if (!raw) return;
       if (root.QrCode && QrCode.collect) { raw = QrCode.collect(raw); if (raw === null) return; }          // vCard con lector de mano: llega en varias líneas (la última la completa)
+      if (root.QrCode && QrCode.contactNoCode && QrCode.contactNoCode(raw)) { clear(); say(QrCode.NO_CODE_MSG); return; }          // 18-dic-2026: QR de contacto sin el código de la persona
       let via = 'cedula';
       if (root.QrCode && QrCode.isDynamic && QrCode.isDynamic(raw)) {                                  // credencial digital: el servidor valida firma y vigencia y devuelve a la persona
         try { raw = await QrCode.resolveDynamic(raw, cfg.eventId == null ? root.EVENT_ID : cfg.eventId, cfg.purpose || 'entry'); via = 'qr'; }
@@ -130,7 +132,7 @@
         const ced = (parsed && parsed.cedula) || q.cedula || text;
         clear(); if (cfg.onRaw) cfg.onRaw(String(ced).replace(/[.\s]/g, ''), via); return;
       }
-      input.value = text.length < 120 ? text : '';                                                         // se deja lo buscado para afinarlo
+      input.value = text.length < 120 && !(root.GWVcard && GWVcard.looksLikeCard && GWVcard.looksLikeCard(text)) ? text : '';          // se deja lo buscado para afinarlo (nunca un pedazo de vCard: la siguiente lectura se pegaría)
       draw(list, q);          // sin coincidencias: el aviso rojo queda en la lista (no hace falta otro aviso)
     }
 

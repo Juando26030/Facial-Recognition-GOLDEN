@@ -194,3 +194,20 @@ def test_archived_event_closes_the_card(client, factory, db):
     ev.archived_at = utcnow()
     db.commit()
     assert client.get(f"/t/{dynamic_qr.tag_path(ev.id, att.id)}").status_code == 404
+
+
+# ------------------------------------------------------------------ 18-dic-2026 (2.ª parte, fotos de Juan David): el código fuera de NOTE y el lector 2D con teclado en español
+def test_code_goes_in_x_gw_not_in_note_so_the_phone_does_not_show_it():
+    """El contacto guardado en el celular mostraba la cédula en «Notas»: el código va en la propiedad propia X-GW (Android e iPhone no muestran «X-» desconocidas)."""
+    tag = dynamic_qr.make_tag(7, 123456)
+    card, mecard = qr_vcard.build("Ana", "Mora", "300", note=tag), qr_vcard.build_mecard("Ana", "Mora", "300", note=tag)
+    assert "NOTE" not in card and "\nX-GW:" + tag + "\n" in card and "NOTE" not in mecard and "X-GW:" + tag + ";" in mecard
+    assert qr_vcard.unwrap(card) == tag and qr_vcard.unwrap(mecard) == tag and qr_vcard.unwrap(card.replace("\n", "")) == tag
+    assert dynamic_qr.parse_tag(card) == dynamic_qr.parse_tag(tag) and dynamic_qr.parse_tag(mecard) == dynamic_qr.parse_tag(tag)
+    # escarapelas YA impresas con NOTE:GW: se siguen leyendo
+    assert qr_vcard.unwrap(card.replace("X-GW:", "NOTE:GW:")) == tag and qr_vcard.unwrap(mecard.replace("X-GW:", "NOTE:GW:")) == tag
+
+
+def test_js_spanish_keyboard_scanner_takes_only_the_code():
+    r = _node("tests/js/qr_lector_teclado_es_check.js")
+    assert r.returncode == 0 and "qr_lector_teclado_es_check OK" in r.stdout, r.stdout[-1500:] + r.stderr[-1500:]

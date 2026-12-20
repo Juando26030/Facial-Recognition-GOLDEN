@@ -1954,6 +1954,9 @@
             const whole = QrCode.collect(raw);
             if (whole === null) { cedulaInput.value = ''; syncClearBtn(); return; }
             leido = whole;
+            if (QrCode.contactNoCode && QrCode.contactNoCode(whole)) {          // 18-dic-2026: QR de contacto (vCard deformada por el teclado del lector) sin el código de la persona
+              cedulaInput.value = ''; syncClearBtn(); showToast(QrCode.NO_CODE_MSG, 'error'); verdict('err', 'QR sin código de la persona', QrCode.NO_CODE_MSG); return;
+            }
             raw = QrCode.unwrap(whole).trim();
             if (!raw) { cedulaInput.value = ''; syncClearBtn(); return; }
           }

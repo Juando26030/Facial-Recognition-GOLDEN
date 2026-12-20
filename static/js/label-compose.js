@@ -24,7 +24,11 @@
       await Promise.all(Array.from(holder.querySelectorAll("img")).map(function (img) { return img.decode ? img.decode().catch(function () {}) : null; }));
       // con el ancho REAL (con decimales) de la caja: offsetWidth redondea a px enteros y la etiqueta salía 2-3 puntos más ancha y estirada (25-oct-2026)
       var box = holder.getBoundingClientRect();
-      return await root.html2canvas(holder, { width: box.width, height: box.height, scale: (template.width_mm * DPM) / box.width * (holderScale || 1), useCORS: true, backgroundColor: "#ffffff", logging: false });
+      var shot = await root.html2canvas(holder, { width: box.width, height: box.height, scale: (template.width_mm * DPM) / box.width * (holderScale || 1), useCORS: true, backgroundColor: "#ffffff", logging: false });
+      // 18-dic-2026, «Dar prioridad al texto»: la escarapela pudo alargarse (BadgeRender deja su alto final en data-height-mm). composeBitmap usa ese alto; el resto de la composición no cambia.
+      var grownH = parseFloat(holder.dataset && holder.dataset.heightMm);
+      if (grownH > 0 && Math.abs(grownH - template.height_mm) > 0.01) shot.gwHeightMm = grownH;
+      return shot;
     } finally {
       holder.remove();
     }
@@ -33,6 +37,7 @@
   /* De la plantilla ya dibujada (canvas a 300 dpi) al bitmap de la cinta: tamaño REAL (sin estirar al ancho de la cinta), giro, centrado, recorte e invertir. */
   function composeBitmap(shot, tplW, tplH, p) {
     var QLUsb = root.QLUsb;
+    if (shot && shot.gwHeightMm > 0) tplH = shot.gwHeightMm;          // escarapela alargada por el texto (renderShot): su alto real; mismo giro, recorte, margen y tope de 96 mm
     var lay = QLUsb.layout(p, tplW, tplH);
     var w = Math.max(1, Math.round(tplW * DPM * lay.scale)), h = Math.max(1, Math.round(tplH * DPM * lay.scale));
     var canvas = root.document.createElement("canvas");

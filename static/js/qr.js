@@ -28,17 +28,30 @@
 
   /* Lector de mano (teclado): una vCard llega como VARIAS líneas, cada una con su Enter. collect(línea) devuelve null mientras la vCard no termina (quien llama no hace nada) y, al completarse,
      el texto completo; cualquier otra lectura se devuelve tal cual. */
+  /* 18-dic-2026 (foto de Juan David en Control de zonas): con el teclado en español el lector escribe «BEGINÑVCARD» / «ENDÑVCARD» (o «beginñvcard» con Bloq Mayús) y a veces
+     la primera línea se pierde: se junta también lo que llega deformado y cualquier pedazo que PAREZCA de una vCard (GWVcard.looksLikeCard), hasta END o 5 s sin líneas. */
   let vcBuf = null, vcAt = 0;
+  const BEGIN_LINE = /^BEGIN[:;\u00d1\u00f1]VCARD$/i, END_LINE = /END[:;\u00d1\u00f1]VCARD$/i;
   function collect(line) {
     const t = String(line == null ? '' : line).trim();
     const now = Date.now();
     if (vcBuf !== null && now - vcAt > 5000) vcBuf = null;           // quedó a medias: se descarta
-    if (vcBuf === null) { if (!/^BEGIN:VCARD$/i.test(t)) return t; vcBuf = []; }
+    if (vcBuf === null) {
+      if (/^END[:;\u00d1\u00f1]VCARD$/i.test(t)) return null;          // el final de una vCard cuyo código ya se leyó (o que llegó a pedazos): nada que buscar
+      const v = vc();
+      const fragment = !BEGIN_LINE.test(t) && v && v.looksLikeCard && !END_LINE.test(t) && !/^\s*(?:BEGIN|MECARD)/i.test(t) && v.looksLikeCard(t) && !v.codeOf(t)
+        && (t.match(/(?:VERSION|FN|ORG|TEL|EMAIL|NOTE|TITLE|CATEGORIES|X['\-]GW)[:;\u00d1\u00f1]/gi) || []).length < 2;          // con 2+ campos es la lectura ENTERA (sin saltos), no una línea
+      if (!BEGIN_LINE.test(t) && !fragment) return t;
+      vcBuf = [];
+    }
     vcAt = now;
     if (t) vcBuf.push(t);
-    if (/^END:VCARD$/i.test(t)) { const full = vcBuf.join('\n'); vcBuf = null; return full; }
+    if (END_LINE.test(t)) { const full = vcBuf.join('\n'); vcBuf = null; return full; }
     return null;
   }
+  /* Lo leído es un QR de CONTACTO sin el código de la persona (deformado o a pedazos): quien lo lee muestra este aviso en vez de buscar por un nombre deformado. */
+  const NO_CODE_MSG = 'Este QR es de contacto y no trae el código de la persona; escanea otro o búscala por cédula.';
+  function contactNoCode(raw) { const v = vc(); return !!(v && v.contactNoCode && v.contactNoCode(raw)); }
 
   function parse(raw) {
     const text = unwrap(raw).trim();
@@ -132,7 +145,11 @@
       if (attId) return resolveTagLocal(attId);
       throw new Error('Sin conexión: este QR se valida con internet. Escribe la cédula de la persona o búscala por su nombre.');
     }
-    const data = await res.json().catch(() => ({}));
+    let data = await res.json().catch(() => ({}));
+    if (!res.ok && res.status === 400 && attId && !/\.$/.test(text) && TAG_RE.test(text)) {          // 18-dic-2026: firma deformada por el lector: se ubica por el id en ESTE evento, como la impresa sin red
+      try { res = await fetch('/api/qr/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'gwt.' + attId + '.', event_id: eventId == null ? window.EVENT_ID : eventId, purpose: purpose || 'entry' }) }); data = await res.json().catch(() => ({})); }
+      catch (e) { return resolveTagLocal(attId); }
+    }
     if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo validar el código');
     return [data.cedula, data.first_name, data.last_name].map((x) => String(x == null ? '' : x).replace(/\|/g, ' ').trim()).join('|');
   }
@@ -399,6 +416,6 @@
     return { close };
   }
 
-  if (typeof window !== 'undefined') { window.QrCode = { parse, classify, parsePdf417Cedula, isDynamic, isTag, tagAttId, resolveDynamic, unwrap, collect }; window.QrScanner = { open, warm, loadJsQr, JSQR_URL, READERS_URL, FOTO_URL }; }
-  if (typeof module !== 'undefined') module.exports = { parse, classify, parsePdf417Cedula, isDynamic, isTag, tagAttId, resolveDynamic, unwrap, collect };  // para las pruebas en Node
+  if (typeof window !== 'undefined') { window.QrCode = { parse, classify, parsePdf417Cedula, isDynamic, isTag, tagAttId, resolveDynamic, unwrap, collect, contactNoCode, NO_CODE_MSG }; window.QrScanner = { open, warm, loadJsQr, JSQR_URL, READERS_URL, FOTO_URL }; }
+  if (typeof module !== 'undefined') module.exports = { parse, classify, parsePdf417Cedula, isDynamic, isTag, tagAttId, resolveDynamic, unwrap, collect, contactNoCode, NO_CODE_MSG };  // para las pruebas en Node
 })();

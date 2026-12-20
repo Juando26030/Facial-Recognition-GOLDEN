@@ -22,13 +22,13 @@ const el = (mode, extra) => Object.assign({ id: 'q', type: 'qr', x: 0, y: 0, wid
 const draw = (e, data) => { drawn.length = 0; BR.renderElement(e, data, { eventId: 1 }); assert.strictEqual(drawn.length, 1); return drawn[0]; };
 const modules = (d) => { const q = realQr(0, d.level); realQr.stringToBytes = realQr.stringToBytesFuncs['UTF-8']; q.addData(d.text); q.make(); return q.getModuleCount(); };
 
-// ---- vCard y MECARD: el código opaco en NOTE, nunca la cédula (con «Cédula» o con «Cédula|Nombre|Apellido» marcados)
+// ---- vCard y MECARD: el código opaco en X-GW (no en NOTE: el celular no lo muestra al guardar), nunca la cédula (con «Cédula» o con «Cédula|Nombre|Apellido» marcados)
 for (const vars of [['id'], ['id', 'first_name', 'last_name']]) {
   const vc = draw(el('vcard', { variables: vars, vcard_fields: ['phone', 'email'] }), printData);
   assert.ok(!vc.text.includes(CEDULA), 'vCard sin cédula');
-  assert.ok(vc.text.includes('NOTE:GW:' + TAG) && V.unwrap(vc.text) === TAG && isDynamic(vc.text), 'vCard con el código opaco que lee la puerta');
+  assert.ok(vc.text.includes('\nX-GW:' + TAG + '\n') && !/NOTE/.test(vc.text) && V.unwrap(vc.text) === TAG && isDynamic(vc.text), 'vCard con el código opaco en X-GW que lee la puerta');
   const mc = draw(el('mecard', { variables: vars }), printData);
-  assert.ok(!mc.text.includes(CEDULA) && V.unwrap(mc.text) === TAG, 'MECARD sin cédula');
+  assert.ok(!mc.text.includes(CEDULA) && !/NOTE/.test(mc.text) && mc.text.includes('X-GW:' + TAG + ';') && V.unwrap(mc.text) === TAG, 'MECARD sin cédula ni NOTE');
 }
 // ---- enlace: SOLO la ruta corta, nivel L, pocos cuadritos
 const lk = draw(el('link'), printData);
@@ -43,7 +43,7 @@ assert.ok(modules(lk) < modules(before));
 // ---- sin red (impresión desde la copia del dispositivo): contacto sin código y sin cédula
 for (const mode of ['vcard', 'mecard', 'link']) {
   const off = draw(el(mode), offlineData);
-  assert.ok(!off.text.includes(CEDULA) && !/NOTE:/.test(off.text), mode + ' sin red: sin cédula ni NOTE');
+  assert.ok(!off.text.includes(CEDULA) && !/NOTE:|X-GW/.test(off.text), mode + ' sin red: sin cédula ni código');
 }
 // ---- sin red con el id de la inscripción en la copia (kiosk-sw.js arma `qr_tag` = «gwt.<id>.», firma vacía): el QR lo lleva y la puerta lo reconoce; nunca la cédula
 const offTag = Object.assign({}, offlineData, { qr_tag: 'gwt.501.' });

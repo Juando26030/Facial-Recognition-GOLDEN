@@ -188,6 +188,17 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
       </div>
     </div>
 
+    {% if not is_cert %}
+    {# 18-dic-2026 (Juan David): interruptor GENERAL de la plantilla para el texto largo; se guarda en la plantilla (text_overflow) con «Guardar cambios». #}
+    <fieldset class="gw-ed-toolbar gw-ed-toolbar--stack gw-ed-overflow" id="overflowBox">
+      <legend class="gw-ed-overflow__title">Cuando un texto no cabe (nombre o empresa largos)</legend>
+      <div class="gw-segment gw-segment--lg" role="radiogroup" aria-label="Cuando un texto no cabe">
+        <label class="gw-segment__opt"><input type="radio" name="textOverflow" value="grow" id="overflowGrow"> Dar prioridad al texto (la escarapela se alarga)</label>
+        <label class="gw-segment__opt"><input type="radio" name="textOverflow" value="shrink" id="overflowShrink"> Respetar el tamaño (achicar la letra y cortar con «…»)</label>
+      </div>
+      <p class="gw-ed-note gw-ed-overflow__note" id="overflowNote"></p>
+    </fieldset>
+    {% endif %}
     <div class="gw-ed-alert" id="editorWarn" role="status" hidden></div>
     <div class="gw-ed-alert gw-ed-alert--info" id="orientNotice" role="status"><span id="orientNoticeText"></span><button type="button" class="gw-btn gw-btn--secondary gw-btn--sm" id="orientUndo">{{ ic('undo', 'gw-icon--sm') }} Deshacer</button></div>
     <div class="gw-ed-info" id="printInfo"></div>
@@ -309,7 +320,7 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
     const extras = {};
     (window.OPTIONAL_VARIABLES || []).forEach(([k]) => { extras[k] = 'Ejemplo'; });
     return {
-      id: '1020304050', first_name: 'Juan David', last_name: 'Pérez Gómez', entity: 'Orum',
+      id: '1020304050', first_name: 'Juan David', last_name: 'Pérez Gómez', entity: 'EMPAQUES INDUSTRIALES DE COLOMBIA S.A.S.',          // 18-dic-2026: empresa larga a propósito (se ve qué hace el modo de texto largo)
       role: 'Coordinador', phone: '3001234567', email: 'juan@correo.com', opt_1: 'VIP', code: 'A-0001', categories: 'Invitado, Prensa',
       card_url: location.origin + '/t/123456.k3j9a8x0p2qz', qr_tag: 'gwt.123456.k3j9a8x0p2qz',          // 18-dic-2026: enlace corto y código opaco de muestra (los reales llegan en badge-print-data)
       extra_fields: extras, has_photo: false,
@@ -398,11 +409,33 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
     document.getElementById('tplHeight').value = template.height_mm;
     document.getElementById('tplOrientation').value = template.orientation || 'vertical';
     document.getElementById('bgType').value = template.background_type || 'color';
+    syncOverflow();
     if (template.background_type === 'color') {
       document.getElementById('bgColor').value = template.background_value || WHITE;
     }
     toggleBgInputs();
   }
+
+  /* Texto largo (18-dic-2026): 'grow' = dar prioridad al texto (la escarapela se alarga) | 'shrink' = respetar el tamaño (achica y «…»; las plantillas guardadas de antes). */
+  const OVERFLOW_NOTES = {
+    grow: 'Cada texto conserva su tamaño de letra, su posición y su ancho. Si no cabe en una línea pasa a la siguiente (y a las que necesite); lo que está debajo se corre hacia abajo y la escarapela se alarga.',
+    shrink: 'La escarapela conserva su tamaño: un texto que no cabe se achica (hasta el 40 % de su letra) y, si aun así no cabe, se corta con «…».',
+  };
+  function syncOverflow() {
+    const box = document.getElementById('overflowBox');
+    if (!box || !template) return;
+    const mode = template.text_overflow === 'grow' ? 'grow' : 'shrink';
+    document.getElementById(mode === 'grow' ? 'overflowGrow' : 'overflowShrink').checked = true;
+    const horizontal = template.width_mm > template.height_mm;
+    document.getElementById('overflowNote').textContent = OVERFLOW_NOTES[mode] + (mode === 'grow' && horizontal
+      ? ' En horizontal la escarapela no se alarga (su alto va a lo ancho de la cinta): lo de abajo se corre solo hasta el borde y, si aun así no cabe, ese texto se achica.' : '')
+      + (mode === 'grow' && !previewMode ? ' Activa «Vista previa con datos de muestra» para ver el resultado con una empresa larga.' : '');
+  }
+  document.querySelectorAll('input[name="textOverflow"]').forEach((r) => r.addEventListener('change', () => {
+    if (!template || !r.checked) return;
+    template.text_overflow = r.value;
+    syncOverflow(); renderCanvas(); updateWarnings(false);
+  }));
 
   function toggleBgInputs() {
     const isImage = document.getElementById('bgType').value === 'image';
@@ -419,7 +452,7 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
   function designSnap() {
     if (!template) return '';
     const isColor = template.background_type === 'color';
-    return JSON.stringify([document.getElementById('tplName').value.trim(), template.width_mm, template.height_mm, template.orientation, template.background_type,
+    return JSON.stringify([document.getElementById('tplName').value.trim(), template.width_mm, template.height_mm, template.orientation, template.background_type, template.text_overflow || 'shrink',
       isColor ? document.getElementById('bgColor').value : template.background_value, template.elements]);
   }
   function designDirty() { return !!template && designSnap() !== savedSnap; }          // solo el diseño (el modo por categoría es otro bloque)
@@ -449,6 +482,7 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
           name: template.name, width_mm: template.width_mm, height_mm: template.height_mm,
           orientation: template.orientation, background_type: template.background_type,
           background_value: template.background_value, elements: template.elements,
+          ...(KIND === 'badge' ? { text_overflow: template.text_overflow === 'grow' ? 'grow' : 'shrink' } : {}),
         }),
       });
     } catch (e) { throw new Error('Error de red'); }
@@ -759,6 +793,7 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
   let tapeSettings = {};
   function updateWarnings(toastOutside) {
     const warn = document.getElementById('editorWarn'), info = document.getElementById('printInfo');
+    syncOverflow();
     const outside = template.elements.filter(isOutside).length;
     const parts = [];
     let severe = outside > 0;
@@ -768,6 +803,12 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
       const prefs = QLUsb.resolvePrefs(ls, tapeSettings).prefs;
       const lay = QLUsb.layout(prefs, template.width_mm, template.height_mm);
       info.textContent = `Impresión QL-800: cinta ${prefs.tapeWidth} mm ${prefs.tapeType === 'diecut' ? 'troquelada' : 'continua'} (${lay.availMm.toFixed(1)} mm imprimibles) · ${prefs.rotation === 'auto' ? 'giro automático' : 'giro'} ${lay.rotation}° · la plantilla ocupa ${lay.acrossMm.toFixed(1)} mm a lo ancho de la cinta × ${lay.alongMm.toFixed(1)} mm a lo largo${prefs.tapeType === 'continuous' && prefs.crop ? ' (se recorta al contenido)' : ''}.`;
+      if (template.text_overflow === 'grow') {          // «Dar prioridad al texto»: con la muestra (empresa larga), ¿cuánto mide? Más de 96 mm impresos = se reduce todo al imprimir
+        const flow = BadgeRender.flowLayout(template, sampleData());
+        const g = QLUsb.layout(prefs, template.width_mm, flow.height_mm), printed = g.alongMm * g.scale;
+        if (flow.grown_mm > 0.05) info.textContent += ` Con los datos de muestra la escarapela se alarga ${flow.grown_mm.toFixed(1)} mm (mide ${flow.height_mm.toFixed(1)} mm).`;
+        if (flow.grown_mm > 0.05 && printed > 96) parts.push(`Atención: con textos largos como los de la muestra la escarapela mide ${printed.toFixed(1)} mm a lo largo de la cinta; lo máximo que imprime la QL-800 son 96 mm, así que esa persona sale reducida al ${Math.round(96 / printed * 100)} %. Deja más espacio abajo, baja el tamaño de letra o usa «Respetar el tamaño».`);
+      }
       if (lay.tooWide) {
         parts.push(`Atención: La plantilla (${lay.acrossMm.toFixed(1)} mm a lo ancho de la cinta) es más ancha que la cinta (${lay.availMm.toFixed(1)} mm imprimibles): al imprimir se encoge al ${Math.round(lay.scale * 100)} %. ` + (lay.scale < 0.9 ? 'Reduce el ancho, cambia la orientación o ajusta la cinta en Parámetros.' : 'Es un ajuste pequeño (los 62 mm de la cinta incluyen sus márgenes); para que salga exacta, usa hasta ' + lay.availMm.toFixed(1) + ' mm de ancho.'));
         if (lay.scale < 0.9) severe = true;
@@ -979,13 +1020,20 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
 
   // ---------- Agregar / borrar elementos ----------
 
+  /* 18-dic-2026 (Juan David, «usar el ancho hasta los bordes como el software anterior»): un texto NUEVO de escarapela ocupa todo el ancho de la etiqueta menos EDGE_MM a cada lado;
+     quien quiera márgenes lo achica. Las plantillas ya guardadas no cambian. */
+  const EDGE_MM = 1;
+  function fullWidthText() {
+    if (KIND !== 'badge' || !(template.width_mm > 2 * EDGE_MM + 3)) return { x: 5, width: 30 };
+    return { x: EDGE_MM, width: Math.round((template.width_mm - 2 * EDGE_MM) * 100) / 100 };
+  }
   function addElement(type) {
     const base = { id: nextElId(), type, x: 5, y: 5, width: 30, height: 10, rotation: 0, z_index: (template.elements.length + 1) };
     let el;
     if (type === 'text_static') {
-      el = Object.assign(base, { content: 'Texto', font_family: 'Roboto', font_size: 12, font_color: BLACK, font_weight: 'normal', align: 'left', height: 8 });
+      el = Object.assign(base, fullWidthText(), { content: 'Texto', font_family: 'Roboto', font_size: 12, font_color: BLACK, font_weight: 'normal', align: 'left', height: 8 });
     } else if (type === 'text_variable') {
-      el = Object.assign(base, { variable: 'first_name', font_family: 'Roboto', font_size: 12, font_color: BLACK, font_weight: 'normal', align: 'left', height: 8 });
+      el = Object.assign(base, fullWidthText(), { variable: 'first_name', font_family: 'Roboto', font_size: 12, font_color: BLACK, font_weight: 'normal', align: 'left', height: 8 });
     } else if (type === 'image_static') {
       el = Object.assign(base, { storage_path: null, width: 25, height: 25 });
     } else if (type === 'image_variable') {
@@ -1419,6 +1467,7 @@ window.EVENT_LAST_NAME_HIDDEN = {{ "true" if last_name_hidden else "false" }};  
 
   document.getElementById('previewToggleBtn').addEventListener('click', (e) => {
     previewMode = !previewMode;
+    syncOverflow();
     document.getElementById('previewToggleText').textContent = previewMode ? 'Volver a edición' : 'Con datos de muestra';
     e.currentTarget.setAttribute('aria-pressed', previewMode ? 'true' : 'false');
     renderCanvas();

@@ -239,3 +239,8 @@ body.gw-disenador { background: var(--gw-bg); color: var(--gw-text); --gw-ed-sav
 
 /* Estado del evento en la franja del editor de escarapelas (static/js/event-status-bar.js): botón táctil pero sin crecer la franja */
 body.editor-page .gw-evstatus { min-height: var(--gw-tap); padding-block: 0; font-size: var(--gw-fs-sm); }
+
+/* ============================================================ Texto largo (18-dic-2026): interruptor general de la plantilla */
+.gw-ed-overflow { margin-inline: 0; min-width: 0; }
+.gw-ed-overflow__title { padding: 0 var(--gw-sp-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-bold); color: var(--gw-text); }
+.gw-ed-overflow__note { max-width: none; align-self: stretch; }

@@ -88,7 +88,12 @@
       // Lector 2D que teclea la vCard (con o sin saltos de línea): mientras llega no se busca nada; completa, se busca por el código de Golden (exacto, aunque sea corto) o, si es una vCard ajena, por el nombre.
       if (V.isPartial(original)) return { kind: 'vacio', raw: '', words: [], completa: false };
       card = V.parseCard(original);
+      if (card && !card.golden && V.codeOf && V.codeOf(original)) card = { golden: true };          // 18-dic-2026: escarapela vieja con la cédula en NOTE sin «GW:»
       if (card && !card.golden) raw = card.name || '';
+    } else if (V && V.looksLikeCard && V.codeOf && V.looksLikeCard(original)) {
+      // 18-dic-2026: vCard/MECARD deformada por el teclado en español del lector («NOTEÑGWÑ94071128», «X'GWÑgwt.…»): solo cuenta el código; sin código no se busca nada.
+      if (!V.codeOf(original)) return { kind: 'vacio', raw: '', words: [], completa: false };
+      card = { golden: true };
     }
     const text = raw.replace(/[\r\n\t]+/g, ' ').trim();
     if (!text) return { kind: 'vacio', raw, words: [], completa: false };

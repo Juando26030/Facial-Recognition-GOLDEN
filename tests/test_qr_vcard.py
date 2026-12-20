@@ -15,7 +15,7 @@ TOKEN = "token-de-prueba"
 # ------------------------------------------------------------------ Python puro
 def test_build_has_the_minimal_card_with_the_code_in_note():
     card = qr_vcard.build("Ana", "Pérez", "300 123 4567", note="1016100329|Ana|Pérez")
-    assert card.split("\n") == ["BEGIN:VCARD", "VERSION:3.0", "N:Pérez;Ana;;;", "FN:Ana Pérez", "TEL:300 123 4567", "NOTE:GW:1016100329|Ana|Pérez", "END:VCARD"]
+    assert card.split("\n") == ["BEGIN:VCARD", "VERSION:3.0", "N:Pérez;Ana;;;", "FN:Ana Pérez", "TEL:300 123 4567", "X-GW:1016100329|Ana|Pérez", "END:VCARD"]          # 18-dic-2026: X-GW, no NOTE
     assert "TEL" not in qr_vcard.build("Ana", "P", "", note="x") and "FN:Asistente" in qr_vcard.build(note="x")
 
 
@@ -134,7 +134,7 @@ def test_full_card_has_every_contact_field_and_the_code_stays_last():
     card = qr_vcard.build("Ana", "Mora", "300 123 4567", note="1016100329", email="ana@x.co", org="Acme, S.A.", title="Gerente; ventas", categories="VIP, Staff")
     lines = card.split("\n")
     assert "ORG:Acme\\, S.A." in lines and "TITLE:Gerente\; ventas" in lines and "EMAIL:ana@x.co" in lines and "CATEGORIES:VIP,Staff" in lines and "TEL:300 123 4567" in lines
-    assert lines[-2] == "NOTE:GW:1016100329" and lines[-1] == "END:VCARD"
+    assert lines[-2] == "X-GW:1016100329" and lines[-1] == "END:VCARD"
     assert qr_vcard.unwrap(card) == "1016100329"
 
 

@@ -5,9 +5,12 @@ const { parse, classify, isDynamic, unwrap, collect } = require('../../static/js
 const SC = require('../../static/js/search-core.js');
 const qrcode = require('../../static/vendor/qrcode-generator-1.4.4.min.js');
 
-// ---- construir: nombre, teléfono y el código en NOTE
+// ---- construir: nombre, teléfono y el código en X-GW (18-dic-2026: ya no en NOTE, que el celular muestra en «Notas» al guardar el contacto)
 const card = V.build({ first_name: 'Ana', last_name: 'Pérez', phone: '300 123 4567', note: '1016100329|Ana|Pérez' });
-assert.strictEqual(card, ['BEGIN:VCARD', 'VERSION:3.0', 'N:Pérez;Ana;;;', 'FN:Ana Pérez', 'TEL:300 123 4567', 'NOTE:GW:1016100329|Ana|Pérez', 'END:VCARD'].join('\n'));
+assert.strictEqual(card, ['BEGIN:VCARD', 'VERSION:3.0', 'N:Pérez;Ana;;;', 'FN:Ana Pérez', 'TEL:300 123 4567', 'X-GW:1016100329|Ana|Pérez', 'END:VCARD'].join('\n'));
+assert.ok(!/NOTE/.test(card), 'sin NOTE');
+// escarapelas YA impresas con el código en NOTE:GW: se siguen leyendo
+assert.strictEqual(V.unwrap(card.replace('X-GW:', 'NOTE:GW:')), '1016100329|Ana|Pérez');
 assert.ok(!V.build({ first_name: 'Ana', last_name: 'P', note: 'x' }).includes('TEL'), 'sin teléfono no hay TEL');
 assert.ok(V.build({ note: 'x' }).includes('FN:Asistente'));
 assert.ok(V.build({ first_name: 'A;B,C', last_name: 'D', note: 'x' }).includes('N:D;A\\;B\\,C;;;'), 'se escapan ; y ,');
@@ -24,7 +27,7 @@ const foreign = 'BEGIN:VCARD\nVERSION:3.0\nFN:Otro\nEND:VCARD';
 assert.strictEqual(unwrap(foreign), foreign, 'una vCard ajena no se toca');
 assert.strictEqual(unwrap(card.replace(/\n/g, '\r\n')), '1016100329|Ana|Pérez', 'CRLF');
 assert.strictEqual(unwrap(card.replace(/\n/g, '')), '1016100329|Ana|PérezEND:VCARD'.replace('END:VCARD', ''), 'un lector que se come los saltos de línea');
-assert.strictEqual(unwrap(card.replace('NOTE:GW:1016100329|Ana|Pérez', 'NOTE:GW:1016100329|Ana|\r\n Pérez')), '1016100329|Ana|Pérez', 'línea doblada');
+assert.strictEqual(unwrap(card.replace('X-GW:1016100329|Ana|Pérez', 'X-GW:1016100329|Ana|\r\n Pérez')), '1016100329|Ana|Pérez', 'línea doblada');
 
 // ---- los lectores
 assert.deepStrictEqual(parse(card), { cedula: '1016100329', nombres: 'Ana', apellidos: 'Pérez', isQr: true });

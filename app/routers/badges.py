@@ -24,11 +24,21 @@ router = APIRouter()
 ALLOWED_IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 
+TEXT_OVERFLOW_MODES = ("grow", "shrink")
+TEXT_OVERFLOW_NEW = "grow"          # plantillas NUEVAS de escarapela: dar prioridad al texto (las guardadas sin el campo siguen en «shrink»)
+
+
+def text_overflow_of(t) -> str:
+    v = getattr(t, "text_overflow", None)
+    return v if v in TEXT_OVERFLOW_MODES else "shrink"
+
+
 def _serialize_template(t) -> dict:
     return {
         "id": t.id, "name": t.name, "width_mm": t.width_mm, "height_mm": t.height_mm,
         "orientation": t.orientation, "background_type": t.background_type,
         "background_value": t.background_value, "elements": t.get_elements(),
+        "text_overflow": text_overflow_of(t),          # 18-dic-2026: 'grow' (dar prioridad al texto) | 'shrink' (respetar el tamaño; las plantillas de antes)
         "updated_at": t.updated_at.isoformat() + "Z" if t.updated_at else None,          # versión: quien imprime sabe con qué plantilla dibujó
     }
 
@@ -58,6 +68,7 @@ class BadgeTemplateIn(BaseModel):
     background_type: str = "color"
     background_value: Optional[str] = None
     elements: list = []
+    text_overflow: Optional[str] = None          # None = no cambia (clientes viejos)
 
 
 class SaveAsIn(BaseModel):
@@ -79,13 +90,13 @@ def _default_certificate_elements(event) -> list:
 
 
 DEFAULT_ELEMENTS = [
-    {"id": "el_nombre", "type": "text_variable", "variable": "first_name", "x": 5, "y": 10, "width": 52, "height": 8,
+    {"id": "el_nombre", "type": "text_variable", "variable": "first_name", "x": 1, "y": 10, "width": 60, "height": 8,
      "rotation": 0, "z_index": 1, "font_family": "Roboto", "font_size": 14, "font_color": "#0A0E2E",
      "font_weight": "bold", "align": "center"},
-    {"id": "el_apellido", "type": "text_variable", "variable": "last_name", "x": 5, "y": 19, "width": 52, "height": 8,
+    {"id": "el_apellido", "type": "text_variable", "variable": "last_name", "x": 1, "y": 19, "width": 60, "height": 8,
      "rotation": 0, "z_index": 2, "font_family": "Roboto", "font_size": 14, "font_color": "#0A0E2E",
      "font_weight": "bold", "align": "center"},
-    {"id": "el_entidad", "type": "text_variable", "variable": "entity", "x": 5, "y": 30, "width": 52, "height": 6,
+    {"id": "el_entidad", "type": "text_variable", "variable": "entity", "x": 1, "y": 30, "width": 60, "height": 6,
      "rotation": 0, "z_index": 3, "font_family": "Roboto", "font_size": 10, "font_color": "#555555",
      "font_weight": "normal", "align": "center"},
 ]
@@ -121,6 +132,7 @@ def _get_or_create_template(event, db: Session, category: Optional[str] = None, 
             orientation=base.orientation if base else "vertical",
             background_type=base.background_type if base else "color",
             background_value=base.background_value if base else "#FFFFFF",
+            text_overflow=text_overflow_of(base) if base else TEXT_OVERFLOW_NEW,          # la de categoría copia la general; la general nueva da prioridad al texto
         )
         tpl.set_elements(base.get_elements() if base else DEFAULT_ELEMENTS)
         db.add(tpl)
@@ -177,6 +189,10 @@ def update_badge_template(
     tpl.orientation = data.orientation
     tpl.background_type = data.background_type
     tpl.background_value = data.background_value
+    if data.text_overflow is not None:
+        if data.text_overflow not in TEXT_OVERFLOW_MODES:
+            raise HTTPException(status_code=400, detail="Elige cómo se acomoda el texto largo: «Dar prioridad al texto» o «Respetar el tamaño».")
+        tpl.text_overflow = data.text_overflow
     try:
         tpl.set_elements(qr_file_core.sanitize_qr_elements(data.elements))          # 15-dic-2026: QR a «Un enlace» / «Un archivo» bien armados (o mensaje claro)
     except qr_file_core.QrFileError as exc:
@@ -242,7 +258,7 @@ def save_badge_template_as(
     saved = SavedBadgeTemplate(
         tenant_id=event.tenant_id, name=data.name.strip() or tpl.name,
         width_mm=tpl.width_mm, height_mm=tpl.height_mm, orientation=tpl.orientation,
-        background_type=tpl.background_type, background_value=tpl.background_value,
+        background_type=tpl.background_type, background_value=tpl.background_value, text_overflow=text_overflow_of(tpl),
     )
     saved.set_elements(tpl.get_elements())
     db.add(saved)
@@ -273,6 +289,7 @@ def import_saved_badge_template(
     tpl.orientation = saved.orientation
     tpl.background_type = saved.background_type
     tpl.background_value = saved.background_value
+    tpl.text_overflow = text_overflow_of(saved)
     tpl.set_elements(saved.get_elements())
     tpl.imported_from_saved_template_id = saved.id
     db.commit()

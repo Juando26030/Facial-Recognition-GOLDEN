@@ -740,6 +740,7 @@
                 if (!raw) return;
                 raw = QrCode.collect(raw);                                                  // QR en vCard con lector de mano: llega en varias líneas (Fase 10, C)
                 if (raw === null) { regScanCedulaInput.value = ''; return; }
+                if (QrCode.contactNoCode && QrCode.contactNoCode(raw)) { regScanCedulaInput.value = ''; showToast(QrCode.NO_CODE_MSG, 'error'); return; }          // 18-dic-2026: QR de contacto sin código
                 raw = QrCode.unwrap(raw).trim();
                 const parsed = GoldenDirectory.parseOldCedulaBarcode(raw);
                 const qr = QrCode.parse(raw);

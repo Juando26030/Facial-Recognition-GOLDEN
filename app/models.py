@@ -588,6 +588,7 @@ class BadgeTemplate(Base):
     background_type = Column(String, nullable=False, default='color')  # 'color' | 'image'
     background_value = Column(String)  # color hex (#RRGGBB), o el path que devuelve /api/badge-assets al subir una imagen
     elements_json = Column(Text)  # JSON: lista ordenada (por z_index) de elementos — ver CLAUDE.md para el shape de cada tipo
+    text_overflow = Column(String(8), nullable=True)  # 0191: texto largo 'grow' (dar prioridad al texto, se alarga) | 'shrink' o NULL (respetar el tamaño: achica y «…»; las de antes)
     imported_from_saved_template_id = Column(Integer, ForeignKey('saved_badge_templates.id'), nullable=True)  # solo trazabilidad ("de dónde vino"), no un vínculo vivo
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
@@ -666,6 +667,7 @@ class SavedBadgeTemplate(Base):
     background_type = Column(String, nullable=False, default='color')
     background_value = Column(String)
     elements_json = Column(Text)
+    text_overflow = Column(String(8), nullable=True)  # 0191: igual que BadgeTemplate.text_overflow (se copia al guardar e importar)
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
     archived_at = Column(DateTime, nullable=True)  # 0092 (Fase 3): NULL = activo; con fecha = archivado (oculto, se restaura, conserva historial)

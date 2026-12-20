@@ -4,14 +4,17 @@ El QR de la escarapela impresa, de la credencial digital y del pase de Wallet es
 (`NOTE:GW:<código>`), para que el celular pueda guardar el contacto al escanear. El servidor acepta las dos formas: la vCard y el texto anterior (cédula|nombre|apellido o «gwq1…»).
 18-dic-2026 (Juan David: «eliminar que el id salga en vCard»): la escarapela IMPRESA ya no pone la cédula en el QR de contacto; en NOTE va el código opaco `gwt.<id>.<firma>`
 (app/dynamic_qr.make_tag) o nada. Sin código (`note` vacío) la vCard/MECARD sale SIN la línea NOTE y el enlace sin fragmento.
+18-dic-2026 (2.ª parte; el contacto guardado en el celular mostraba el código en «Notas»): el código va en la propiedad propia `X-GW:<código>` (vCard) / `X-GW:<código>;` (MECARD),
+que los contactos de Android e iPhone no muestran. Se siguen leyendo las escarapelas ya impresas con `NOTE:GW:`. El parámetro se sigue llamando `note`.
 Módulo PURO (sin base de datos)."""
 import re
 from typing import Optional
 
 PREFIX = "GW:"
+XKEY = "X-GW"
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f  ]")
-_NOTE_LINE = re.compile(r"^NOTE(?:;[^:\n]*)?:GW:(.*)$", re.IGNORECASE | re.MULTILINE)
-_NOTE_FLAT = re.compile(r"NOTE:GW:([\s\S]*?)\s*END:VCARD", re.IGNORECASE)
+_NOTE_LINE = re.compile(r"^(?:X-GW(?:;[^:\n]*)?|NOTE(?:;[^:\n]*)?:GW):(.*)$", re.IGNORECASE | re.MULTILINE)
+_NOTE_FLAT = re.compile(r"(?:X-GW|NOTE:GW):([\s\S]*?)\s*END:VCARD", re.IGNORECASE)
 
 
 def _esc(v) -> str:
@@ -41,7 +44,7 @@ def build(first_name="", last_name="", phone="", note="", email="", org="", titl
     if cats:
         lines.append("CATEGORIES:" + ",".join(_esc(c) for c in cats))
     if str(note if note is not None else "").strip():
-        lines.append(f"NOTE:{PREFIX}{_esc(note)}")
+        lines.append(f"{XKEY}:{_esc(note)}")
     lines.append("END:VCARD")
     return "\n".join(lines)
 
@@ -60,7 +63,7 @@ def build_mecard(first_name="", last_name="", phone="", note="", email="") -> st
         t += f"TEL:{_mesc(tel)};"
     if mail and "@" in mail:
         t += f"EMAIL:{_mesc(mail)};"
-    return t + (f"NOTE:{PREFIX}{_mesc(note)};" if str(note if note is not None else "").strip() else "") + ";"
+    return t + (f"{XKEY}:{_mesc(note)};" if str(note if note is not None else "").strip() else "") + ";"
 
 
 def build_link(url: str, code) -> str:
@@ -72,7 +75,7 @@ def build_link(url: str, code) -> str:
 
 
 _LINK = re.compile(r"^https?://\S+#GW:\S*$", re.IGNORECASE)
-_MECARD_NOTE = re.compile(r"NOTE:GW:((?:\\.|[^;\\])*);", re.IGNORECASE)
+_MECARD_NOTE = re.compile(r"(?:X-GW:|NOTE:GW:)((?:\\.|[^;\\])*);", re.IGNORECASE)
 
 
 def is_vcard(text) -> bool:
