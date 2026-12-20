@@ -38,7 +38,7 @@ def test_main_hourly_skips_without_opening_the_database(monkeypatch, capsys):
     """Sin actividad y con todos los pasos al día (Job económico): sale sin abrir la base ni correr nada."""
     from app import ops_runner
     fresh = (utcnow() - timedelta(minutes=10)).replace(microsecond=0).isoformat()
-    steps = {k: fresh for k in ("probe", "backup", "backup-daily", "purge", "archive-events", "check-backups", "offsite-copy", "reports")}
+    steps = {k: fresh for k in ("probe", "backup", "backup-daily", "purge", "archive-events", "check-backups", "offsite-copy", "reports", "db-health")}
     steps.update(warm_up="", full_run=(utcnow() - timedelta(hours=2)).replace(microsecond=0).isoformat())
     monkeypatch.setattr(ops_state, "load_steps", lambda: steps)
     monkeypatch.setattr(ops_state, "last_activity", lambda: None)
