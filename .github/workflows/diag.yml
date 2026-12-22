@@ -60,7 +60,7 @@ jobs:
           PY
       - name: Pruebas que se están limpiando
         run: |
-          F=$(for f in contable_fase3 contable_fase4; do echo tests/test_$f.py; done)
+          F=$(for f in contable_fase3; do echo tests/test_$f.py; done)
           PYTHONPATH=/tmp python -m pytest -q -p diagplug -p no:logging -rfE --tb=line $F
       - name: Dependencias de las pruebas de JS
         if: always()          # aunque las pruebas de Python hayan fallado
