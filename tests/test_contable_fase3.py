@@ -78,13 +78,13 @@ def test_only_accounting_and_admins_reach_the_module(client, factory, db):
     client.post("/logout")
     factory.staff("admin", "jefe")
     login(client, "jefe")
-    assert client.get("/api/accounting/events?desde=2026-11-01&hasta=2026-12-31").json()["events"][0]["id"] == ev.id
+    assert client.get("/api/accounting/events?desde=2020-01-01&hasta=2099-12-31").json()["events"][0]["id"] == ev.id
 
 
 def test_invoice_partial_collections_and_balance(client, factory, db):
     login, coord, conta, ev, dig = _setup(client, factory, db)
     login(client, "conta")
-    base = {"number": "FE-100", "amount": "2.500.000", "issued_on": "2026-12-03", "due_on": "2026-12-20"}
+    base = {"number": "FE-100", "amount": "2.500.000", "issued_on": "2026-12-03", "due_on": (date.today() + timedelta(days=30)).isoformat()}          # siempre en el futuro: con una fecha fija la prueba se vencía sola
     assert client.post(f"/api/accounting/events/{ev.id}/invoices", data=base).status_code == 400                       # ni PDF ni «que Orum lo genere»
     r = client.post(f"/api/accounting/events/{ev.id}/invoices", data=base, files={"file": ("factura.pdf", PDF, "application/pdf")})
     assert r.status_code == 200, r.text
@@ -99,7 +99,7 @@ def test_invoice_partial_collections_and_balance(client, factory, db):
     assert client.post(f"/api/accounting/invoices/{inv['id']}/void").status_code == 400                                 # con cobros no se anula
     d = client.post(f"/api/accounting/invoices/{inv['id']}/collections", data={**col, "amount": "1500000"}).json()
     assert d["invoices"][0]["state"] == "pagada" and d["totals"]["pending"] == 0
-    row = client.get("/api/accounting/events?desde=2026-11-01&hasta=2026-12-31").json()
+    row = client.get("/api/accounting/events?desde=2020-01-01&hasta=2099-12-31").json()
     assert row["totals"]["collected"] == 2500000 and row["events"][0]["overdue"] == 0
     cid = d["invoices"][0]["collections"][0]["id"]
     assert client.delete(f"/api/accounting/collections/{cid}").json()["invoices"][0]["state"] == "parcial"
